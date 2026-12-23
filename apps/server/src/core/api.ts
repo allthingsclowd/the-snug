@@ -94,12 +94,7 @@ on('GET', '/api/me', async ({ ports, who }) => {
 on('POST', '/api/me', ({ ports, who, req }) => people.updateSettings(ports, who, req.body).then(() => ({ ok: true })));
 on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.linkDevice(ports, who) }));
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
-on('POST', '/api/me/devices/:id/remove', async ({ ports, who, p }) => {
-  const w = people.needWho(who);
-  if (p[0] !== w.device.id && (w.device.pending || w.device.groups !== 'all')) throw new HttpError(403, 'Do this from your main phone');
-  await people.removeDevice(ports, w.person.id, p[0]!);
-  return { ok: true };
-});
+on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 
 // Groups
 on('POST', '/api/groups', ({ ports, who, req }) => groups.createGroup(ports, who, req.body));

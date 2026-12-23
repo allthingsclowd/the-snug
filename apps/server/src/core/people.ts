@@ -184,7 +184,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
     }
 
     // A person's own second device, approved later from their first.
-    const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true });
+    const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, lost: invite.lost ?? [] });
     const token = issue(ports, batch, device);
     await batch.commit(ports.store);
     ports.live.send(invite.personId!, { t: 'changed', groupId: null });
@@ -211,7 +211,8 @@ export async function devices(ports: Ports, personId: string): Promise<Device[]>
 export async function linkDevice(ports: Ports, who: Who | null): Promise<string> {
   const w = needWho(who);
   if (w.device.pending || w.device.groups !== 'all') throw forbidden('Add a new device from your main phone');
-  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id });
+  // A phone that gave up a group to a new phone can't hand that group to another device.
+  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost });
 }
 
 export async function approveDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
@@ -220,16 +221,31 @@ export async function approveDevice(ports: Ports, who: Who | null, deviceId: str
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(w.person.id), `DEVICE#${deviceId}`);
     if (!item || !item.body.pending || item.body.groups !== 'all') throw notFound();
-    await new Batch().put(item, item.pk, item.sk, { ...item.body, pending: false }).commit(ports.store);
+    const lost = [...new Set([...item.body.lost, ...w.device.lost])];
+    await new Batch().put(item, item.pk, item.sk, { ...item.body, pending: false, lost }).commit(ports.store);
   });
   ports.live.send(w.person.id, { t: 'changed', groupId: null });
 }
 
-/** Cuts a device off at once: its token stops working. */
-export async function removeDevice(ports: Ports, personId: string, deviceId: string): Promise<void> {
+/**
+ * Cuts a device off at once: its token stops working. Any device may cut itself off; others only from a main phone,
+ * and never a device that reaches a group this one doesn't, such as the new phone that took this one's place.
+ */
+export async function removeDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
+  const w = needWho(who);
+  const personId = w.person.id;
+  const self = deviceId === w.device.id;
+  if (!self && (w.device.pending || w.device.groups !== 'all')) throw forbidden('Do this from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(personId), `DEVICE#${deviceId}`);
     if (!item) throw notFound();
+    if (!self) {
+      const memberships = (await ports.store.query<Membership>(key.person(personId), 'GROUP#')).map((i) => i.body.groupId);
+      const groups = new Set([...memberships, ...(item.body.groups === 'all' ? [] : item.body.groups)]);
+      for (const g of groups) {
+        if (deviceReaches(item.body, g) && !deviceReaches(w.device, g)) throw forbidden('That phone took this one’s place in a group. Ask that group’s organiser.');
+      }
+    }
     await new Batch().remove(item).commit(ports.store);
   });
   // The live channel re-reads each device as it sends, so this closes the removed one's connections.

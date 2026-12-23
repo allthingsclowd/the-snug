@@ -145,6 +145,8 @@ export interface InviteBody {
   /** For new-phone: whose place. For device: whose second device. */
   personId: string | null;
   createdBy: string | null;
+  /** For device: the groups the device that made the link has lost. The new device never reaches them either. */
+  lost?: string[];
   createdAt: number;
 }
 
