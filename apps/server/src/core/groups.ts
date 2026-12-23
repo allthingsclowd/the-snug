@@ -54,10 +54,10 @@ export async function myGroups(ports: Ports, who: Who | null) {
     const me = g?.members.find((m) => m.personId === w.person.id);
     if (!g || !me) continue;
     const reaches = deviceReaches(w.device, g.id);
-    // A device limited to other groups doesn't learn this group exists.
-    if (!reaches && !(w.device.pending && w.device.groups !== 'all' && w.device.groups.includes(g.id))) {
-      if (w.device.groups !== 'all' || w.device.lost.includes(g.id)) continue;
-    }
+    // A device that doesn't reach a group doesn't learn it exists, with one exception: a new phone waiting for
+    // this group's organiser shows it as waiting. A device waiting for the person's own approval sees none.
+    const newPhoneFor = w.device.pending && w.device.groups !== 'all' && w.device.groups.includes(g.id);
+    if (!reaches && !newPhoneFor) continue;
     const waiting = me.status === 'waiting' || !reaches;
     if (waiting) {
       out.push({ id: g.id, name: g.name, waiting: true, yourGo: false, live: false, games: [], unread: 0, muted: ms.muted });
