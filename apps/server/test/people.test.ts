@@ -41,6 +41,33 @@ describe('joining', () => {
     expect((await h.call(mary, 'GET', `/api/groups/${g.id}`)).status).toBe(200);
   });
 
+  it('keeps one person when a signed-in phone opens a second group’s invite', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const dave = await h.person('Dave', { owner: true });
+    const family = await h.group('Family', pat);
+    const bridge = await h.group('Bridge club', dave);
+    const first = await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Mary' });
+    const mary = (await h.call(null, 'POST', `/api/invites/${first.body.secret}/sit`, { device: 'iPhone' })).setToken!;
+    const waitingInFamily = (await h.call(pat.token, 'GET', `/api/groups/${family.id}`)).body.members.find((m: any) => m.status === 'waiting');
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${waitingInFamily.memberId}/approve`);
+
+    const second = await h.call(dave.token, 'POST', `/api/groups/${bridge.id}/invites`, { name: 'Mary B' });
+    const sit = await h.call(mary, 'POST', `/api/invites/${second.body.secret}/sit`, { device: 'iPhone' });
+    expect(sit.status).toBe(200);
+    expect(sit.body.waiting).toBe(true);
+    expect(sit.setToken).toBeUndefined(); // the same cookie carries on
+    const me = (await h.call(mary, 'GET', '/api/me')).body;
+    expect(me.groups.map((g: any) => [g.name, g.waiting]).sort()).toEqual([['Bridge club', true], ['Family', false]]);
+    expect(me.devices).toHaveLength(1);
+
+    const waitingInBridge = (await h.call(dave.token, 'GET', `/api/groups/${bridge.id}`)).body.members.find((m: any) => m.status === 'waiting');
+    expect(waitingInBridge.name).toBe('Mary B');
+    await h.call(dave.token, 'POST', `/api/groups/${bridge.id}/members/${waitingInBridge.memberId}/approve`);
+    expect((await h.call(mary, 'GET', `/api/groups/${bridge.id}`)).status).toBe(200);
+    expect((await h.call(mary, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+  });
+
   it('refuses invites that have run out', async () => {
     const h = harness();
     const pat = await h.person('Pat', { owner: true });
