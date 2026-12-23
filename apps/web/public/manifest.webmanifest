@@ -1,0 +1,1 @@
+{ "name": "The Snug", "short_name": "The Snug", "start_url": "/", "display": "standalone", "background_color": "#1d3a2c", "theme_color": "#1d3a2c", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }

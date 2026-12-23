@@ -1,0 +1,105 @@
+/**
+ * Talking to the server. Phones sign in with an HttpOnly cookie the page can't read. Test tabs opened from the test
+ * panel keep a token for their own tab only, so several pretend people can share one browser.
+ */
+
+const TAB_KEY = 'snug-tab-token';
+
+export function tabToken(): string | null {
+  try {
+    return sessionStorage.getItem(TAB_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setTabToken(token: string): void {
+  sessionStorage.setItem(TAB_KEY, token);
+}
+
+export class ApiError extends Error {
+  readonly status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function api<T = any>(path: string, body?: unknown): Promise<T> {
+  const headers: Record<string, string> = {};
+  const token = tabToken();
+  if (token) headers.authorization = `Bearer ${token}`;
+  if (body !== undefined) headers['content-type'] = 'application/json';
+  let res: Response;
+  try {
+    res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
+  } catch {
+    throw new ApiError(0, 'Can’t reach The Snug just now. Check the Wi-Fi and try again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.error ?? 'Something went wrong');
+  return data as T;
+}
+
+// ---------- The live channel ----------
+
+export type LiveMessage =
+  | { t: 'frames'; gameId: string; groupId: string; frames: any[] }
+  | { t: 'message'; groupId: string; message: any }
+  | { t: 'changed'; groupId: string | null }
+  | { t: 'nudge'; groupId: string; gameId: string; text: string }
+  | { t: 'ready' }
+  | { t: 'reconnected' };
+
+type Listener = (m: LiveMessage) => void;
+const listeners = new Set<Listener>();
+let socket: WebSocket | null = null;
+let retry = 0;
+let wanted = false;
+
+function connect(): void {
+  if (!wanted || socket) return;
+  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/live`;
+  const ws = new WebSocket(url);
+  socket = ws;
+  let opened = false;
+  ws.onopen = () => {
+    ws.send(JSON.stringify({ t: 'hello', token: tabToken() }));
+  };
+  ws.onmessage = (e) => {
+    const msg = JSON.parse(String(e.data)) as LiveMessage;
+    if (msg.t === 'ready') {
+      // After a drop, anything missed is fetched again by whoever is listening.
+      if (retry > 0) for (const l of listeners) l({ t: 'reconnected' });
+      opened = true;
+      retry = 0;
+    }
+    for (const l of listeners) l(msg);
+  };
+  ws.onclose = () => {
+    socket = null;
+    if (!wanted) return;
+    retry = opened ? 1 : retry + 1;
+    setTimeout(connect, Math.min(15_000, 500 * 2 ** Math.min(retry, 5)));
+  };
+}
+
+export function goLive(): void {
+  wanted = true;
+  connect();
+}
+
+export function onLive(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+// Coming back to the app after the phone slept: reconnect at once.
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && wanted && !socket) {
+      retry = 1;
+      connect();
+    }
+  });
+}

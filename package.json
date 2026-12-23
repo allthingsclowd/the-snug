@@ -20,7 +20,7 @@
     "test": "vitest run",
     "test:long": "SNUG_GAMES=10000 vitest run packages/engine",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",
