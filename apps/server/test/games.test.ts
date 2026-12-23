@@ -228,3 +228,22 @@ describe('the dealer’s tone', () => {
     expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}`, { kids: false })).status).toBe(403);
   });
 });
+
+describe('minding someone else’s hand', () => {
+  it('is only for someone at the table', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const dave = await h.person('Dave');
+    const g = await h.group('Family', pat, [mary, dave]);
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
+    let t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
+    while (t.view.turn !== 1) {
+      await h.call(pat.token, 'POST', `/api/games/${body.id}/move`, { seq: t.seq, move: choose({ ...t.view, __game: 'forty-five' }, 3) });
+      t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
+    }
+    await h.skip(5 * 60_000);
+    expect((await h.call(dave.token, 'POST', `/api/games/${body.id}/mind`, { seat: 1 })).status).toBe(409);
+    expect((await h.call(pat.token, 'POST', `/api/games/${body.id}/mind`, { seat: 1 })).status).toBe(200);
+  });
+});

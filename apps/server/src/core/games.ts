@@ -290,7 +290,10 @@ export async function move(ports: Ports, who: Who | null, gameId: string, raw: u
   });
 }
 
-/** Ask the computer to mind a hand: your own at any time, or someone else's once they've been quiet a while. */
+/**
+ * Ask the computer to mind a hand: your own at any time, or, if you're at the table too, someone else's once they've
+ * been quiet a while.
+ */
 export async function mind(ports: Ports, who: Who | null, gameId: string, raw: unknown) {
   const target = (raw as { seat?: unknown } | null)?.seat;
   return retrying(async () => {
@@ -299,6 +302,7 @@ export async function mind(ports: Ports, who: Who | null, gameId: string, raw: u
     const info = rec.seats[target];
     if (info.bot || info.minded) return { ok: true };
     if (info.memberId !== me.memberId) {
+      if (seatOf(rec, me.memberId) === null) throw new HttpError(409, 'Only someone playing in this game can do that');
       const quiet = ports.clock.now() - rec.turnSince >= (rec.pace === 'live' ? QUIET_LIVE : QUIET_SLOW);
       if (!game.toAct(rec.state).includes(target) || !quiet) throw new HttpError(409, 'They may still be thinking. Give them a little longer.');
     }
