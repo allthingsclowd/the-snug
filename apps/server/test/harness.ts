@@ -1,6 +1,9 @@
 /** The real core on an in-memory store, with a clock the test moves and a live channel that records what it sends. */
 import { handle, pretend, wake } from '../src/core/index.ts';
 import type { LiveMessage, Ports } from '../src/core/index.ts';
+import { hash } from '../src/core/people.ts';
+import { key } from '../src/core/model.ts';
+import type { Device, TokenBody } from '../src/core/model.ts';
 import { localIds } from '../src/local/parts.ts';
 import { sqliteStore } from '../src/local/sqlite-store.ts';
 
@@ -9,13 +12,26 @@ export const HOST = 'snug.test:8080';
 export function harness(start = Date.UTC(2026, 11, 24, 12, 0)) {
   let now = start;
   const sent: { personId: string; message: LiveMessage }[] = [];
+  /** What each device would get, as if every device a person has kept a live connection open. */
+  const heard: { deviceId: string; message: LiveMessage }[] = [];
+  let hearing: Promise<void> = Promise.resolve();
   const due = new Map<string, number>();
   const store = sqliteStore(':memory:', () => now);
   const ports: Ports = {
     store,
     clock: { now: () => now },
     ids: localIds(),
-    live: { send: (personId, message) => void sent.push({ personId, message: structuredClone(message) }) },
+    live: {
+      send(personId, message) {
+        const copy = structuredClone(message);
+        sent.push({ personId, message: copy });
+        hearing = hearing.then(async () => {
+          for (const d of await store.query<Device>(key.person(personId), 'DEVICE#')) {
+            heard.push({ deviceId: d.body.id, message: copy });
+          }
+        });
+      },
+    },
     reminders: {
       at: async (key, time) => void due.set(key, time),
       cancel: async (key) => void due.delete(key),
@@ -47,6 +63,14 @@ export function harness(start = Date.UTC(2026, 11, 24, 12, 0)) {
     return fired;
   }
 
+  /** Everything the live channel delivered to the device this token signs in. */
+  async function heardBy(token: string): Promise<LiveMessage[]> {
+    await hearing;
+    const t = await store.get<TokenBody>(key.token(hash(token)), 'DEVICE');
+    if (!t) throw new Error('No such token');
+    return heard.filter((x) => x.deviceId === t.body.deviceId).map((x) => x.message);
+  }
+
   const person = async (name: string, opts: { owner?: boolean; timeZone?: string } = {}) => pretend.person(ports, name, opts);
 
   /** An organiser with a group, and others already in it. */
@@ -60,5 +84,5 @@ export function harness(start = Date.UTC(2026, 11, 24, 12, 0)) {
     return { id, members };
   }
 
-  return { ports, sent, due, call, skip, person, group, now: () => now, setNow: (t: number) => void (now = t) };
+  return { ports, sent, heardBy, due, call, skip, person, group, now: () => now, setNow: (t: number) => void (now = t) };
 }
