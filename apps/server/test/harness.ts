@@ -1,5 +1,5 @@
 /** The real core on an in-memory store, with a clock the test moves and a live channel that records what it sends. */
-import { handle, pretend, wake } from '../src/core/index.ts';
+import { handle, mayHear, pretend, wake } from '../src/core/index.ts';
 import type { LiveMessage, Ports } from '../src/core/index.ts';
 import { hash } from '../src/core/people.ts';
 import { key } from '../src/core/model.ts';
@@ -26,8 +26,10 @@ export function harness(start = Date.UTC(2026, 11, 24, 12, 0)) {
         const copy = structuredClone(message);
         sent.push({ personId, message: copy });
         hearing = hearing.then(async () => {
+          // The same check the real live channel makes for each connection.
+          const groupId = 'groupId' in copy ? copy.groupId : null;
           for (const d of await store.query<Device>(key.person(personId), 'DEVICE#')) {
-            heard.push({ deviceId: d.body.id, message: copy });
+            if ((await mayHear(ports, personId, d.body.id, groupId)) === 'hears') heard.push({ deviceId: d.body.id, message: copy });
           }
         });
       },

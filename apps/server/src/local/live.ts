@@ -1,7 +1,12 @@
-/** The Live port on WebSockets. A connection signs in with its first message, then only listens. */
+/**
+ * The Live port on WebSockets. A connection signs in with its first message, as one device, then only listens. Every
+ * message is checked against that device as it goes out, so a phone that is waiting, has lost a group or has been
+ * removed hears nothing it shouldn't.
+ */
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
+import type { Hearing } from '../core/people.ts';
 import type { Live, LiveMessage } from '../core/ports.ts';
 
 export interface LocalLive extends Live {
@@ -12,18 +17,47 @@ export interface LocalLive extends Live {
   close(): void;
 }
 
+/** One signed-in connection. `queue` keeps its messages in order while each waits for its check. */
+interface Conn {
+  ws: WebSocket;
+  personId: string;
+  deviceId: string;
+  queue: Promise<void>;
+}
+
 export function localLive(opts: {
   allowed: (req: IncomingMessage) => boolean;
-  signIn: (token: string | null, req: IncomingMessage) => Promise<string | null>;
+  signIn: (token: string | null, req: IncomingMessage) => Promise<{ personId: string; deviceId: string } | null>;
+  mayHear: (personId: string, deviceId: string, groupId: string | null) => Promise<Hearing>;
 }): LocalLive {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
-  const byPerson = new Map<string, Set<WebSocket>>();
+  const byPerson = new Map<string, Set<Conn>>();
+
+  function deliver(conn: Conn, message: LiveMessage, text: string): void {
+    const groupId = 'groupId' in message ? message.groupId : null;
+    conn.queue = conn.queue.then(async () => {
+      try {
+        const hearing = await opts.mayHear(conn.personId, conn.deviceId, groupId);
+        if (hearing === 'gone') {
+          conn.ws.close(4003, 'Signed out');
+          byPerson.get(conn.personId)?.delete(conn);
+        } else if (hearing === 'hears' && conn.ws.readyState === WebSocket.OPEN) {
+          conn.ws.send(text);
+        }
+      } catch (error) {
+        // Not sure it may hear this, so it doesn't.
+        console.error(error);
+      }
+    });
+  }
 
   wss.on('connection', (ws: WebSocket, req: IncomingMessage) => {
-    let person: string | null = null;
+    let conn: Conn | null = null;
+    let signingIn = false;
     const timeout = setTimeout(() => ws.close(4001, 'Sign in first'), 10_000);
     ws.on('message', async (data) => {
-      if (person) return; // Commands come by POST; anything else sent here is ignored.
+      if (conn || signingIn) return; // Commands come by POST; anything else sent here is ignored.
+      signingIn = true;
       clearTimeout(timeout);
       let token: string | null = null;
       try {
@@ -32,16 +66,18 @@ export function localLive(opts: {
       } catch {
         // Ignored: falls back to the cookie.
       }
-      person = await opts.signIn(token, req);
-      if (!person) return ws.close(4003, 'Not signed in');
-      let set = byPerson.get(person);
-      if (!set) byPerson.set(person, (set = new Set()));
-      set.add(ws);
+      const signedIn = await opts.signIn(token, req);
+      if (!signedIn) return ws.close(4003, 'Not signed in');
+      if (ws.readyState !== WebSocket.OPEN) return;
+      conn = { ws, ...signedIn, queue: Promise.resolve() };
+      let set = byPerson.get(conn.personId);
+      if (!set) byPerson.set(conn.personId, (set = new Set()));
+      set.add(conn);
       ws.send(JSON.stringify({ t: 'ready' }));
     });
     ws.on('close', () => {
       clearTimeout(timeout);
-      if (person) byPerson.get(person)?.delete(ws);
+      if (conn) byPerson.get(conn.personId)?.delete(conn);
     });
   });
 
@@ -66,7 +102,7 @@ export function localLive(opts: {
   return {
     send(personId: string, message: LiveMessage) {
       const text = JSON.stringify(message);
-      for (const ws of byPerson.get(personId) ?? []) if (ws.readyState === WebSocket.OPEN) ws.send(text);
+      for (const conn of byPerson.get(personId) ?? []) deliver(conn, message, text);
     },
     upgrade(req, socket, head) {
       if (!opts.allowed(req)) {
@@ -79,7 +115,7 @@ export function localLive(opts: {
     drop(personId) {
       const set = byPerson.get(personId);
       const n = set?.size ?? 0;
-      for (const ws of set ?? []) ws.terminate();
+      for (const conn of set ?? []) conn.ws.terminate();
       byPerson.delete(personId);
       return n;
     },

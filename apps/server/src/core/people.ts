@@ -35,6 +35,21 @@ export function needWho(who: Who | null): Who {
 export const deviceReaches = (device: Device, groupId: string): boolean =>
   !device.pending && !device.lost.includes(groupId) && (device.groups === 'all' || device.groups.includes(groupId));
 
+/** What the live channel may send one device: a message about this group, or a group-less "something changed". */
+export type Hearing = 'hears' | 'not' | 'gone';
+
+/**
+ * Checked before each live message reaches each connection, on a fresh read of the device, so a phone that has just
+ * lost a group, or is still waiting, hears nothing about it. A device waiting for approval hears only group-less
+ * messages. 'gone' means the device was removed: close its connections.
+ */
+export async function mayHear(ports: Ports, personId: string, deviceId: string, groupId: string | null): Promise<Hearing> {
+  const device = await body<Device>(ports.store, key.person(personId), `DEVICE#${deviceId}`);
+  if (!device) return 'gone';
+  if (groupId === null) return 'hears';
+  return deviceReaches(device, groupId) ? 'hears' : 'not';
+}
+
 /**
  * The one check every group route goes through. Anyone who isn't an active member, on a device that reaches the
  * group, is told it doesn't exist.
@@ -202,6 +217,8 @@ export async function removeDevice(ports: Ports, personId: string, deviceId: str
     if (!item) throw notFound();
     await new Batch().remove(item).commit(ports.store);
   });
+  // The live channel re-reads each device as it sends, so this closes the removed one's connections.
+  ports.live.send(personId, { t: 'changed', groupId: null });
 }
 
 export async function updateSettings(ports: Ports, who: Who | null, raw: unknown): Promise<Profile> {

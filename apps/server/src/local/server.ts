@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { COOKIE, handle, liveSignIn, ownerInvite, pretend, sameOrigin, tokenOf, wake } from '../core/index.ts';
+import { COOKIE, handle, liveSignIn, mayHear, ownerInvite, pretend, sameOrigin, tokenOf, wake } from '../core/index.ts';
 import type { Ports } from '../core/index.ts';
 import { localLive } from './live.ts';
 import { localClock, localIds, localReminders } from './parts.ts';
@@ -81,6 +81,7 @@ export async function startLocal(opts: LocalOptions) {
   const live = localLive({
     allowed: (req) => sameOrigin(headersOf(req)),
     signIn: (token, req) => liveSignIn(ports, token ?? tokenOf(headersOf(req))),
+    mayHear: (personId, deviceId, groupId) => mayHear(ports, personId, deviceId, groupId),
   });
   ports = { store, clock, ids, reminders, live };
 

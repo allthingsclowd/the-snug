@@ -37,7 +37,11 @@ export interface Store {
   write(puts: Put[], deletes?: Delete[]): Promise<boolean>;
 }
 
-/** Sends to every open connection one person has. It only sends: commands come in by HTTP POST. */
+/**
+ * Sends to the open connections one person has. It only sends: commands come in by HTTP POST. Each connection
+ * belongs to one device, and gets a message only if `mayHear` says that device may hear it; a removed device's
+ * connections are closed.
+ */
 export interface Live {
   send(personId: string, message: LiveMessage): void;
 }

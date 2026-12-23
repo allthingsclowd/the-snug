@@ -160,8 +160,11 @@ export async function handle(ports: Ports, req: Request): Promise<Response> {
   }
 }
 
-/** Live connections authenticate once, with the same token. Returns the person id, or null. */
-export async function liveSignIn(ports: Ports, token: string | null): Promise<string | null> {
+/** Live connections authenticate once, with the same token. Returns the person and device, or null. */
+export async function liveSignIn(ports: Ports, token: string | null): Promise<{ personId: string; deviceId: string } | null> {
   const who = await people.signIn(ports, token);
-  return who ? who.person.id : null;
+  return who ? { personId: who.person.id, deviceId: who.device.id } : null;
 }
+
+/** Whether one live connection may be sent a message about this group. See `people.mayHear`. */
+export const mayHear = people.mayHear;
