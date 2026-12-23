@@ -170,8 +170,8 @@ function bidding(s: State, seat: Seat, move: Extract<Move, { t: 'bid' | 'take' |
     if (seat === s.rival) return wonBid(s, events);
     if (seat === s.dealer) {
       if (s.high) return wonBid(s, events);
+      // The summary of the deal before stays on show: nothing was played in this one.
       s.phase = 'dealt';
-      s.lastDeal = null;
       return { state: s, events: [...events, { t: 'all-passed' }] };
     }
     s.turn = leftOf(s.config, seat);

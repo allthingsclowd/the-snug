@@ -18,7 +18,8 @@ function winner(id: string, seats: Player[], seed: number): number {
     const move = kind !== 'random' ? game.think(view, kind, rng) : offer.t === 'throw' ? { t: 'throw', cards: offer.from.slice(0, offer.count) } : offer;
     ({ state } = game.play(state, seat, move));
   }
-  return (state as spoilFive.State).winner!;
+  // Read through view(), the only way game state leaves the engine.
+  return (game.view(state, null) as spoilFive.View).winner!;
 }
 
 for (const id of ['twenty-five', 'forty-five', 'one-hundred-and-ten']) {
