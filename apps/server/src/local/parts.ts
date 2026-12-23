@@ -45,11 +45,17 @@ export function localReminders(store: Store, clock: Clock, wake: (key: string) =
   const skOf = (key: string, at: number) => `AT#${String(at).padStart(15, '0')}#${key}`;
   return {
     async at(key, time) {
-      await this.cancel(key);
-      await store.write([
-        { pk: PK, sk: skOf(key, time), body: { key, at: time }, expect: 0 },
-        { pk: PK, sk: `KEY#${key}`, body: { sk: skOf(key, time) }, expect: (await store.get(PK, `KEY#${key}`))?.version ?? 0 },
-      ]);
+      // Another write to the same reminder may get there first: cancel and try again, so none is lost.
+      for (let i = 0; i < 8; i++) {
+        await this.cancel(key);
+        const index = await store.get(PK, `KEY#${key}`);
+        const written = await store.write([
+          { pk: PK, sk: skOf(key, time), body: { key, at: time }, expect: 0 },
+          { pk: PK, sk: `KEY#${key}`, body: { sk: skOf(key, time) }, expect: index?.version ?? 0 },
+        ]);
+        if (written) return;
+      }
+      throw new Error(`Could not set the reminder ${key}`);
     },
     async cancel(key) {
       const index = await store.get<{ sk: string }>(PK, `KEY#${key}`);

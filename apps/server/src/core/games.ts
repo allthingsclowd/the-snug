@@ -364,15 +364,17 @@ async function planNudges(ports: Ports, game: Game, rec: GameRecord, group: Grou
     const s = rec.seats[seat]!;
     const p = s.memberId ? people.get(s.memberId) : undefined;
     if (!p || s.bot || s.minded || p.profile.settings.dial === 'quiet') continue;
-    await ports.reminders.at(`nudge:${rec.id}:${rec.seq}:1`, nextAwake(rec.turnSince + FIRST_NUDGE, p.profile.settings));
+    // One reminder per seat, so two people whose go it is each get theirs, at their own morning.
+    await ports.reminders.at(`nudge:${rec.id}:${rec.seq}:${seat}:1`, nextAwake(rec.turnSince + FIRST_NUDGE, p.profile.settings));
   }
   void group;
 }
 
-/** Called when a reminder falls due. Does nothing if the game has moved on since. */
+/** Called when a reminder falls due: `nudge:<game>:<seq>:<seat>:<count>`. Does nothing if the game has moved on since. */
 export async function wake(ports: Ports, reminderKey: string) {
-  const [kind, gameId, seqText, countText] = reminderKey.split(':');
-  if (kind !== 'nudge' || !gameId) return;
+  const [kind, gameId, seqText, seatText, countText] = reminderKey.split(':');
+  const seat = Number(seatText);
+  if (kind !== 'nudge' || !gameId || !Number.isInteger(seat)) return;
   const item = await ports.store.get<GameRecord>(key.game(gameId), 'STATE');
   if (!item || item.body.seq !== Number(seqText)) return;
   const rec = item.body;
@@ -381,16 +383,15 @@ export async function wake(ports: Ports, reminderKey: string) {
   const group = await body<GroupInfo>(ports.store, key.group(rec.groupId), 'INFO');
   if (!group) return;
   const count = Number(countText) || 1;
-  for (const seat of game.toAct(rec.state)) {
-    const s = rec.seats[seat]!;
-    const member = group.members.find((m) => m.memberId === s.memberId && m.status === 'active');
-    if (!member || s.bot || s.minded) continue;
-    const profile = await body<Profile>(ports.store, key.person(member.personId), 'PROFILE');
-    if (!profile || profile.settings.dial === 'quiet') continue;
-    ports.live.send(member.personId, { t: 'nudge', groupId: group.id, gameId, text: `Your go in ${game.name}, in ${group.name}.` });
-    // One more the next day, then leave them be. Nobody forfeits.
-    if (count < 2) await ports.reminders.at(`nudge:${gameId}:${rec.seq}:${count + 1}`, nextAwake(ports.clock.now() + DAY, profile.settings));
-  }
+  if (!game.toAct(rec.state).includes(seat)) return;
+  const s = rec.seats[seat]!;
+  const member = group.members.find((m) => m.memberId === s.memberId && m.status === 'active');
+  if (!member || s.bot || s.minded) return;
+  const profile = await body<Profile>(ports.store, key.person(member.personId), 'PROFILE');
+  if (!profile || profile.settings.dial === 'quiet') return;
+  ports.live.send(member.personId, { t: 'nudge', groupId: group.id, gameId, text: `Your go in ${game.name}, in ${group.name}.` });
+  // One more the next day, then leave them be. Nobody forfeits.
+  if (count < 2) await ports.reminders.at(`nudge:${gameId}:${rec.seq}:${seat}:${count + 1}`, nextAwake(ports.clock.now() + DAY, profile.settings));
 }
 
 /** The local hour of `time` in a time zone. */
