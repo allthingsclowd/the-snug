@@ -252,8 +252,10 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
   ports.live.send(personId, { t: 'changed', groupId: null });
 }
 
+/** Name and settings reach every group the person is in, so only their main phone may change them. */
 export async function updateSettings(ports: Ports, who: Who | null, raw: unknown): Promise<Profile> {
   const w = needWho(who);
+  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Change your settings from your main phone');
   const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   return retrying(async () => {
     const item = await ports.store.get<Profile>(key.person(w.person.id), 'PROFILE');
