@@ -51,6 +51,8 @@ export interface Device {
   lost: string[];
   createdAt: number;
   lastSeen: number;
+  /** The hash of this device's sign-in token, so removing the device removes the token too. Never sent out. */
+  tokenHash?: string;
 }
 
 export interface TokenBody {

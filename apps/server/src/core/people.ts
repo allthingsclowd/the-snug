@@ -77,7 +77,7 @@ function newDevice(ports: Ports, personId: string, label: string, over: Partial<
 /** Writes a device and its token into the batch, and returns the token to hand to the browser once. */
 function issue(ports: Ports, batch: Batch, device: Device): string {
   const token = ports.ids.secret();
-  batch.put(null, key.person(device.personId), `DEVICE#${device.id}`, device);
+  batch.put(null, key.person(device.personId), `DEVICE#${device.id}`, { ...device, tokenHash: hash(token) });
   batch.put(null, key.token(hash(token)), 'DEVICE', { personId: device.personId, deviceId: device.id } satisfies TokenBody);
   return token;
 }
@@ -246,7 +246,10 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
         if (deviceReaches(item.body, g) && !deviceReaches(w.device, g)) throw forbidden('That phone took this one’s place in a group. Ask that group’s organiser.');
       }
     }
-    await new Batch().remove(item).commit(ports.store);
+    const batch = new Batch().remove(item);
+    const token = item.body.tokenHash ? await ports.store.get(key.token(item.body.tokenHash), 'DEVICE') : null;
+    if (token) batch.remove(token);
+    await batch.commit(ports.store);
   });
   // The live channel re-reads each device as it sends, so this closes the removed one's connections.
   ports.live.send(personId, { t: 'changed', groupId: null });

@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { QUICK_REPLIES } from '@snug/messages';
 import { ownerInvite } from '../src/core/index.ts';
+import { key } from '../src/core/model.ts';
+import { hash } from '../src/core/people.ts';
 import { HOST, harness } from './harness.ts';
 
 describe('joining', () => {
@@ -219,6 +221,7 @@ describe('a new phone', () => {
     // Lost: cut off in one tap.
     await h.call(mary.token, 'POST', `/api/me/devices/${pending.id}/remove`);
     expect((await h.call(tablet, 'GET', '/api/me')).status).toBe(401);
+    expect(await h.ports.store.get(key.token(hash(tablet)), 'DEVICE')).toBeNull();
   });
 });
 
