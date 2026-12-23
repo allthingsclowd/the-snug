@@ -1,0 +1,209 @@
+/** Nobody uninvited, and groups stay apart. */
+import { describe, expect, it } from 'vitest';
+import { QUICK_REPLIES } from '@snug/messages';
+import { ownerInvite } from '../src/core/index.ts';
+import { HOST, harness } from './harness.ts';
+
+describe('joining', () => {
+  it('lets the owner in once, by the first-start link', async () => {
+    const h = harness();
+    const secret = (await ownerInvite(h.ports))!;
+    expect(secret).toBeTruthy();
+    const sit = await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'Mac' });
+    expect(sit.status).toBe(200);
+    expect(sit.setToken).toBeTruthy();
+    expect(sit.body.token).toBeUndefined(); // only ever in the HttpOnly cookie
+    const me = await h.call(sit.setToken!, 'GET', '/api/me');
+    expect(me.body.owner).toBe(true);
+    expect((await h.call(null, 'POST', `/api/invites/${secret}/sit`, {})).status).toBe(404);
+    expect(await ownerInvite(h.ports)).toBeNull();
+  });
+
+  it('uses an invite up only on "Sit down", then waits for the organiser', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, { name: 'Mary' });
+    // A link preview or a second look doesn't spend it.
+    for (let i = 0; i < 3; i++) expect((await h.call(null, 'GET', `/api/invites/${body.secret}`)).body).toMatchObject({ kind: 'join', name: 'Mary', group: 'Family', by: 'Pat' });
+    const sit = await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, { device: 'iPhone' });
+    expect(sit.body.waiting).toBe(true);
+    const mary = sit.setToken!;
+    expect((await h.call(null, 'GET', `/api/invites/${body.secret}`)).status).toBe(404);
+    expect((await h.call(mary, 'GET', `/api/groups/${g.id}`)).status).toBe(404);
+    const me = await h.call(mary, 'GET', '/api/me');
+    expect(me.body.groups).toEqual([expect.objectContaining({ name: 'Family', waiting: true })]);
+
+    const page = await h.call(pat.token, 'GET', `/api/groups/${g.id}`);
+    const waiting = page.body.members.find((m: any) => m.status === 'waiting');
+    expect(waiting.name).toBe('Mary');
+    expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/members/${waiting.memberId}/approve`)).status).toBe(200);
+    expect((await h.call(mary, 'GET', `/api/groups/${g.id}`)).status).toBe(200);
+  });
+
+  it('refuses invites that have run out', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, { name: 'Mary' });
+    await h.skip(8 * 86_400_000);
+    expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(404);
+  });
+
+  it('lets nobody but the owner start a group', async () => {
+    const h = harness();
+    const dave = await h.person('Dave');
+    expect((await h.call(dave.token, 'POST', '/api/groups', { name: 'Mine' })).status).toBe(403);
+  });
+});
+
+describe('nobody uninvited', () => {
+  async function setup() {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const dave = await h.person('Dave');
+    const family = await h.group('Family', pat, [mary]);
+    const lads = await h.group('The Lads', pat, [dave]);
+    const game = await h.call(pat.token, 'POST', `/api/groups/${family.id}/games`, { gameId: 'twenty-five', seats: [family.members.Pat, family.members.Mary, 'gentle'], pace: 'slow' });
+    await h.call(mary.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'Hello all' });
+    return { h, pat, mary, dave, family, lads, gameId: game.body.id as string };
+  }
+
+  it('answers "not found" to an outsider, a stranger and someone from another group, for everything', async () => {
+    const { h, dave, family, gameId } = await setup();
+    const stranger = 'x'.repeat(43);
+    const paths = [
+      ['GET', `/api/groups/${family.id}`], ['GET', `/api/groups/${family.id}/messages`], ['GET', `/api/games/${gameId}`],
+      ['POST', `/api/groups/${family.id}/messages`], ['POST', `/api/groups/${family.id}/invites`], ['POST', `/api/groups/${family.id}/games`],
+      ['POST', `/api/games/${gameId}/move`], ['POST', `/api/games/${gameId}/mind`], ['POST', `/api/groups/${family.id}/kids`],
+      ['GET', `/api/groups/${family.id}/phones`],
+    ] as const;
+    for (const [method, path] of paths) {
+      const asDave = await h.call(dave.token, method, path, { text: 'hi', name: 'x', seq: 1, seats: [], gameId: 'twenty-five' });
+      expect(asDave.status, `${method} ${path} as Dave`).toBe(404);
+      const asStranger = await h.call(stranger, method, path, { text: 'hi' });
+      expect([401, 404], `${method} ${path} as a stranger`).toContain(asStranger.status);
+      expect(JSON.stringify(asDave.body)).not.toMatch(/Family|Mary|Hello/);
+    }
+    expect(h.sent.filter((s) => s.personId === dave.personId).some((s) => JSON.stringify(s).match(/Family|Mary|Hello/))).toBe(false);
+  });
+
+  it('shuts a removed member out at once, and gives their seat to the computer', async () => {
+    const { h, pat, mary, family, gameId } = await setup();
+    const before = h.sent.length;
+    expect((await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/remove`)).status).toBe(200);
+    for (const path of [`/api/groups/${family.id}`, `/api/games/${gameId}`, `/api/groups/${family.id}/messages`]) {
+      expect((await h.call(mary.token, 'GET', path)).status).toBe(404);
+    }
+    const table = await h.call(pat.token, 'GET', `/api/games/${gameId}`);
+    expect(table.body.seats[1]).toMatchObject({ bot: true, memberId: null });
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'Secret plans' });
+    expect(h.sent.slice(before).filter((s) => s.personId === mary.personId).some((s) => JSON.stringify(s).includes('Secret plans'))).toBe(false);
+    expect((await h.call(mary.token, 'GET', '/api/me')).body.groups).toEqual([]);
+  });
+
+  it('refuses a POST from another site', async () => {
+    const { h, pat, family } = await setup();
+    const res = await h.call(pat.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'hi' }, { origin: 'https://evil.example' });
+    expect(res.status).toBe(403);
+    const none = await h.call(pat.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'hi' }, { origin: '' });
+    expect(none.status).toBe(403);
+    void HOST;
+  });
+
+  it('never sends a person id, only member ids, and different ones in every group', async () => {
+    const { h, pat, family, lads } = await setup();
+    expect(family.members.Pat).not.toBe(lads.members.Pat);
+    const page = JSON.stringify((await h.call(pat.token, 'GET', `/api/groups/${family.id}`)).body);
+    expect(page).not.toContain(pat.personId);
+    for (const s of h.sent) expect(JSON.stringify(s.message)).not.toContain(pat.personId);
+  });
+});
+
+describe('groups stay apart', () => {
+  it('keeps turns, chats, scores and notices from crossing between three groups', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const dave = await h.person('Dave');
+    const aoife = await h.person('Aoife');
+    const a = await h.group('Family', pat, [mary]);
+    const b = await h.group('The Lads', pat, [dave]);
+    const c = await h.group('Cousins', pat, [aoife]);
+    for (const [g, other] of [[a, 'Mary'], [b, 'Dave'], [c, 'Aoife']] as const) {
+      await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members[other], 'sharp'], pace: 'live' });
+      await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: `Only for ${other}` });
+    }
+    const names = { Mary: mary, Dave: dave, Aoife: aoife };
+    for (const [name, p] of Object.entries(names)) {
+      const theirs = JSON.stringify(h.sent.filter((s) => s.personId === p.personId));
+      for (const other of Object.keys(names).filter((n) => n !== name)) {
+        expect(theirs, `${name} saw something of ${other}`).not.toContain(other);
+      }
+      const me = (await h.call(p.token, 'GET', '/api/me')).body;
+      expect(me.groups).toHaveLength(1);
+    }
+    expect((await h.call(pat.token, 'GET', '/api/me')).body.groups).toHaveLength(3);
+  });
+});
+
+describe('a new phone', () => {
+  it('reaches only the organiser’s group, and the old phone loses that group alone', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const dave = await h.person('Dave', { owner: true });
+    const mary = await h.person('Mary');
+    const family = await h.group('Family', pat, [mary]);
+    const lads = await h.group('Bridge club', dave, [mary]);
+    const link = await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/new-phone`);
+    const sit = await h.call(null, 'POST', `/api/invites/${link.body.secret}/sit`, { device: 'New phone' });
+    const phone = sit.setToken!;
+    expect((await h.call(phone, 'GET', `/api/groups/${family.id}`)).status).toBe(404); // not until Pat confirms
+    const waiting = (await h.call(pat.token, 'GET', `/api/groups/${family.id}/phones`)).body;
+    expect(waiting).toHaveLength(1);
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/phones/${waiting[0].phone}/confirm`);
+    expect((await h.call(phone, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+    // The organiser of one group can never reach Mary's other groups this way.
+    expect((await h.call(phone, 'GET', `/api/groups/${lads.id}`)).status).toBe(404);
+    expect((await h.call(phone, 'GET', '/api/me')).body.groups.map((g: any) => g.name)).toEqual(['Family']);
+    expect((await h.call(phone, 'POST', '/api/me/devices')).status).toBe(403);
+    // The old phone keeps the other group and loses this one.
+    expect((await h.call(mary.token, 'GET', `/api/groups/${family.id}`)).status).toBe(404);
+    expect((await h.call(mary.token, 'GET', `/api/groups/${lads.id}`)).status).toBe(200);
+  });
+
+  it('lets a person add their own second device, approved from the first', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const family = await h.group('Family', pat, [mary]);
+    const link = await h.call(mary.token, 'POST', '/api/me/devices');
+    const tablet = (await h.call(null, 'POST', `/api/invites/${link.body.secret}/sit`, { device: 'iPad' })).setToken!;
+    expect((await h.call(tablet, 'GET', `/api/groups/${family.id}`)).status).toBe(404);
+    const pending = (await h.call(mary.token, 'GET', '/api/me')).body.devices.find((d: any) => d.pending);
+    await h.call(mary.token, 'POST', `/api/me/devices/${pending.id}/approve`);
+    expect((await h.call(tablet, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+    // Lost: cut off in one tap.
+    await h.call(mary.token, 'POST', `/api/me/devices/${pending.id}/remove`);
+    expect((await h.call(tablet, 'GET', '/api/me')).status).toBe(401);
+  });
+});
+
+describe('chat', () => {
+  it('delivers a private message to the two people only, and shows links as text', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const dave = await h.person('Dave');
+    const g = await h.group('Family', pat, [mary, dave]);
+    await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { to: g.members.Mary, text: 'Psst: example.com' });
+    expect(h.sent.filter((s) => s.message.t === 'message').map((s) => s.personId).sort()).toEqual([pat.personId, mary.personId].sort());
+    const thread = await h.call(mary.token, 'GET', `/api/groups/${g.id}/messages?with=${g.members.Pat}`);
+    expect(thread.body.messages.map((m: any) => m.text)).toEqual(['Psst: example.com']);
+    const daves = await h.call(dave.token, 'GET', `/api/groups/${g.id}/messages?with=${g.members.Pat}`);
+    expect(daves.body.messages).toEqual([]);
+    expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { quick: 'kettle' })).body.text).toBe(QUICK_REPLIES.find((q) => q.id === 'kettle')!.text);
+  });
+});
