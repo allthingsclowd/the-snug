@@ -188,6 +188,8 @@ export async function startGame(ports: Ports, who: Who | null, groupId: string, 
     return { memberId: m.memberId, bot: null, name: m.name, minded: false, lastActed: now };
   });
   if (!seen.has(me.memberId) && seats.every((s) => s.bot)) throw badRequest('Pick at least one person');
+  // People play people. The computer fills in only for someone playing on their own.
+  if (seen.size >= 2 && seats.some((s) => s.bot)) throw badRequest('Computer players are for one person on their own');
   if (seats.length < game.players.min || seats.length > game.players.max) {
     throw badRequest(`${game.name} needs ${game.players.min} to ${game.players.max} players`);
   }

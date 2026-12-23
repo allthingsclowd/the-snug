@@ -73,7 +73,7 @@ describe('no peeking', () => {
     const people = [await h.person('Pat', { owner: true }), await h.person('Mary'), await h.person('Dave')];
     const g = await h.group('Family', people[0]!, people.slice(1));
     const { body } = await h.call(people[0]!.token, 'POST', `/api/groups/${g.id}/games`, {
-      gameId, seats: [g.members.Pat, g.members.Mary, g.members.Dave, 'sharp'], pace: 'live',
+      gameId, seats: [g.members.Pat, g.members.Mary, g.members.Dave], pace: 'live',
     });
     const tokens = { 0: people[0]!.token, 1: people[1]!.token, 2: people[2]!.token };
     // After every batch, check what was just sent against the hands as they then stood.
@@ -145,7 +145,7 @@ describe('minding a hand', () => {
     const pat = await h.person('Pat', { owner: true });
     const mary = await h.person('Mary');
     const g = await h.group('Family', pat, [mary]);
-    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary, 'gentle'], pace: 'live' });
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
     let t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
     // Make sure it's Mary's go.
     while (t.view.turn !== 1) {

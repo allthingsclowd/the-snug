@@ -97,7 +97,7 @@ describe('nobody uninvited', () => {
     const dave = await h.person('Dave');
     const family = await h.group('Family', pat, [mary]);
     const lads = await h.group('The Lads', pat, [dave]);
-    const game = await h.call(pat.token, 'POST', `/api/groups/${family.id}/games`, { gameId: 'twenty-five', seats: [family.members.Pat, family.members.Mary, 'gentle'], pace: 'slow' });
+    const game = await h.call(pat.token, 'POST', `/api/groups/${family.id}/games`, { gameId: 'twenty-five', seats: [family.members.Pat, family.members.Mary], pace: 'slow' });
     await h.call(mary.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'Hello all' });
     return { h, pat, mary, dave, family, lads, gameId: game.body.id as string };
   }
@@ -164,7 +164,7 @@ describe('groups stay apart', () => {
     const b = await h.group('The Lads', pat, [dave]);
     const c = await h.group('Cousins', pat, [aoife]);
     for (const [g, other] of [[a, 'Mary'], [b, 'Dave'], [c, 'Aoife']] as const) {
-      await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members[other], 'sharp'], pace: 'live' });
+      await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members[other]], pace: 'live' });
       await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: `Only for ${other}` });
     }
     const names = { Mary: mary, Dave: dave, Aoife: aoife };
