@@ -28,10 +28,22 @@ const TYPES: Record<string, string> = {
 
 /** Loopback address and a loopback Host header: a page on the Wi-Fi can't reach the panel by naming this Mac. */
 export function fromThisMac(req: IncomingMessage): boolean {
-  const ip = req.socket.remoteAddress ?? '';
-  const loopback = ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
   const host = (req.headers.host ?? '').replace(/:\d+$/, '');
-  return loopback && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]');
+  return fromLoopback(req) && (host === 'localhost' || host === '127.0.0.1' || host === '[::1]');
+}
+
+const fromLoopback = (req: IncomingMessage): boolean => {
+  const ip = req.socket.remoteAddress ?? '';
+  return ip === '127.0.0.1' || ip === '::1' || ip === '::ffff:127.0.0.1';
+};
+
+/**
+ * Came over HTTPS: straight to this server over TLS, or through a proxy on this Mac that says so. The header is
+ * trusted only from loopback, where nobody on the Wi-Fi can send it.
+ */
+export function overTls(req: IncomingMessage): boolean {
+  if ((req.socket as { encrypted?: boolean }).encrypted === true) return true;
+  return fromLoopback(req) && String(req.headers['x-forwarded-proto'] ?? '').split(',')[0]!.trim() === 'https';
 }
 
 function securityHeaders(res: ServerResponse): void {
@@ -90,7 +102,8 @@ export async function startLocal(opts: LocalOptions) {
   const server = createServer(async (req, res) => {
     securityHeaders(res);
     const url = new URL(req.url ?? '/', 'http://local');
-    const secure = false; // Plain HTTP on the Wi-Fi in Stage 1. Behind HTTPS, the cookie also gets Secure.
+    // Plain HTTP on the Wi-Fi in Stage 1. Behind HTTPS, the cookie also gets Secure.
+    const secure = overTls(req);
     try {
       if (url.pathname.startsWith('/api/')) {
         let body: unknown;
@@ -130,7 +143,13 @@ export async function startLocal(opts: LocalOptions) {
       res.end('The app has not been built yet. Run `npm start`.');
       return;
     }
-    let file = normalize(join(webRoot, decodeURIComponent(pathname)));
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(pathname);
+    } catch {
+      return json(res, 404, { error: 'Not found' });
+    }
+    let file = normalize(join(webRoot, decoded));
     if (!file.startsWith(webRoot + sep) && file !== webRoot) return json(res, 404, { error: 'Not found' });
     if (!existsSync(file) || statSync(file).isDirectory()) file = join(webRoot, 'index.html');
     const type = TYPES[extname(file)] ?? 'application/octet-stream';

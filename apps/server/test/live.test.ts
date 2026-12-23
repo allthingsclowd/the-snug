@@ -1,4 +1,7 @@
 /** The real local server and its WebSocket live channel, over loopback. */
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { pretend } from '../src/core/index.ts';
@@ -11,17 +14,17 @@ afterEach(async () => {
   running = [];
 });
 
-async function start(): Promise<Local> {
-  const s = await startLocal({ data: ':memory:', port: 0, host: '127.0.0.1', web: null, testPanel: false });
+async function start(web: string | null = null): Promise<Local> {
+  const s = await startLocal({ data: ':memory:', port: 0, host: '127.0.0.1', web, testPanel: false });
   running.push(s);
   return s;
 }
 
-function api(s: Local, token: string | null, method: string, path: string, body?: unknown) {
+function api(s: Local, token: string | null, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
   const base = `http://127.0.0.1:${s.port}`;
   return fetch(base + path, {
     method,
-    headers: { origin: base, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { origin: base, 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}), ...extra },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   }).then(async (r) => ({ status: r.status, body: await r.json(), cookie: r.headers.get('set-cookie') }));
 }
@@ -77,4 +80,28 @@ describe('the live channel', () => {
     expect(await c.closed).toBe(4003);
     expect((await api(s, null, 'GET', '/api/me')).status).toBe(401);
   }, 10_000);
+});
+
+describe('the local web server', () => {
+  it('marks the cookie Secure when a proxy on this Mac says the request came over HTTPS', async () => {
+    const s = await start();
+    const sit = await api(s, null, 'POST', `/api/invites/${s.ownerSecret}/sit`, { device: 'Mac', name: 'Pat' }, { 'x-forwarded-proto': 'https' });
+    expect(sit.status).toBe(200);
+    expect(sit.cookie).toMatch(/; Secure/);
+  });
+
+  it('leaves Secure off over plain HTTP', async () => {
+    const s = await start();
+    const sit = await api(s, null, 'POST', `/api/invites/${s.ownerSecret}/sit`, { device: 'Mac' });
+    expect(sit.cookie).toMatch(/HttpOnly/);
+    expect(sit.cookie).not.toMatch(/Secure/);
+  });
+
+  it('answers a garbled path with 404, not 500', async () => {
+    const web = mkdtempSync(join(tmpdir(), 'snug-web-'));
+    writeFileSync(join(web, 'index.html'), '<!doctype html><title>Snug</title>');
+    const s = await start(web);
+    expect((await fetch(`http://127.0.0.1:${s.port}/%E0`)).status).toBe(404);
+    expect((await fetch(`http://127.0.0.1:${s.port}/`)).status).toBe(200);
+  });
 });
