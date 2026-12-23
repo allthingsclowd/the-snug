@@ -102,3 +102,14 @@ describe('settings belong to the main phone', () => {
     expect((await h.call(mary.token, 'POST', '/api/me', { settings: { tone: 'clean' } })).status).toBe(200);
   });
 });
+
+describe('a waiting device learns no group names', () => {
+  it('lists no groups to a waiting tablet, and only its own group to a waiting new phone', async () => {
+    const { h, phone, tablet, busy } = await setup();
+    await busy('Hello');
+    expect((await h.call(tablet, 'GET', '/api/me')).body.groups).toEqual([]);
+    const groups = (await h.call(phone, 'GET', '/api/me')).body.groups;
+    expect(groups.map((g: any) => [g.name, g.waiting])).toEqual([['Family', true]]);
+    expect(groups[0]).toMatchObject({ games: [], unread: 0, yourGo: false });
+  });
+});
