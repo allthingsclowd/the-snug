@@ -123,6 +123,22 @@ describe('no peeking', () => {
   });
 });
 
+describe('computer players', () => {
+  it('are for one person on their own, never at a table of people', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const g = await h.group('Family', pat, [mary]);
+    const mixed = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary, 'gentle'], pace: 'live' });
+    expect(mixed.status).toBe(400);
+    expect(mixed.body.error).toBe('Computer players are for one person on their own');
+    const alone = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, 'gentle', 'sharp'], pace: 'live' });
+    expect(alone.status).toBe(200);
+    const people = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
+    expect(people.status).toBe(200);
+  });
+});
+
 describe('minding a hand', () => {
   it('lets you hand yours to the computer at any time, and others only after you’ve been quiet a while', async () => {
     const h = harness();
