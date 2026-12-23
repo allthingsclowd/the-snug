@@ -14,7 +14,8 @@ function Solo() {
     window.addEventListener('hashchange', on);
     return () => window.removeEventListener('hashchange', on);
   }, []);
-  const [, section, id] = hash.replace(/^#/, '').split('/');
+  // Plain #names, as the page's host passes only those through; #/play still works too.
+  const [section, id] = hash.replace(/^#\/?/, '').split(/[/-](.*)/);
   const source = useMemo(() => {
     if (section !== 'play') return null;
     try { return soloSource(); } catch { return null; }
@@ -29,14 +30,14 @@ function Solo() {
     body = (
       <>
         <label className="choice" style={{ maxWidth: '24rem', color: 'var(--ink)' }}><input type="checkbox" checked={slower} onChange={(e) => setSlower(e.target.checked)} /> Take it slower</label>
-        <Table source={source} slower={slower} onLeave={() => (location.hash = '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />
+        <Table source={source} slower={slower} onLeave={() => (location.hash = '')} links={{ rules: '#rules', howTo: '#how' }} />
       </>
     );
-  } else { title = 'Play the computer'; body = <SoloSetup onStart={() => (location.hash = '#/play')} />; }
+  } else { title = 'Play the computer'; body = <SoloSetup onStart={() => (location.hash = '#play')} />; }
   return (
     <>
       <header className="topbar">
-        {section && <a className="button quiet back" href="#/">‹ Back</a>}
+        {section && <a className="button quiet back" href="#">‹ Back</a>}
         <h1>{title}</h1>
       </header>
       <main>{body}</main>
