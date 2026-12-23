@@ -50,6 +50,11 @@ describe('joining', () => {
     expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(404);
   });
 
+  it('treats a garbled sign-in cookie as signed out', async () => {
+    const h = harness();
+    expect((await h.call(null, 'GET', '/api/me', undefined, { cookie: 'snug=%E0' })).status).toBe(401);
+  });
+
   it('lets nobody but the owner start a group', async () => {
     const h = harness();
     const dave = await h.person('Dave');

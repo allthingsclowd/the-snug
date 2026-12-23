@@ -70,4 +70,11 @@ describe('the live channel', () => {
     expect(await waiting.closed).toBe(4003);
     expect(main.ws.readyState).toBe(WebSocket.OPEN);
   });
+
+  it('treats a garbled cookie as signed out and keeps running', async () => {
+    const s = await start();
+    const c = connect(s, null, { cookie: 'snug=%E0' });
+    expect(await c.closed).toBe(4003);
+    expect((await api(s, null, 'GET', '/api/me')).status).toBe(401);
+  }, 10_000);
 });
