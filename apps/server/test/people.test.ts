@@ -236,6 +236,10 @@ describe('chat', () => {
     const daves = await h.call(dave.token, 'GET', `/api/groups/${g.id}/messages?with=${g.members.Pat}`);
     expect(daves.body.messages).toEqual([]);
     expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}/read`, { with: g.members.Pat })).status).toBe(200);
+    for (const junk of ['x'.repeat(5000), g.members.Mary, 'nobody']) {
+      expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}/read`, { with: junk })).status).toBe(404);
+    }
     expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { quick: 'kettle' })).body.text).toBe(QUICK_REPLIES.find((q) => q.id === 'kettle')!.text);
   });
 });

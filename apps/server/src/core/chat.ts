@@ -70,7 +70,8 @@ export async function history(ports: Ports, who: Who | null, groupId: string, wi
 }
 
 export async function markRead(ports: Ports, who: Who | null, groupId: string, withMember: string | null) {
-  const { me } = await requireMember(ports, who, groupId);
+  const { group, me } = await requireMember(ports, who, groupId);
+  if (withMember !== null && !group.body.members.some((m) => m.memberId === withMember && m.status === 'active' && m.memberId !== me.memberId)) throw notFound();
   const thread = threadOf(groupId, me.memberId, withMember);
   const item = await ports.store.get(key.person(me.personId), thread.read);
   await new Batch().put(item, key.person(me.personId), thread.read, { at: ports.clock.now() }).commit(ports.store).catch(() => undefined);
