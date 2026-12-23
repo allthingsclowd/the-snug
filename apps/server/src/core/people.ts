@@ -124,8 +124,11 @@ export async function peekInvite(ports: Ports, secret: unknown) {
   return { kind: invite.kind, name: invite.name, group: group?.name ?? null, by };
 }
 
-/** The tap on "Sit down". Uses the invite up and signs this browser in. */
-export async function sitDown(ports: Ports, secret: unknown, label: string): Promise<{ token: string; waiting: boolean }> {
+/**
+ * The tap on "Sit down". Uses the invite up and signs this browser in. Someone already signed in on their main phone
+ * who opens a group invite joins as themselves: no new person, and no new token (`token` is null).
+ */
+export async function sitDown(ports: Ports, secret: unknown, label: string, who: Who | null): Promise<{ token: string | null; waiting: boolean }> {
   return retrying(async () => {
     const item = await liveInvite(ports, secret);
     const invite = item.body;
@@ -147,6 +150,18 @@ export async function sitDown(ports: Ports, secret: unknown, label: string): Pro
     if (invite.kind === 'join') {
       const group = await ports.store.get<GroupInfo>(key.group(invite.groupId!), 'INFO');
       if (!group) throw notFound();
+      if (who && !who.device.pending && who.device.groups === 'all') {
+        const existing = group.body.members.find((m) => m.personId === who.person.id);
+        if (!existing) {
+          const member: Member = { personId: who.person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
+          const ms = await ports.store.get(key.person(who.person.id), `GROUP#${group.body.id}`);
+          batch.put(ms, key.person(who.person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
+          batch.put(group, key.group(group.body.id), 'INFO', { ...group.body, members: [...group.body.members, member] });
+        }
+        await batch.commit(ports.store);
+        notifyGroup(ports, group.body, group.body.id);
+        return { token: null, waiting: existing ? existing.status === 'waiting' : true };
+      }
       const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, canStartGroups: false, settings: DEFAULT_SETTINGS, createdAt: now };
       const member: Member = { personId: person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);

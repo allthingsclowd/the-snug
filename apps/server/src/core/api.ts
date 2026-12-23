@@ -146,14 +146,14 @@ on('POST', '/api/games/:id/leave', ({ ports, who, p }) => games.leave(ports, who
 export async function handle(ports: Ports, req: Request): Promise<Response> {
   try {
     if (req.method === 'POST' && !sameOrigin(req.headers)) return { status: 403, body: { error: 'Refused' } };
+    const who = await people.signIn(ports, tokenOf(req.headers));
     const sit = /^\/api\/invites\/([\w-]{1,200})\/sit$/.exec(req.path);
     if (sit && req.method === 'POST') {
       const label = String((req.body as { device?: unknown } | null)?.device ?? '');
-      const { token, waiting } = await people.sitDown(ports, sit[1], label);
-      // The token goes only into the HttpOnly cookie, never to the page's scripts.
-      return { status: 200, body: { ok: true, waiting }, setToken: token };
+      const { token, waiting } = await people.sitDown(ports, sit[1], label, who);
+      // The token goes only into the HttpOnly cookie, never to the page's scripts. None when they stay signed in as they were.
+      return { status: 200, body: { ok: true, waiting }, ...(token ? { setToken: token } : {}) };
     }
-    const who = await people.signIn(ports, tokenOf(req.headers));
     for (const route of routes) {
       if (route.method !== req.method) continue;
       const m = route.pattern.exec(req.path);
