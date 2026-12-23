@@ -66,7 +66,13 @@ export function localLive(opts: {
       } catch {
         // Ignored: falls back to the cookie.
       }
-      const signedIn = await opts.signIn(token, req);
+      let signedIn: { personId: string; deviceId: string } | null = null;
+      try {
+        signedIn = await opts.signIn(token, req);
+      } catch (error) {
+        // Anyone can reach this before signing in: a failure here must never stop the server.
+        console.error(error);
+      }
       if (!signedIn) return ws.close(4003, 'Not signed in');
       if (ws.readyState !== WebSocket.OPEN) return;
       conn = { ws, ...signedIn, queue: Promise.resolve() };

@@ -30,14 +30,22 @@ export interface Response {
 
 export const COOKIE = 'snug';
 
-/** The sign-in token, from the HttpOnly cookie or, for test tabs and the phone apps later, a bearer header. */
+/**
+ * The sign-in token, from the HttpOnly cookie or, for test tabs and the phone apps later, a bearer header. A cookie
+ * that won't decode counts as no token.
+ */
 export function tokenOf(headers: Record<string, string | undefined>): string | null {
   const auth = headers.authorization;
   if (auth?.startsWith('Bearer ')) return auth.slice(7).trim();
   const cookie = headers.cookie ?? '';
   for (const part of cookie.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === COOKIE) return decodeURIComponent(v.join('='));
+    if (k !== COOKIE) continue;
+    try {
+      return decodeURIComponent(v.join('='));
+    } catch {
+      return null;
+    }
   }
   return null;
 }
