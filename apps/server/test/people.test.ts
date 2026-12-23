@@ -21,6 +21,22 @@ describe('joining', () => {
     expect(await ownerInvite(h.ports)).toBeNull();
   });
 
+  it('takes the owner’s name on the first-start link, and carries a new name into their groups', async () => {
+    const h = harness();
+    const secret = (await ownerInvite(h.ports))!;
+    const owner = (await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'Mac', name: '  Pat  ' })).setToken!;
+    expect((await h.call(owner, 'GET', '/api/me')).body.name).toBe('Pat');
+    const g = (await h.call(owner, 'POST', '/api/groups', { name: 'Family' })).body.id;
+    expect((await h.call(owner, 'GET', `/api/groups/${g}`)).body.members.map((m: any) => m.name)).toEqual(['Pat']);
+    expect((await h.call(owner, 'POST', '/api/me', { name: 'Patrick' })).status).toBe(200);
+    expect((await h.call(owner, 'GET', `/api/groups/${g}`)).body.members.map((m: any) => m.name)).toEqual(['Patrick']);
+
+    const other = harness();
+    const s2 = (await ownerInvite(other.ports))!;
+    const t2 = (await other.call(null, 'POST', `/api/invites/${s2}/sit`, { device: 'Mac' })).setToken!;
+    expect((await other.call(t2, 'GET', '/api/me')).body.name).toBe('Owner');
+  });
+
   it('uses an invite up only on "Sit down", then waits for the organiser', async () => {
     const h = harness();
     const pat = await h.person('Pat', { owner: true });

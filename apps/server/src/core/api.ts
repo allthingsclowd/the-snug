@@ -144,8 +144,8 @@ export async function handle(ports: Ports, req: Request): Promise<Response> {
     const who = await people.signIn(ports, tokenOf(req.headers));
     const sit = /^\/api\/invites\/([\w-]{1,200})\/sit$/.exec(req.path);
     if (sit && req.method === 'POST') {
-      const label = String((req.body as { device?: unknown } | null)?.device ?? '');
-      const { token, waiting } = await people.sitDown(ports, sit[1], label, who);
+      const given = (req.body ?? {}) as { device?: unknown; name?: unknown };
+      const { token, waiting } = await people.sitDown(ports, sit[1], String(given.device ?? ''), who, given.name);
       // The token goes only into the HttpOnly cookie, never to the page's scripts. None when they stay signed in as they were.
       return { status: 200, body: { ok: true, waiting }, ...(token ? { setToken: token } : {}) };
     }

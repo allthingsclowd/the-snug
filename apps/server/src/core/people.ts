@@ -126,9 +126,10 @@ export async function peekInvite(ports: Ports, secret: unknown) {
 
 /**
  * The tap on "Sit down". Uses the invite up and signs this browser in. Someone already signed in on their main phone
- * who opens a group invite joins as themselves: no new person, and no new token (`token` is null).
+ * who opens a group invite joins as themselves: no new person, and no new token (`token` is null). `name` is the
+ * owner's own name, for the first-start link only.
  */
-export async function sitDown(ports: Ports, secret: unknown, label: string, who: Who | null): Promise<{ token: string | null; waiting: boolean }> {
+export async function sitDown(ports: Ports, secret: unknown, label: string, who: Who | null, name?: unknown): Promise<{ token: string | null; waiting: boolean }> {
   return retrying(async () => {
     const item = await liveInvite(ports, secret);
     const invite = item.body;
@@ -139,7 +140,8 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
     if (invite.kind === 'owner') {
       const meta = await ports.store.get<{ owner: string | null }>(key.meta, 'OWNER');
       if (meta?.body.owner) throw notFound();
-      const person: Profile = { id: ports.ids.id(), name: 'You', owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
+      const ownerName = name === undefined || name === null || name === '' ? 'Owner' : cleanName(name);
+      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(meta, key.meta, 'OWNER', { owner: person.id, ownerInvite: null });
       const token = issue(ports, batch, newDevice(ports, person.id, deviceLabel));
@@ -260,7 +262,7 @@ export async function updateSettings(ports: Ports, who: Who | null, raw: unknown
   const w = needWho(who);
   if (w.device.pending || w.device.groups !== 'all') throw forbidden('Change your settings from your main phone');
   const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return retrying(async () => {
+  const next = await retrying(async () => {
     const item = await ports.store.get<Profile>(key.person(w.person.id), 'PROFILE');
     if (!item) throw signedOut();
     const s: Settings = { ...item.body.settings };
@@ -276,6 +278,22 @@ export async function updateSettings(ports: Ports, who: Who | null, raw: unknown
     await new Batch().put(item, item.pk, item.sk, next).commit(ports.store);
     return next;
   });
+  if (next.name !== w.person.name) await renameInGroups(ports, next.id, next.name);
+  return next;
+}
+
+/** A new name reaches the person's place in every group they're in. */
+async function renameInGroups(ports: Ports, personId: string, name: string): Promise<void> {
+  for (const ms of await ports.store.query<Membership>(key.person(personId), 'GROUP#')) {
+    const group = await retrying(async () => {
+      const item = await ports.store.get<GroupInfo>(key.group(ms.body.groupId), 'INFO');
+      if (!item || !item.body.members.some((m) => m.personId === personId && m.name !== name)) return null;
+      const next = { ...item.body, members: item.body.members.map((m) => (m.personId === personId ? { ...m, name } : m)) };
+      await new Batch().put(item, item.pk, item.sk, next).commit(ports.store);
+      return next;
+    });
+    if (group) notifyGroup(ports, group, group.id);
+  }
 }
 
 const isHour = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23;
