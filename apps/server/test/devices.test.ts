@@ -57,3 +57,32 @@ describe('live delivery is per device', () => {
     expect(fresh.some((m) => m.t === 'frames' && groupOf(m) === family.id)).toBe(true);
   });
 });
+
+describe('a new phone’s place sticks', () => {
+  async function confirmed() {
+    const s = await setup();
+    // A link the old phone made before the new phone was confirmed, opened after.
+    const early = await s.h.call(s.mary.token, 'POST', '/api/me/devices');
+    const waiting = (await s.h.call(s.pat.token, 'GET', `/api/groups/${s.family.id}/phones`)).body;
+    await s.h.call(s.pat.token, 'POST', `/api/groups/${s.family.id}/members/${s.family.members.Mary}/phones/${waiting[0].phone}/confirm`);
+    return { ...s, early: early.body.secret as string, phoneId: waiting[0].phone as string };
+  }
+
+  it('gives a device the old phone adds none of the groups the old phone lost', async () => {
+    const { h, mary, family, bridge, early } = await confirmed();
+    const late = await h.call(mary.token, 'POST', '/api/me/devices');
+    for (const secret of [early, late.body.secret]) {
+      const token = (await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'Laptop' })).setToken!;
+      const mine = (await h.call(mary.token, 'GET', '/api/me')).body.devices.filter((d: any) => d.pending);
+      for (const d of mine) await h.call(mary.token, 'POST', `/api/me/devices/${d.id}/approve`);
+      expect((await h.call(token, 'GET', `/api/groups/${family.id}`)).status).toBe(404);
+      expect((await h.call(token, 'GET', `/api/groups/${bridge.id}`)).status).toBe(200);
+    }
+  });
+
+  it('won’t let the old phone cut off the new phone that took its place', async () => {
+    const { h, mary, family, phone, phoneId } = await confirmed();
+    expect((await h.call(mary.token, 'POST', `/api/me/devices/${phoneId}/remove`)).status).toBe(403);
+    expect((await h.call(phone, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+  });
+});
