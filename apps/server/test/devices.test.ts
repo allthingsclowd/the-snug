@@ -86,3 +86,19 @@ describe('a new phone’s place sticks', () => {
     expect((await h.call(phone, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
   });
 });
+
+describe('settings belong to the main phone', () => {
+  it('won’t let a new phone or a waiting device change the person’s settings', async () => {
+    const { h, pat, mary, family, phone, tablet } = await setup();
+    const waiting = (await h.call(pat.token, 'GET', `/api/groups/${family.id}/phones`)).body;
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/phones/${waiting[0].phone}/confirm`);
+    for (const token of [phone, tablet]) {
+      const res = await h.call(token, 'POST', '/api/me', { name: 'Not Mary', settings: { tone: 'rude', dial: 'quiet' } });
+      expect(res.status).toBe(403);
+    }
+    const me = (await h.call(mary.token, 'GET', '/api/me')).body;
+    expect(me.name).toBe('Mary');
+    expect(me.settings).toMatchObject({ tone: 'cheeky', dial: 'friendly' });
+    expect((await h.call(mary.token, 'POST', '/api/me', { settings: { tone: 'clean' } })).status).toBe(200);
+  });
+});
