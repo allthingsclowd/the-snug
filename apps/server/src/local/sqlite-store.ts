@@ -54,6 +54,13 @@ export function sqliteStore(path: string, now: () => number = Date.now): Store &
       return rows.filter(live).map((r) => toItem<T>(r));
     },
     async write(puts: Put[], deletes: Delete[] = []) {
+      // DynamoDB refuses a transaction that names one item twice, so this store does too: it's a bug in the caller.
+      const keys = new Set<string>();
+      for (const { pk, sk } of [...puts, ...deletes]) {
+        const k = JSON.stringify([pk, sk]);
+        if (keys.has(k)) throw new Error(`One write names ${pk} ${sk} twice`);
+        keys.add(k);
+      }
       db.exec('BEGIN IMMEDIATE');
       try {
         const current = (pk: string, sk: string): number => {

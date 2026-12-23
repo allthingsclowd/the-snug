@@ -24,3 +24,16 @@ describe('local reminders', () => {
     expect(fired).toEqual(['nudge:g:1:0:1']);
   });
 });
+
+describe('the SQLite store', () => {
+  it('refuses one write that names the same item twice, as DynamoDB does', async () => {
+    const store = sqliteStore(':memory:');
+    await expect(store.write([
+      { pk: 'A', sk: '1', body: 1, expect: 0 },
+      { pk: 'A', sk: '1', body: 2, expect: 0 },
+    ])).rejects.toThrow(/twice/);
+    await expect(store.write([{ pk: 'A', sk: '1', body: 1, expect: 0 }], [{ pk: 'A', sk: '1', expect: 0 }])).rejects.toThrow(/twice/);
+    expect(await store.get('A', '1')).toBeNull();
+    expect(await store.write([{ pk: 'A', sk: '1', body: 1, expect: 0 }, { pk: 'A', sk: '2', body: 2, expect: 0 }])).toBe(true);
+  });
+});
