@@ -147,6 +147,21 @@ for (const [size, viewport] of Object.entries(SIZES)) {
   });
 }
 
+test('a tap in the instant the cards change is not lost', async ({ browser }) => {
+  const { page } = await open(browser, SIZES.large);
+  await start(page);
+  await dealMeIn(page);
+  await page.evaluate(() => {
+    const stock = document.querySelector('.kl-stock') as HTMLElement;
+    let more = 5;
+    // Runs as soon as the new cards are in the page, before the app deals with the next tap waiting.
+    new MutationObserver(() => { if (more-- > 0) stock.click(); }).observe(stock, { attributes: true, attributeFilter: ['aria-label'] });
+    for (let i = 0; i < 10; i++) stock.click();
+  });
+  await expect.poll(async () => (await saved(page)).log.length).toBe(15);
+  await page.context().close();
+});
+
 test('quick taps are never lost, a double tap does no harm, and undo goes right back', async ({ browser }) => {
   const { page } = await open(browser, SIZES.large);
   await start(page);
