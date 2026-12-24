@@ -1,13 +1,13 @@
 /** Typed messages, to the whole group or to one person in it. Not locked end to end yet: that comes in Stage 4. */
 import { QUICK_REPLIES, cleanText } from '@snug/messages';
 import type { Message, QuickReplyId } from '@snug/messages';
-import { badRequest, notFound } from './errors.ts';
+import { badRequest, forbidden, notFound } from './errors.ts';
 import { key } from './model.ts';
 import type { GroupInfo } from './model.ts';
 import { requireMember } from './people.ts';
 import type { Who } from './people.ts';
-import type { Ports } from './ports.ts';
-import { Batch } from './repo.ts';
+import type { LiveMessage, Ports } from './ports.ts';
+import { Batch, retrying } from './repo.ts';
 
 const PAGE = 50;
 
@@ -51,11 +51,56 @@ export async function dealerSays(ports: Ports, group: GroupInfo, text: string): 
   deliver(ports, group, message);
 }
 
-function deliver(ports: Ports, group: GroupInfo, message: Message): void {
+/**
+ * A message someone wants to change or delete. They say when it was sent, and for a private one who it's `with`,
+ * because that is where it's kept. Anything they couldn't have seen isn't found.
+ */
+async function findMessage(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown) {
+  const { group, me } = await requireMember(ports, who, groupId);
+  const given = (raw && typeof raw === 'object' ? raw : {}) as { at?: unknown; with?: unknown; text?: unknown };
+  const other = given.with === undefined || given.with === null ? null : String(given.with);
+  if (other !== null && !group.body.members.some((m) => m.memberId === other && m.memberId !== me.memberId)) throw notFound();
+  if (!Number.isSafeInteger(given.at) || (given.at as number) < 0) throw notFound();
+  const item = await ports.store.get<Message>(threadOf(groupId, me.memberId, other).pk, msgKey(given.at as number, id));
+  if (!item) throw notFound();
+  return { group: group.body, me, item, text: given.text };
+}
+
+/** Only the person who wrote it may change the words. */
+export async function edit(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown): Promise<Message> {
+  const { group, message } = await retrying(async () => {
+    const { group, me, item, text } = await findMessage(ports, who, groupId, id, raw);
+    if (item.body.from !== me.memberId) throw forbidden('You can only change your own messages');
+    const cleaned = cleanText(text);
+    if (!cleaned.ok) throw badRequest(cleaned.reason);
+    const { quick: _quick, ...rest } = item.body;
+    const message: Message = { ...rest, text: cleaned.text, edited: true };
+    await new Batch().put(item, item.pk, item.sk, message).commit(ports.store);
+    return { group, message };
+  });
+  deliver(ports, group, message);
+  return message;
+}
+
+/** Your own, anywhere. The organiser may also delete anyone's, and the dealer's, from the group's chat. */
+export async function remove(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown): Promise<{ ok: true }> {
+  const { group, message } = await retrying(async () => {
+    const { group, me, item } = await findMessage(ports, who, groupId, id, raw);
+    const organises = item.body.to === null && group.organiser === me.personId;
+    if (item.body.from !== me.memberId && !organises) throw forbidden('You can only delete your own messages');
+    await new Batch().remove(item).commit(ports.store);
+    return { group, message: item.body };
+  });
+  deliver(ports, group, message, { t: 'message-gone', groupId, id });
+  return { ok: true };
+}
+
+/** Tells everyone who may see this message about it: that it's there, unless `news` says otherwise. */
+function deliver(ports: Ports, group: GroupInfo, message: Message, news: LiveMessage = { t: 'message', groupId: group.id, message }): void {
   for (const m of group.members) {
     if (m.status !== 'active') continue;
     if (message.to !== null && m.memberId !== message.to && m.memberId !== message.from) continue;
-    ports.live.send(m.personId, { t: 'message', groupId: group.id, message });
+    ports.live.send(m.personId, news);
   }
 }
 

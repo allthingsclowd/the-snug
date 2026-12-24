@@ -135,7 +135,8 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
       setSeq(frame!.seq);
       if (frame!.facts.length) setFacts(frame!.facts);
       setLine(frame!.line);
-      setQueue(rest);
+      // Not `rest`: a move that came in since this was drawn would be lost, and the table would wait for it for ever.
+      setQueue((q) => q.filter((f) => f.seq > frame!.seq));
     };
     const t = setTimeout(show, Math.max(0, holdUntil.current - Date.now()));
     return () => clearTimeout(t);

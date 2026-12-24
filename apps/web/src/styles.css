@@ -102,6 +102,7 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .primary:disabled { filter: grayscale(0.4); }
 .quiet { background: transparent; }
 .danger { background: linear-gradient(180deg, #c22c45, var(--oxblood)); color: #fff; border-color: #5e0f1d; }
+.danger:hover { background: linear-gradient(180deg, #c22c45, var(--oxblood)); filter: brightness(1.05); }
 .wide { width: 100%; }
 .row { display: flex; flex-wrap: wrap; gap: 0.6rem; align-items: center; }
 .row > * { min-width: 0; max-width: 100%; }
@@ -194,6 +195,10 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .msg .who { font-weight: 700; font-size: 0.85rem; display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
 .msg .text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .msg .link { text-decoration: underline dotted; font-family: ui-monospace, monospace; font-size: 0.9em; }
+.msg .does { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-top: 0.35rem; }
+.msg .does button { min-height: 44px; padding: 0.15rem 0.7rem; font-size: 0.85rem; }
+.msg:has(.change) { width: 92%; }
+.msg .change textarea { width: 100%; }
 .msg .say { min-height: 44px; padding: 0.15rem 0.7rem; margin-top: 0.35rem; font-size: 0.85rem; }
 .quick { display: flex; flex-wrap: wrap; gap: 0.5rem; }
 .panel .quick button { background: #f4ead0; border-color: #d8c89c; }
@@ -216,7 +221,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .play .table { flex: 1; display: flex; flex-direction: column; gap: 0.4rem; }
 .play .coach { margin: auto 0; }
 #bar-slot:empty { display: none; }
-#root:has(.play) .topbar h1 { font-size: 1.15rem; }
+#root:has(.play) .topbar h1 { font-size: 1rem; line-height: 1.1; }
 .table {
   position: relative; border-radius: 24px; padding: 0.6rem 0.5rem;
   background:

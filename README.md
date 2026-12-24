@@ -32,6 +32,9 @@ sit at the same table, with a dealer who has opinions.
 - **Real people or the computer.** With two or more people it's people only. On your own, the computer plays.
 - **Live or over a few days,** with reminders that wait for each player's own morning.
 - **Invites by name.** A link works once, for four minutes or a week, and the organiser still lets each person in.
+- **Groups of their own.** Anyone who's been let in can start a group and invite people to it. Whoever runs the server can see
+  who's in each group and remove anyone, but can't read the chat of groups they're not in.
+- **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
 - **A coach** who explains each game aloud, and a **"Why?"** button for a refused card or a lost trick.
 - **Made for older eyes:** big cards, big buttons, plain words, one screen with no scrolling in play.
 

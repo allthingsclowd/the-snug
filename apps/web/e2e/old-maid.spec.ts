@@ -37,11 +37,12 @@ for (const phone of Object.keys(PHONES) as Phone[]) {
         if (await page.locator('.maid-fan').isVisible()) {
           await check('your-turn');
           if (turn === 0) {
-            await page.locator('.maid-fan button').nth(1).click();
+            // The last one: there may be only one card held out.
+            await page.locator('.maid-fan button').last().click();
             await check('picked');
             await shoot('picked');
             await axe(page, 'Old Maid, picked');
-            await page.locator('.maid-fan button').nth(1).click();
+            await page.locator('.maid-fan button').last().click();
           }
           await take(page, turn++);
         }

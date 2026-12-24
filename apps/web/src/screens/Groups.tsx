@@ -56,6 +56,7 @@ export function GroupList({ me }: { me: Me }) {
           <form className="panel stack" onSubmit={create}>
             <label htmlFor="gname">What shall we call the group?</label>
             <input id="gname" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Family" autoFocus />
+            <p className="muted">You’ll be its organiser, and choose who’s invited. Whoever runs The Snug can see who’s in each group, and can remove people.</p>
             {error && <p className="error" role="alert">{error}</p>}
             <div className="row">
               <button className="primary">Make the group</button>
@@ -68,6 +69,7 @@ export function GroupList({ me }: { me: Me }) {
       )}
       <div className="row">
         <a className="button quiet" href="#/settings">Settings</a>
+        {me.owner && <a className="button quiet" href="#/everyone">Everyone’s groups</a>}
         <a className="button quiet" href="#/how">How to play</a>
       </div>
     </div>

@@ -9,7 +9,7 @@ import { api } from '../api.ts';
 interface Member { memberId: string; name: string; status: string; organiser: boolean }
 interface GroupData {
   group: { id: string; name: string; tone: 'clean' | 'cheeky' | 'rude'; kids: boolean; houseRules: Record<string, Record<string, string>> };
-  you: { memberId: string; organiser: boolean };
+  you: { memberId: string; organiser: boolean; canRemove: boolean };
   members: Member[];
   invites: { id: string; name: string; state: 'awaiting' | 'expired' | 'joined'; left: number }[];
 }
@@ -64,7 +64,7 @@ function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () =>
 }
 
 /** Who is still to come: links not used yet, and people at the door for the organiser to let in. */
-export function Awaiting({ groupId, data, onChange }: { groupId: string; data: Pick<GroupData, 'members' | 'invites' | 'you'>; onChange: () => void }) {
+export function Awaiting({ groupId, data, onChange }: { groupId: string; data: Pick<GroupData, 'members' | 'invites'> & { you: { organiser: boolean } }; onChange: () => void }) {
   const door = data.you.organiser ? data.members.filter((m) => m.status === 'waiting') : [];
   const awaited = data.invites.filter((i) => i.state === 'awaiting');
   if (!door.length && !awaited.length) return null;
@@ -131,15 +131,8 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
               {org && m.status === 'active' && m.memberId !== data.you.memberId && (
                 <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, left: 7 * 86_400_000, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
               )}
-              {org && !m.organiser && (
-                confirm === m.memberId ? (
-                  <>
-                    <button type="button" className="danger" onClick={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))}>Yes, remove {m.name}</button>
-                    <button type="button" className="quiet" onClick={() => setConfirm(null)}>Keep</button>
-                  </>
-                ) : (
-                  <button type="button" className="quiet" onClick={() => setConfirm(m.memberId)}>Remove</button>
-                )
+              {data.you.canRemove && m.memberId !== data.you.memberId && (
+                <Remove m={m} members={data.members} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))} />
               )}
             </div>
           </li>
@@ -190,6 +183,52 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
           <button type="button" className="quiet" onClick={() => setConfirm('leave')}>Leave this group</button>
         )
       )}
+    </div>
+  );
+}
+
+/** Takes someone out of a group, once you've said you're sure, and says what becomes of a group whose organiser goes. */
+function Remove({ m, members, from, asking, ask, onYes }: { m: Member; members: Member[]; from?: string; asking: boolean; ask: (yes: boolean) => void; onYes: (close: boolean) => void }) {
+  const closes = m.organiser && !members.some((x) => x.status === 'active' && x !== m);
+  if (!asking) return <button type="button" className="quiet" aria-label={from && `Remove ${m.name} from ${from}`} onClick={() => ask(true)}>Remove</button>;
+  return (
+    <span className="row">
+      {m.organiser && <span className="muted">{closes ? 'Nobody else is in it, so the group will close, and its group chat and games will go.' : 'Someone else in the group becomes its organiser.'}</span>}
+      <button type="button" className="danger" onClick={() => onYes(closes)}>Yes, remove {m.name}</button>
+      <button type="button" className="quiet" onClick={() => ask(false)}>Keep</button>
+    </span>
+  );
+}
+
+/** For whoever runs The Snug: everyone, in every group, with a way to put them out. */
+export function AllGroups({ tick }: { tick: number }) {
+  const [groups, setGroups] = useState<{ id: string; name: string; members: (Member & { you: boolean })[] }[] | null>(null);
+  const [confirm, setConfirm] = useState<string | null>(null);
+  const [problem, setProblem] = useState<string | null>(null);
+  const load = () => api('/api/all-groups').then(setGroups, (e) => setProblem(e.message));
+  useEffect(() => void load(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (!groups) return problem ? <p className="error" role="alert">{problem}</p> : <p>Loading…</p>;
+  const remove = (groupId: string, memberId: string, close: boolean) => {
+    setProblem(null);
+    void api(`/api/groups/${groupId}/members/${memberId}/remove`, { close }).catch((e) => setProblem(e.message)).then(() => { setConfirm(null); void load(); });
+  };
+  return (
+    <div className="stack" style={{ maxWidth: '42rem', margin: '0 auto' }}>
+      <p>You run The Snug, so you can remove anyone from any group. You can’t see the chat or games of groups you’re not in.</p>
+      {problem && <p className="error" role="alert">{problem}</p>}
+      {groups.map((g) => (
+        <section key={g.id} className="panel stack" aria-label={g.name}>
+          <h2 style={{ margin: 0 }}>{g.name}</h2>
+          <ul className="links">
+            {g.members.map((m) => (
+              <li key={m.memberId} className="row" style={{ justifyContent: 'space-between' }}>
+                <span className="row"><strong>{m.you ? `${m.name} (you)` : m.name}</strong>{m.organiser && <span className="badge">Organiser</span>}{m.status === 'waiting' && <span className="badge go">Waiting</span>}</span>
+                {!m.you && <Remove m={m} members={g.members} from={g.name} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={(close) => remove(g.id, m.memberId, close)} />}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
     </div>
   );
 }

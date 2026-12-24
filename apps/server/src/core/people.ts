@@ -50,6 +50,15 @@ export async function mayHear(ports: Ports, personId: string, deviceId: string, 
   return deviceReaches(device, groupId) ? 'hears' : 'not';
 }
 
+/** A phone that reaches everything its person has, not a "new phone" that some organiser let into one group. */
+export const isMain = (device: Device): boolean => !device.pending && device.groups === 'all';
+
+/**
+ * Whether to trust this phone with the powers of whoever runs The Snug. Any organiser can make a "new phone" link for
+ * somebody in their group, so a phone that came that way never has them.
+ */
+export const isOwner = (who: Who): boolean => who.person.owner && isMain(who.device);
+
 /**
  * The one check every group route goes through. Anyone who isn't an active member, on a device that reaches the
  * group, is told it doesn't exist.
@@ -115,6 +124,11 @@ async function liveInvite(ports: Ports, secret: unknown): Promise<Item<InviteBod
   if (typeof secret !== 'string' || secret.length < 20 || secret.length > 200) throw notFound();
   const item = await ports.store.get<InviteBody>(key.invite(hash(secret)), 'INVITE');
   if (!item || ports.clock.now() > endOf(item.body)) throw new HttpError(404, 'This invite has been used or has run out. Ask for a new one.');
+  // A link into a group is good only while whoever made it runs the group. Someone put out can't use one they kept.
+  if (item.body.groupId) {
+    const group = await body<GroupInfo>(ports.store, key.group(item.body.groupId), 'INFO');
+    if (!group || group.organiser !== item.body.createdBy) throw new HttpError(404, 'This invite no longer works. Ask for a new one.');
+  }
   return item;
 }
 
@@ -153,7 +167,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
       const meta = await ports.store.get<{ owner: string | null }>(key.meta, 'OWNER');
       if (meta?.body.owner) throw notFound();
       const ownerName = name === undefined || name === null || name === '' ? 'Owner' : cleanName(name);
-      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
+      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, settings: DEFAULT_SETTINGS, createdAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(meta, key.meta, 'OWNER', { owner: person.id, ownerInvite: null });
       const token = issue(ports, batch, newDevice(ports, person.id, deviceLabel));
@@ -184,7 +198,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
         notifyGroup(ports, group.body, group.body.id);
         return { token: null, waiting: true };
       }
-      const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, canStartGroups: false, settings: DEFAULT_SETTINGS, createdAt: now };
+      const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, settings: DEFAULT_SETTINGS, createdAt: now };
       const member: Member = { personId: person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(null, key.person(person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
@@ -200,7 +214,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
 
     if (invite.kind === 'new-phone') {
       // Reaches this one group only, and only once the organiser confirms. Never the person's other groups.
-      const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, groups: [invite.groupId!] });
+      const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, groups: [invite.groupId!], sentBy: invite.createdBy });
       const token = issue(ports, batch, device);
       await batch.commit(ports.store);
       const group = await body<GroupInfo>(ports.store, key.group(invite.groupId!), 'INFO');
@@ -235,14 +249,14 @@ export async function devices(ports: Ports, personId: string): Promise<Device[]>
 
 export async function linkDevice(ports: Ports, who: Who | null): Promise<string> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Add a new device from your main phone');
+  if (!isMain(w.device)) throw forbidden('Add a new device from your main phone');
   // A phone that gave up a group to a new phone can't hand that group to another device.
   return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost });
 }
 
 export async function approveDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Approve it from your main phone');
+  if (!isMain(w.device)) throw forbidden('Approve it from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(w.person.id), `DEVICE#${deviceId}`);
     if (!item || !item.body.pending || item.body.groups !== 'all') throw notFound();
@@ -260,7 +274,7 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
   const w = needWho(who);
   const personId = w.person.id;
   const self = deviceId === w.device.id;
-  if (!self && (w.device.pending || w.device.groups !== 'all')) throw forbidden('Do this from your main phone');
+  if (!self && !isMain(w.device)) throw forbidden('Do this from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(personId), `DEVICE#${deviceId}`);
     if (!item) throw notFound();
@@ -283,7 +297,7 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
 /** Name and settings reach every group the person is in, so only their main phone may change them. */
 export async function updateSettings(ports: Ports, who: Who | null, raw: unknown): Promise<Profile> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Change your settings from your main phone');
+  if (!isMain(w.device)) throw forbidden('Change your settings from your main phone');
   const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const next = await retrying(async () => {
     const item = await ports.store.get<Profile>(key.person(w.person.id), 'PROFILE');

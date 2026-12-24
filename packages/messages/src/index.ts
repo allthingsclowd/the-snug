@@ -18,6 +18,8 @@ export interface Message {
   to: string | null;
   text: string;
   quick?: QuickReplyId;
+  /** The person who wrote it has changed the words since. */
+  edited?: boolean;
   /** True for lines the dealer wrote: facts and banter. */
   dealer?: boolean;
 }

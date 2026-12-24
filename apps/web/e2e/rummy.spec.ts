@@ -213,7 +213,8 @@ test('two people on two phones take turns at Gin Rummy, and neither sees the oth
         await (await loose.count() ? loose : page.locator('.rk-hand button.card')).last().click();
         await button(/^Throw away/).click();
       } else await page.waitForTimeout(150);
-      expect(await tooBig(page)).toBe('');
+      // The cards are sized again after each step, so give them a moment. A spill that stays is a fault.
+      await expect.poll(() => tooBig(page), { timeout: 2000 }).toBe('');
       if (i === 6) await page.screenshot({ path: `${SHOTS}/two-phones-${page === pat ? 'pat' : 'mary'}.png` });
     }
   }
