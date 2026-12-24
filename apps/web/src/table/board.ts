@@ -34,6 +34,8 @@ export interface Board<V extends BaseView = any, M = any> {
   ownPlayers?: boolean;
   /** The line under "Mary won." when the game is over. Default: the final scores. */
   ending?: (view: V, name: (seat: Seat) => string) => string;
+  /** Points a side has won in the hand being played, not yet in `scores`, so the tiles count up as people expect. */
+  soFar?: (view: V, side: number) => number;
   /** Hide the scores in the player tiles, for a game that keeps none. */
   noScores?: boolean | ((view: V) => boolean);
   /**
@@ -63,7 +65,7 @@ export interface Board<V extends BaseView = any, M = any> {
   won?: (view: V) => boolean;
   /** The deal is finished: shown for longest, to give time to read it. */
   dealOver?: (view: V) => boolean;
-  /** A few words on why someone won, for the bubble. The table then waits for a tap before anyone plays on. */
+  /** A few words on why someone won, for the bubble. */
   reason?: (view: V) => string | null;
   /** Some plays can't be seen in the cards, so with speech bubbles off they are still said, in one plain line. */
   needsWords?: boolean;

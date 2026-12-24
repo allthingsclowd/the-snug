@@ -65,7 +65,7 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
   const [sheet, setSheet] = useState<'menu' | 'since' | 'why' | null>(null);
   const [coaching, setCoaching] = useState<boolean | null>(null);
   const [bubbles, setBubbles] = useState(bubblesOn);
-  /** The won trick you have tapped past. */
+  /** The finished hand you have tapped past. */
   const [passed, setPassed] = useState(0);
 
   /** The newest step queued or shown, so a frame sent twice (the reply and the live push) plays once. */
@@ -118,12 +118,14 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
     };
   }, [source, reload, enqueue]);
 
-  // A won trick, or the end of a hand, stays until you have taken it in and tapped on. With the bubbles off it moves on by itself.
-  const waiting = bubbles && queue.length > 0 && !!data && !!view?.you && !data.seats[view.you.seat]?.minded && !view.seats[view.you.seat]?.out && passed !== seq && (view.phase === 'dealt' || !!BOARDS[data.gameId]?.reason?.(view));
+  // The end of a hand stays until you have read the scoring and tapped on. A won trick moves on by itself, after time to take it in.
+  // With the bubbles off, both do.
+  const waiting = bubbles && queue.length > 0 && !!data && !!view?.you && !data.seats[view.you.seat]?.minded && !view.seats[view.you.seat]?.out && passed !== seq && view.phase === 'dealt';
+  const reading = sheet === 'why';
 
-  // Play frames back one at a time, at a pace people can follow. The table waits while the coach talks.
+  // Play frames back one at a time, at a pace people can follow. The table waits while the coach talks, or "Why?" is open.
   useEffect(() => {
-    if (!queue.length || coaching || waiting) return;
+    if (!queue.length || coaching || waiting || reading) return;
     const [frame, ...rest] = queue;
     const board = data ? BOARDS[data.gameId] : undefined;
     const show = () => {
@@ -137,7 +139,7 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
     };
     const t = setTimeout(show, Math.max(0, holdUntil.current - Date.now()));
     return () => clearTimeout(t);
-  }, [queue, slower, coaching, waiting]);
+  }, [queue, slower, coaching, waiting, reading]);
 
   // The coach decides once, when a game you sit in first shows.
   useEffect(() => {
@@ -225,7 +227,7 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
             return (
               <li key={s.seat} className={`seat${turn ? ' turn' : ''}`} aria-current={turn ? 'true' : undefined}>
                 <span className="avatar" aria-hidden="true" style={{ background: seatColour(s.seat) }}>{initial(label)}</span>
-                {!noScores && <span className="pts"><strong>{view.scores[s.side] ?? 0}</strong><span className="sr-only"> points</span></span>}
+                {!noScores && <span className="pts"><strong>{(view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0)}</strong><span className="sr-only"> points</span></span>}
                 <span className="nm" title={label}>{short(label)}</span>
                 {note && <span className="info">{note}</span>}
                 {info.minded && <span className="info">minded</span>}
@@ -273,12 +275,16 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
             {error && <p className="error" role="alert">{error}</p>}
             {waiting && (
               <div className="row carry">
-                {why && reason && <button type="button" onClick={() => setSheet('why')}>Why?</button>}
                 <button type="button" className="primary carry-on" onClick={() => { holdUntil.current = 0; setPassed(seq); }}>Carry on</button>
               </div>
             )}
-            {!waiting && !yourGo && view.turn !== null && view.turn !== you.seat && <p className="center prompt">{data.seats[view.turn]?.bot ? `${short(names(view.turn))} is thinking…` : `Waiting for ${names(view.turn)}…`}</p>}
-            {!waiting && !yourGo && (view.turn === null || view.turn === you.seat) && <p className="center prompt">…</p>}
+            {!waiting && !yourGo && (bubbles && why && reason ? (
+              <button type="button" onClick={() => setSheet('why')}>Why?</button>
+            ) : view.turn !== null && view.turn !== you.seat ? (
+              <p className="center prompt">{data.seats[view.turn]?.bot ? `${short(names(view.turn))} is thinking…` : `Waiting for ${names(view.turn)}…`}</p>
+            ) : (
+              <p className="center prompt">…</p>
+            ))}
             {mindable.map((s) => (
               <button key={s.seat} type="button" className="quiet" onClick={() => source.mind(s.seat).then(() => reload(false), (e) => setError(e.message))}>Ask the computer to play for {names(s.seat)}</button>
             ))}
@@ -308,7 +314,7 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
         <Sheet title="Menu" onClose={() => { setSheet(null); setConfirmLeave(false); }}>
           <nav className="menu" aria-label="Help and options">
             {onSlower && <label className="choice"><input type="checkbox" checked={slower} onChange={(e) => onSlower(e.target.checked)} /><span>Take it slower</span></label>}
-            {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each {board.reason ? 'trick' : 'hand'}</span></label>}
+            {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each hand</span></label>}
             <button type="button" onClick={() => { setSheet(null); setCoaching(true); }}>Hear the rules again</button>
             {board.ranks && <a className="button" href={links.rules}>What beats what</a>}
             <a className="button" href={`${links.howTo}/${data.gameId}`}>How to play</a>

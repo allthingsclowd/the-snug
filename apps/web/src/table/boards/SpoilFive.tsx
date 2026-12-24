@@ -194,6 +194,8 @@ export const spoilFiveBoard: Board<View, Move> = {
     const about = view.trickWinner !== null ? view.trick.findIndex((p) => p.seat === view.trickWinner) : n - 1;
     return about - (n - 1) / 2;
   },
+  // Five a trick, counted as each is won. Not when bidding: there the bid decides what the tricks are worth.
+  soFar: (view, side) => (view.phase === 'play' && !view.auction ? 5 * view.tricks.filter((t) => view.seats[t.winner]!.side === side).length : 0),
   won: (view) => view.trickWinner !== null,
   dealOver: (view) => view.phase === 'dealt',
   // At the end of a deal the bubble has the scoring to tell, so the reason is left to "Why?".

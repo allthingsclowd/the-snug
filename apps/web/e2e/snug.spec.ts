@@ -374,7 +374,7 @@ test('a recording that never arrives gives way to the phone’s own voice', asyn
   await expect.poll(() => page.evaluate(() => (window as any).spoken), { timeout: 15_000 }).toEqual(['Welcome to Twenty-Five. Here’s how it goes.']);
 });
 
-test('a won trick stays, with the reason, until you carry on; with bubbles off the game plays straight through', async ({ browser }) => {
+test('a won trick stays long enough to read, counts at once, and moves on by itself; with bubbles off too', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 375, height: 635 } });
   const page = await context.newPage();
   await page.clock.install();
@@ -388,18 +388,28 @@ test('a won trick stays, with the reason, until you carry on; with bubbles off t
       await page.getByRole('button', { name: 'Deal me in' }).click();
     } else if (!(await on.isVisible())) await act(page);
   };
-  // Until a computer wins a trick and means to play on.
-  for (let i = 0; i < 200 && !(await on.isVisible()); i++) await turn();
-  await expect(on).toBeVisible();
+  // Until someone wins a trick, and it isn't the last of the hand.
   const bubble = page.locator('.bubble.won');
+  const why = page.getByRole('region', { name: 'Your hand' }).getByRole('button', { name: 'Why?' });
+  const points = async () => (await page.locator('.seat .pts strong').allInnerTexts()).reduce((sum, n) => sum + Number(n), 0);
+  const before = await points();
+  for (let i = 0; i < 200 && !(await why.isVisible()); i++) { await turn(); await page.clock.runFor(200); }
+  await expect(why).toBeVisible();
+  // Only a finished hand waits for a tap.
+  await expect(on).toHaveCount(0);
+  // The five points show at once, not at the end of the hand.
+  expect(await points()).toBe(before + 5);
   const words = await bubble.innerText();
   expect(words).toMatch(/won the trick with[^]*(trump|wins|diamond|trick)/);
+  await axe(page, 'a won trick');
+  // Reading why holds the table for as long as it's open.
+  await why.click();
   await page.clock.runFor(60_000);
   expect(await bubble.innerText()).toBe(words);
-  await axe(page, 'a won trick');
-  await on.click();
-  await page.clock.runFor(100);
-  await expect(on).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // Then it moves on with nothing to tap.
+  await page.clock.runFor(5_000);
+  await expect(bubble).toHaveCount(0);
   // The trick shrinks to a small pile that stays in view while the next is played.
   await expect(page.locator('.last-trick')).toContainText(/won$/);
   await expect(page.locator('.last-trick .mini.won')).toHaveCount(1);
