@@ -6,7 +6,7 @@ export type Names = (seat: Seat) => string;
 
 const NUMBERS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
 /** "three cards". Words up to ten, because they read more easily than figures in a sentence. */
-export const count = (n: number, thing: string): string => `${NUMBERS[n] ?? String(n)} ${thing}${n === 1 ? '' : 's'}`;
+export const count = (n: number, thing: string, things = `${thing}s`): string => `${NUMBERS[n] ?? String(n)} ${n === 1 ? thing : things}`;
 
 /** "the jack of hearts" */
 export const the = (card: Card): string => `the ${cardName(card)}`;

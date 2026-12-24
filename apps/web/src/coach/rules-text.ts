@@ -66,6 +66,16 @@ export const HOW: Record<string, string[]> = {
     'When someone runs out of cards, they score for everything the others are still holding. Picture cards count ten, aces count one, and the rest count what they say.',
     'The first to fifty wins the game. The organiser can change the house rules for the group.',
   ],
+  'chase-the-ace': [
+    'Don’t be left with the lowest card. Aces are the lowest of all, and kings are the highest.',
+    'Everyone gets one card, and usually three lives.',
+    'On your turn, keep your card, or swap it with the next player. You swap without seeing theirs, and they can’t say no.',
+    'Unless they have a king, that is. They show it, there’s no swap, and you’re left with the card you had. If you’re the one with a king, you just keep it.',
+    'The dealer goes last, and swaps with the pack instead. If the dealer cuts a king, there’s no swap either.',
+    'Then everyone shows their card, and the lowest loses a life. If there’s a tie for lowest, they all lose one.',
+    'Lose all your lives and you’re out. The last player left wins. If everyone still in would go out at once, nobody loses a life, and you play another round.',
+    'The organiser can change the house rules for the group, such as how many lives you get.',
+  ],
   'go-fish': [
     'The idea is to collect all four cards of the same number or picture. A set of four is called a book.',
     'Everyone gets five cards, or seven if only two are playing. The rest go face down in the middle, and that’s the pool.',

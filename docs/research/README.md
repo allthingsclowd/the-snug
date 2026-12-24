@@ -3,7 +3,7 @@
 Background reports gathered while planning The Snug, written in December 2026. They inform decisions; they are
 not decisions. Check a source before relying on a fact, because prices, rules and terms change.
 
-**Written before the app was finished.** What was built is a web app with thirteen games, typed chat and a dealer whose lines are
+**Written before the app was finished.** What was built is a web app with fourteen games, typed chat and a dealer whose lines are
 ready-written. There is no AI dealer, speech recognition, store app, or Telegram, SMS or WhatsApp bot. The
 [main README](../../README.md) says what there is.
 

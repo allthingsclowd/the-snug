@@ -1,4 +1,5 @@
 import type { Game } from './game.ts';
+import { chaseTheAce } from './chasetheace/game.ts';
 import { ginRummy } from './gin/games.ts';
 import { goFish } from './gofish/game.ts';
 import { texasHoldem } from './holdem/game.ts';
@@ -18,7 +19,7 @@ export const GAMES: readonly Game[] = [
   ginRummy, rummy,
   shithead, switchGame,
   pontoon, texasHoldem,
-  goFish, oldMaid,
+  chaseTheAce, goFish, oldMaid,
   whoAmI,
 ];
 export type GameId =
@@ -27,7 +28,7 @@ export type GameId =
   | 'gin-rummy' | 'rummy'
   | 'shithead' | 'switch'
   | 'pontoon' | 'texas-holdem'
-  | 'go-fish' | 'old-maid'
+  | 'chase-the-ace' | 'go-fish' | 'old-maid'
   | 'who-am-i';
 
 export function gameById(id: string): Game {
