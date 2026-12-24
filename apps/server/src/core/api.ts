@@ -109,15 +109,15 @@ on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', ({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!));
 on('POST', '/api/groups/:id/members/:id/remove', async ({ ports, who, req, p }) => {
-  const { asOwner } = await groups.mayRemove(ports, who, p[0]!);
+  const { asOwner } = await groups.requireInCharge(ports, who, p[0]!);
   await groups.removeMember(ports, p[0]!, p[1]!, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), { asOwner, close: (req.body as { close?: unknown } | null)?.close === true });
   return { ok: true };
 });
 on('POST', '/api/groups/:id/members/:id/organiser', ({ ports, who, p }) => groups.handOver(ports, who, p[0]!, p[1]!));
-on('POST', '/api/groups/:id/close', ({ ports, who, req, p }) => groups.close(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id/close', ({ ports, who, req, p }) => groups.closeForAll(ports, who, p[0]!, req.body));
 on('POST', '/api/groups/:id/leave', async ({ ports, who, p }) => {
   const { me } = await people.requireMember(ports, who, p[0]!);
-  await groups.removeMember(ports, p[0]!, me.memberId, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId));
+  await groups.removeMember(ports, p[0]!, me.memberId, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), { left: true });
   return { ok: true };
 });
 on('POST', '/api/groups/:id/mute', ({ ports, who, req, p }) => groups.setMuted(ports, who, p[0]!, (req.body as { muted?: unknown })?.muted !== false));

@@ -139,3 +139,23 @@ test('whoever runs The Snug can close a group they are in themselves', async ({ 
   await room.getByRole('button', { name: 'Yes, close Snuggery' }).click();
   await expect(room).toHaveCount(0);
 });
+
+test('someone at a table is told when its group closes', async ({ browser, request }) => {
+  const { pat, mary, groupId } = await twoPhones(browser, request, 'Card room');
+  await pat.goto(`/#/g/${groupId}/new`);
+  await pat.getByRole('radio', { name: /^Go Fish/ }).check({ force: true });
+  await pat.getByRole('checkbox', { name: 'Mary' }).check();
+  await pat.getByRole('button', { name: /^Start Go Fish/ }).click();
+  await expect(pat).toHaveURL(/#\/game\//);
+  await mary.goto(pat.url());
+  await mary.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(mary.getByRole('button', { name: 'Menu' })).toBeVisible();
+  await pat.goto(`/#/g/${groupId}/people`);
+  await pat.getByText('Finished with this group?').click();
+  await pat.getByRole('button', { name: 'Close Card room' }).click();
+  await pat.getByRole('button', { name: 'Yes, close Card room' }).click();
+  await expect(mary.getByText('This game isn’t here any more.')).toBeVisible();
+  await axe(mary, 'a game that has gone');
+  await mary.getByRole('link', { name: 'Go to your groups' }).click();
+  await expect(mary.getByRole('button', { name: '+ New group' })).toBeVisible();
+});
