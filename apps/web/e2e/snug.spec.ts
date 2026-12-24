@@ -387,9 +387,14 @@ test('a won trick stays long enough to read, counts at once, and moves on by its
     if (await page.getByRole('button', { name: 'Play again' }).isVisible()) {
       await page.getByRole('button', { name: 'Play again' }).click();
       await page.getByRole('button', { name: 'Deal me in' }).click();
-    } else if (!(await on.isVisible())) await act(page);
+    } else if (await on.isVisible()) {
+      // You won every trick but the last, so there was never one to wait for. Deal again: the points below are for one deal.
+      await solo(page, /^Twenty-Five/, 1);
+      const skip = page.getByRole('button', { name: 'Skip', exact: true });
+      if (await skip.isVisible()) await skip.click();
+    } else await act(page);
   };
-  // Until someone wins a trick, and it isn't the last of the hand.
+  // Until the computer wins a trick, and it isn't the last of the hand.
   const bubble = page.locator('.bubble.won');
   const why = page.getByRole('region', { name: 'Your hand' }).getByRole('button', { name: 'Why?' });
   for (let i = 0; i < 200 && !(await why.isVisible()); i++) { await turn(); await page.clock.runFor(200); }
