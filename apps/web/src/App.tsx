@@ -4,7 +4,7 @@ import { BrandFooter, Mark } from './ui/Brand.tsx';
 import { ApiError, api, goLive, onLive } from './api.ts';
 import { GroupPage } from './screens/Group.tsx';
 import { GroupList } from './screens/Groups.tsx';
-import { GroupSettings, NewGame, People } from './screens/GroupAdmin.tsx';
+import { AllGroups, GroupSettings, NewGame, People } from './screens/GroupAdmin.tsx';
 import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
 import { Join, Waiting, Welcome } from './screens/Join.tsx';
 import { Settings } from './screens/Settings.tsx';
@@ -131,6 +131,10 @@ export function App() {
     title = 'Settings';
     back = '#/';
     body = <Settings me={me} onSaved={loadMe} />;
+  } else if (section === 'everyone') {
+    title = 'Everyone’s groups';
+    back = '#/groups';
+    body = <AllGroups tick={tick} />;
   } else if (section === 'g' && id) {
     const g = me.groups.find((x) => x.id === id);
     title = g?.name ?? 'Group';

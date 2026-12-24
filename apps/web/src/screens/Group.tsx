@@ -84,6 +84,55 @@ function readAloud(text: string): void {
   speechSynthesis.speak(u);
 }
 
+type Act = (what: 'edit' | 'delete', m: Message, text?: string) => Promise<boolean>;
+
+/** One message. Your own can be changed or deleted, and the organiser can delete anyone's from the group's chat. */
+function Said({ m, name, mine, canDelete, act }: { m: Message; name: string; mine: boolean; canDelete: boolean; act: Act }) {
+  const [doing, setDoing] = useState<'edit' | 'delete' | null>(null);
+  const [text, setText] = useState(m.text);
+  const [busy, setBusy] = useState(false);
+  const about = m.text.slice(0, 40);
+  const run = async (what: 'edit' | 'delete') => {
+    setBusy(true);
+    if (await act(what, m, text)) setDoing(null);
+    setBusy(false);
+  };
+  return (
+    <li className={`msg${mine ? ' mine' : ''}${m.dealer ? ' dealer' : ''}`}>
+      <div className="who">
+        {m.dealer ? <><span className="badge brass">Dealer</span> The dealer</> : name}
+        <span className="muted" style={{ fontWeight: 400 }}>{new Date(m.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}{m.edited ? ' · changed' : ''}</span>
+      </div>
+      {doing === 'edit' ? (
+        <form className="change" onSubmit={(e) => { e.preventDefault(); void run('edit'); }}>
+          <label htmlFor={`edit-${m.id}`} className="sr-only">Change your message</label>
+          <textarea id={`edit-${m.id}`} value={text} onChange={(e) => setText(e.target.value)} maxLength={MAX_TEXT * 2} autoFocus />
+          <div className="does">
+            <button className="primary" disabled={busy || !text.trim() || lengthOf(text) > MAX_TEXT}>Save</button>
+            <button type="button" onClick={() => setDoing(null)}>Cancel</button>
+          </div>
+        </form>
+      ) : <div className="text"><Text text={m.text} /></div>}
+      {doing === 'delete' && (
+        <div className="does">
+          <button type="button" className="danger" disabled={busy} onClick={() => void run('delete')}>Yes, delete it</button>
+          <button type="button" onClick={() => setDoing(null)}>Keep it</button>
+        </div>
+      )}
+      {doing === null && (
+        <div className="does">
+          <button type="button" className="quiet" onClick={() => readAloud(m.text)} aria-label={`Read aloud: ${about}`}>Read aloud</button>
+          {mine && <button type="button" className="quiet" onClick={() => { setText(m.text); setDoing('edit'); }} aria-label={`Change: ${about}`}>Change</button>}
+          {(mine || canDelete) && <button type="button" className="quiet" onClick={() => setDoing('delete')} aria-label={`Delete: ${about}`}>Delete</button>}
+        </div>
+      )}
+    </li>
+  );
+}
+
+/** Puts a message in the list, or in place of the one it changes. */
+const put = (list: Message[], m: Message): Message[] => (list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? m : x)) : [...list, m]);
+
 function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: string | null; nameOf: (m: string) => string }) {
   const groupId = data.group.id;
   const [messages, setMessages] = useState<Message[]>([]);
@@ -105,8 +154,9 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
       if (m.t === 'message' && m.groupId === groupId) {
         const msg = m.message as Message;
         const inThread = withMember === null ? msg.to === null : (msg.to === withMember || msg.from === withMember) && msg.to !== null;
-        if (inThread) setMessages((list) => (list.some((x) => x.id === msg.id) ? list : [...list, msg]));
+        if (inThread) setMessages((list) => put(list, msg));
       }
+      if (m.t === 'message-gone' && m.groupId === groupId) setMessages((list) => list.filter((x) => x.id !== m.id));
       if (m.t === 'reconnected') void load();
     });
     return () => {
@@ -115,20 +165,34 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
     };
   }, [groupId, withMember, thread]);
 
+  // Down to the newest when there's a new one, and not when an old one is changed or deleted.
+  const last = Math.max(0, ...messages.map((m) => m.at));
   useEffect(() => {
     list.current?.scrollTo({ top: list.current.scrollHeight });
-  }, [messages]);
+  }, [last]);
 
   async function send(body: { text?: string; quick?: string }) {
     setError(null);
     try {
       const msg = await api<Message>(`/api/groups/${groupId}/messages`, { ...body, to: withMember });
-      setMessages((l) => (l.some((x) => x.id === msg.id) ? l : [...l, msg]));
+      setMessages((l) => put(l, msg));
       setText('');
     } catch (e) {
       setError((e as Error).message);
     }
   }
+
+  const act: Act = async (what, m, words) => {
+    setError(null);
+    try {
+      const res = await api<Message>(`/api/groups/${groupId}/messages/${m.id}/${what}`, { at: m.at, with: withMember, text: words });
+      setMessages((l) => (what === 'edit' ? put(l, res) : l.filter((x) => x.id !== m.id)));
+      return true;
+    } catch (e) {
+      setError((e as Error).message);
+      return false;
+    }
+  };
 
   const count = lengthOf(text);
   return (
@@ -144,14 +208,7 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
       <ol className="messages" ref={list} aria-live="polite">
         {messages.length === 0 && <li className="muted">No messages yet. Say hello!</li>}
         {messages.map((m) => (
-          <li key={m.id} className={`msg${m.from === data.you.memberId ? ' mine' : ''}${m.dealer ? ' dealer' : ''}`}>
-            <div className="who">
-              {m.dealer ? <><span className="badge brass">Dealer</span> The dealer</> : nameOf(m.from)}
-              <span className="muted" style={{ fontWeight: 400 }}>{new Date(m.at).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span>
-            </div>
-            <div className="text"><Text text={m.text} /></div>
-            <button type="button" className="quiet" style={{ minHeight: '44px', padding: '0.2rem 0.6rem', marginTop: '0.3rem' }} onClick={() => readAloud(m.text)} aria-label={`Read aloud: ${m.text.slice(0, 40)}`}>Read aloud</button>
-          </li>
+          <Said key={m.id} m={m} name={nameOf(m.from)} mine={m.from === data.you.memberId} canDelete={data.you.organiser && withMember === null} act={act} />
         ))}
       </ol>
       <div className="quick" aria-label="Quick replies">

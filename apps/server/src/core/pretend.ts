@@ -18,7 +18,7 @@ export interface PretendPerson {
 export async function person(ports: Ports, name: string, opts: { owner?: boolean; timeZone?: string } = {}): Promise<PretendPerson> {
   const now = ports.clock.now();
   const p: Profile = {
-    id: ports.ids.id(), name: cleanName(name), owner: !!opts.owner, canStartGroups: !!opts.owner,
+    id: ports.ids.id(), name: cleanName(name), owner: !!opts.owner,
     settings: { ...DEFAULT_SETTINGS, ...(opts.timeZone ? { timeZone: opts.timeZone } : {}) }, createdAt: now,
   };
   const token = ports.ids.secret();

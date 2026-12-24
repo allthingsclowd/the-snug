@@ -50,6 +50,15 @@ export async function mayHear(ports: Ports, personId: string, deviceId: string, 
   return deviceReaches(device, groupId) ? 'hears' : 'not';
 }
 
+/** A phone that reaches everything its person has, not a "new phone" that some organiser let into one group. */
+export const isMain = (device: Device): boolean => !device.pending && device.groups === 'all';
+
+/**
+ * Whether to trust this phone with the powers of whoever runs The Snug. Any organiser can make a "new phone" link for
+ * somebody in their group, so a phone that came that way never has them.
+ */
+export const isOwner = (who: Who): boolean => who.person.owner && isMain(who.device);
+
 /**
  * The one check every group route goes through. Anyone who isn't an active member, on a device that reaches the
  * group, is told it doesn't exist.
@@ -153,7 +162,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
       const meta = await ports.store.get<{ owner: string | null }>(key.meta, 'OWNER');
       if (meta?.body.owner) throw notFound();
       const ownerName = name === undefined || name === null || name === '' ? 'Owner' : cleanName(name);
-      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
+      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, settings: DEFAULT_SETTINGS, createdAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(meta, key.meta, 'OWNER', { owner: person.id, ownerInvite: null });
       const token = issue(ports, batch, newDevice(ports, person.id, deviceLabel));
@@ -184,7 +193,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
         notifyGroup(ports, group.body, group.body.id);
         return { token: null, waiting: true };
       }
-      const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, canStartGroups: false, settings: DEFAULT_SETTINGS, createdAt: now };
+      const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, settings: DEFAULT_SETTINGS, createdAt: now };
       const member: Member = { personId: person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(null, key.person(person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);

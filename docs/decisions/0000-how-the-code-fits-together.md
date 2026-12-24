@@ -43,7 +43,10 @@ The AWS version (Stage 4) is a second set of ports beside `local`. The core must
 - 45 can end early, but only when what is face up proves who won.
 - People are known inside a group by a member id made for that group. Nothing sent to a phone says which other groups
   a person is in.
-- To someone who isn't in a group, everything about it answers "not found".
+- To someone who isn't in a group, everything about it answers "not found". One exception: whoever runs The Snug can see
+  which groups there are and who is in them, and take anyone out, but not what is said or played.
+- That power counts only on their own main phone. Any organiser can make a "new phone" link for someone in their group, so a
+  phone that came that way never has it.
 
 ## Style
 

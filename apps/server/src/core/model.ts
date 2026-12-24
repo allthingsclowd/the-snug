@@ -9,6 +9,8 @@ export const key = {
   pair: (g: string, a: string, b: string) => `PAIR#${g}#${[a, b].sort().join('#')}`,
   game: (id: string) => `GAME#${id}`,
   invite: (hash: string) => `INVITE#${hash}`,
+  /** One row for each group, so whoever runs The Snug can find them all. */
+  groups: 'GROUPS',
   meta: 'META',
 } as const;
 
@@ -32,9 +34,8 @@ export const DEFAULT_SETTINGS: Settings = {
 export interface Profile {
   id: string;
   name: string;
+  /** Runs The Snug: made by the first-start link. See `isOwner` for when that counts. */
   owner: boolean;
-  /** At first only the owner may start groups. */
-  canStartGroups: boolean;
   settings: Settings;
   createdAt: number;
 }

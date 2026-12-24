@@ -48,7 +48,9 @@ export interface Live {
 
 export type LiveMessage =
   | { t: 'frames'; gameId: string; groupId: string; frames: unknown[] }
+  /** New, or changed: a message already shown is replaced by the one with the same id. */
   | { t: 'message'; groupId: string; message: unknown }
+  | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string };
 

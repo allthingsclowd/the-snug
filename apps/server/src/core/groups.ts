@@ -5,15 +5,26 @@ import type { Options } from '@snug/engine';
 import { badRequest, forbidden, notFound } from './errors.ts';
 import { INVITE_LIFE, INVITE_NOW, key } from './model.ts';
 import type { Device, GameSummary, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, ReadMark } from './model.ts';
-import { cleanName, deviceReaches, hash, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
+import { cleanName, deviceReaches, hash, isMain, isOwner, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
 import type { Who } from './people.ts';
-import type { Ports } from './ports.ts';
+import type { Item, Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
+
+/** Anyone who has been let into a group may start their own. Someone put out of every group may not. */
+export async function mayStartGroups(ports: Ports, who: Who): Promise<boolean> {
+  if (!isMain(who.device)) return false;
+  if (who.person.owner) return true;
+  for (const ms of await ports.store.query<Membership>(key.person(who.person.id), 'GROUP#')) {
+    const g = await body<GroupInfo>(ports.store, key.group(ms.body.groupId), 'INFO');
+    if (g?.members.some((m) => m.personId === who.person.id && m.status === 'active')) return true;
+  }
+  return false;
+}
 
 export async function createGroup(ports: Ports, who: Who | null, raw: unknown): Promise<{ id: string }> {
   const w = needWho(who);
-  if (!w.person.canStartGroups) throw forbidden('Ask the owner to start a group for you');
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Start groups from your main phone');
+  if (!isMain(w.device)) throw forbidden('Start groups from your main phone');
+  if (!(await mayStartGroups(ports, w))) throw forbidden('You can start a group once you’ve been let into one');
   const name = cleanName((raw as { name?: unknown } | null)?.name);
   const now = ports.clock.now();
   const id = ports.ids.id();
@@ -21,6 +32,7 @@ export async function createGroup(ports: Ports, who: Who | null, raw: unknown): 
   const group: GroupInfo = { id, name, organiser: w.person.id, members: [me], tone: 'cheeky', kids: false, houseRules: {}, createdAt: now };
   await new Batch()
     .put(null, key.group(id), 'INFO', group)
+    .put(null, key.groups, `GROUP#${id}`, { id })
     .put(null, key.person(w.person.id), `GROUP#${id}`, { groupId: id, memberId: me.memberId, muted: false } satisfies Membership)
     .commit(ports.store);
   return { id };
@@ -39,7 +51,7 @@ export async function groupPage(ports: Ports, who: Who | null, groupId: string) 
   const organiser = g.organiser === me.personId;
   return {
     group: { id: g.id, name: g.name, tone: g.tone, kids: g.kids, houseRules: g.houseRules },
-    you: { memberId: me.memberId, organiser },
+    you: { memberId: me.memberId, organiser, canRemove: organiser || isOwner(needWho(who)) },
     members: publicMembers(g).filter((m) => m.status === 'active' || organiser),
     games,
     invites: await invitesFor(ports, groupId, organiser),
@@ -231,16 +243,74 @@ export async function approveMember(ports: Ports, who: Who | null, groupId: stri
   return { ok: true };
 }
 
-/** Takes someone out of a group. Their seats go to the computer. */
-export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>) {
+/**
+ * Every group and who is in it, for whoever runs The Snug, whether or not they're in it themselves. Never what is said
+ * or played there.
+ */
+export async function allGroups(ports: Ports, who: Who | null) {
+  const w = needWho(who);
+  if (!isOwner(w)) throw notFound();
+  const listed = (await ports.store.query<{ id: string }>(key.groups, 'GROUP#')).map((i) => i.body.id);
+  // Groups made before the list was kept. Only the owner could make one then, so they are all among the owner's own.
+  const own = (await ports.store.query<Membership>(key.person(w.person.id), 'GROUP#')).map((i) => i.body.groupId);
+  const out = [];
+  for (const id of new Set([...listed, ...own])) {
+    const g = await body<GroupInfo>(ports.store, key.group(id), 'INFO');
+    if (g) out.push({ id, name: g.name, members: publicMembers(g).map((m, i) => ({ ...m, you: g.members[i]!.personId === w.person.id })) });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** The organiser may put people out of their group, and whoever runs The Snug may put anyone out of any. */
+export async function mayRemove(ports: Ports, who: Who | null, groupId: string): Promise<{ asOwner: boolean }> {
+  if (isOwner(needWho(who))) return { asOwner: true };
+  await requireOrganiser(ports, who, groupId);
+  return { asOwner: false };
+}
+
+/** Ends a group nobody is left in, with its links, chat and games. */
+async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
+  const { id, members } = item.body;
+  const batch = new Batch().remove(item);
+  const listed = await ports.store.get(key.groups, `GROUP#${id}`);
+  if (listed) batch.remove(listed);
+  for (const m of members) {
+    const membership = await ports.store.get<Membership>(key.person(m.personId), `GROUP#${id}`);
+    if (membership) batch.remove(membership);
+  }
+  await batch.commit(ports.store);
+  // The group is gone already. What it leaves behind can't be reached, so this part need not be all or nothing.
+  for (const invite of await ports.store.query<InviteRecord>(key.group(id), 'INVITE#')) await dropInvite(ports, id, invite.body.id);
+  for (const row of await ports.store.query<GameSummary>(key.group(id), '')) {
+    const game = row.sk.startsWith('GAME#') ? await ports.store.get(key.game(row.body.id), 'STATE') : null;
+    const rest = new Batch().remove(row);
+    if (game) rest.remove(game);
+    await ports.store.write(rest.puts, rest.deletes);
+  }
+}
+
+/**
+ * Takes someone out of a group. Their seats go to the computer. Only whoever runs The Snug may take the organiser out
+ * (`asOwner`): the group then passes to whoever has been in it longest, or closes if nobody is left.
+ */
+export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>, asOwner = false) {
   const { before, removed } = await retrying(async () => {
     const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
     if (!item) throw notFound();
     const removed = item.body.members.find((m) => m.memberId === memberId);
     if (!removed) throw notFound();
-    if (removed.personId === item.body.organiser) throw forbidden('The organiser can’t be removed. Hand the group to someone else first.');
+    let { organiser } = item.body;
+    if (removed.personId === organiser) {
+      if (!asOwner) throw forbidden('The organiser can’t be removed. Hand the group to someone else first.');
+      const [heir] = item.body.members.filter((m) => m.status === 'active' && m.memberId !== memberId).sort((a, b) => a.joinedAt - b.joinedAt);
+      if (!heir) {
+        await closeGroup(ports, item);
+        return { before: item.body, removed };
+      }
+      organiser = heir.personId;
+    }
     const membership = await ports.store.get<Membership>(key.person(removed.personId), `GROUP#${groupId}`);
-    const batch = new Batch().put(item, item.pk, item.sk, { ...item.body, members: item.body.members.filter((m) => m.memberId !== memberId) });
+    const batch = new Batch().put(item, item.pk, item.sk, { ...item.body, organiser, members: item.body.members.filter((m) => m.memberId !== memberId) });
     if (membership) batch.remove(membership);
     await batch.commit(ports.store);
     return { before: item.body, removed };

@@ -83,7 +83,7 @@ on('GET', '/api/me', async ({ ports, who }) => {
   const w = people.needWho(who);
   const mine = await people.devices(ports, w.person.id);
   return {
-    name: w.person.name, owner: w.person.owner, canStartGroups: w.person.canStartGroups, settings: w.person.settings,
+    name: w.person.name, owner: people.isOwner(w), canStartGroups: await groups.mayStartGroups(ports, w), settings: w.person.settings,
     device: { id: w.device.id, pending: w.device.pending, main: w.device.groups === 'all' },
     devices: w.device.groups === 'all' && !w.device.pending
       ? mine.map((d) => ({ id: d.id, label: d.label, pending: d.pending, main: d.groups === 'all', you: d.id === w.device.id, lastSeen: d.lastSeen }))
@@ -97,6 +97,7 @@ on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveD
 on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 
 // Groups
+on('GET', '/api/all-groups', ({ ports, who }) => groups.allGroups(ports, who));
 on('POST', '/api/groups', ({ ports, who, req }) => groups.createGroup(ports, who, req.body));
 on('GET', '/api/groups/:id', ({ ports, who, p }) => groups.groupPage(ports, who, p[0]!));
 on('POST', '/api/groups/:id', ({ ports, who, req, p }) => groups.updateGroup(ports, who, p[0]!, req.body));
@@ -108,8 +109,8 @@ on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', ({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!));
 on('POST', '/api/groups/:id/members/:id/remove', async ({ ports, who, p }) => {
-  await people.requireOrganiser(ports, who, p[0]!);
-  await groups.removeMember(ports, p[0]!, p[1]!, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId));
+  const { asOwner } = await groups.mayRemove(ports, who, p[0]!);
+  await groups.removeMember(ports, p[0]!, p[1]!, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), asOwner);
   return { ok: true };
 });
 on('POST', '/api/groups/:id/leave', async ({ ports, who, p }) => {
@@ -122,6 +123,8 @@ on('POST', '/api/groups/:id/mute', ({ ports, who, req, p }) => groups.setMuted(p
 // Chat
 on('GET', '/api/groups/:id/messages', ({ ports, who, req, p }) => chat.history(ports, who, p[0]!, req.query.get('with'), req.query.get('before')));
 on('POST', '/api/groups/:id/messages', ({ ports, who, req, p }) => chat.send(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id/messages/:id/edit', ({ ports, who, req, p }) => chat.edit(ports, who, p[0]!, p[1]!, req.body));
+on('POST', '/api/groups/:id/messages/:id/delete', ({ ports, who, req, p }) => chat.remove(ports, who, p[0]!, p[1]!, req.body));
 on('POST', '/api/groups/:id/read', ({ ports, who, req, p }) => {
   const w = (req.body as { with?: unknown } | null)?.with;
   return chat.markRead(ports, who, p[0]!, typeof w === 'string' ? w : null);

@@ -46,6 +46,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
 export type LiveMessage =
   | { t: 'frames'; gameId: string; groupId: string; frames: any[] }
   | { t: 'message'; groupId: string; message: any }
+  | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
   | { t: 'ready' }
