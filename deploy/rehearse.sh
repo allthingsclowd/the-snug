@@ -52,10 +52,15 @@ echo '3. Traefik'
 OUTSIDE=$(docker network inspect kind -f '{{range .IPAM.Config}}{{println .Subnet}}{{end}}' | grep -v : | head -1)
 PODS=$(kubectl get nodes -o jsonpath='{.items[0].spec.podCIDR}')
 helm repo add traefik https://traefik.github.io/charts --force-update >/dev/null
+# Fetched here and handed over, so nothing depends on the cluster being allowed to download from Docker Hub.
+IMAGE=docker.io/traefik:$(helm show chart traefik/traefik --version "$TRAEFIK_CHART" | awk '$1 == "appVersion:" { print $2 }')
+docker pull -q "$IMAGE" >/dev/null
+docker save "$IMAGE" | docker exec -i "$CLUSTER-control-plane" ctr -n k8s.io images import - >/dev/null
 helm install traefik traefik/traefik --version "$TRAEFIK_CHART" -n traefik --create-namespace --wait --timeout 5m \
   --set service.type=NodePort --set ports.websecure.nodePort=30443 \
   --set service.spec.externalTrafficPolicy=Local \
-  --set "ports.websecure.forwardedHeaders.trustedIPs={$OUTSIDE}" >/dev/null
+  --set "ports.websecure.forwardedHeaders.trustedIPs={$OUTSIDE}" >/dev/null ||
+  { kubectl -n traefik get pods,events >&2; exit 1; }
 
 echo '4. The Snug'
 kubectl create namespace the-snug >/dev/null
