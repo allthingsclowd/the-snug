@@ -1,6 +1,7 @@
 /** Getting in: only ever by a link made for you by name, used up by one tap on "Sit down". */
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
+import { secretIn } from '../invite-link.ts';
 import { inWords, useLeft } from '../ui/Left.tsx';
 
 export function Welcome() {
@@ -9,11 +10,40 @@ export function Welcome() {
       <div className="panel">
         <h2>Welcome to The Snug</h2>
         <p>A private card room for family and friends. There are no adverts, no strangers and nothing to buy.</p>
-        <p>To come in, you need an invite link sent to you by someone in your family or group. Open that link on this phone.</p>
+        <p>To come in, you need an invite link sent to you by someone in your family or group. Tap the link, or copy it and paste it here.</p>
+        <PasteInvite />
       </div>
-      <a className="button primary wide" href="#/solo">Play the computer while you wait</a>
+      <a className="button wide" href="#/solo">Play the computer while you wait</a>
       <p className="muted-light">The Snug never asks for money, passwords or codes.</p>
     </div>
+  );
+}
+
+/** For someone whose link opens in another browser, or who has The Snug on their Home Screen: each keeps its own sign-in. */
+function PasteInvite() {
+  const [text, setText] = useState('');
+  const [wrong, setWrong] = useState(false);
+
+  function open(e: React.FormEvent) {
+    e.preventDefault();
+    const secret = secretIn(text);
+    if (secret) location.hash = `#/join/${secret}`;
+    else setWrong(true);
+  }
+
+  return (
+    <form className="stack" onSubmit={open}>
+      <div>
+        <label htmlFor="invite-link">Your invite link</label>
+        <input
+          id="invite-link" value={text} placeholder="Paste it here" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+          aria-invalid={wrong} aria-describedby={wrong ? 'invite-link-wrong' : undefined}
+          onChange={(e) => { setText(e.target.value); setWrong(false); }}
+        />
+      </div>
+      {wrong && <p id="invite-link-wrong" className="error" role="alert">There’s no invite link in that. Copy the whole message you were sent and paste it here.</p>}
+      <button type="submit" className="primary wide" disabled={!text.trim()}>Open my invite</button>
+    </form>
   );
 }
 

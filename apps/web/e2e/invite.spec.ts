@@ -32,7 +32,17 @@ test('an invited person sits down, waits, and is let in without touching the pag
   await mary.screenshot({ path: 'test-results/screens/invite-link.png', fullPage: true });
 
   const pat = await (await browser.newContext({ viewport: { width: 430, height: 932 } })).newPage();
-  await pat.goto(`/#/join/${secret}`);
+  // Pat's message opened somewhere else, so Pat pastes it in.
+  await pat.goto('/');
+  const box = pat.getByLabel('Your invite link');
+  await box.fill('Hello there');
+  await pat.getByRole('button', { name: 'Open my invite' }).click();
+  await expect(pat.getByRole('alert')).toContainText('There’s no invite link in that');
+  await axe(pat, 'pasting something else');
+  await box.fill(`Pat, you’re invited to play cards in The Snug. Open this and tap “Sit down”: ${link}`);
+  await expect(pat.getByRole('alert')).toBeHidden();
+  await pat.screenshot({ path: 'test-results/screens/invite-paste.png', fullPage: true });
+  await pat.getByRole('button', { name: 'Open my invite' }).click();
   await expect(pat.getByRole('heading', { name: 'Pat, you’re invited' })).toBeVisible();
   await expect(pat.getByRole('timer')).toHaveText(/^[34]:\d\d$/);
   await axe(pat, 'being invited');
