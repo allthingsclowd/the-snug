@@ -135,7 +135,8 @@ function Middle({ view, yourGo, busy, send }: Props) {
 
   useEffect(() => () => change(EMPTY), [view.dealId]);
   useEffect(() => {
-    const [first, ...rest] = all.taps;
+    // The taps as they are now, not as last drawn: one may have come in since, and would be lost. `all` only says when to look again.
+    const [first, ...rest] = ui.taps;
     if (!first) return;
     if (view.phase !== 'play') { change({ taps: [] }); return; }
     if (!yourGo || busy || sent.current === view) return;
@@ -158,6 +159,9 @@ function Middle({ view, yourGo, busy, send }: Props) {
 
   const press = (e: MouseEvent, card: Card, place: Place | null) => {
     e.stopPropagation();
+    // A card just turned slides out across the pack. A quick tap on the pack is still for the pack.
+    const pack = root.current!.querySelector('.kl-stock')!.getBoundingClientRect();
+    if (e.detail > 0 && e.clientX >= pack.left && e.clientX <= pack.right && e.clientY >= pack.top && e.clientY <= pack.bottom) return tap({ t: 'turn' });
     if (doubled(e)) return;
     if (e.detail === 0) follow.current = picked && place !== null && lit.has(place) ? picked : card;
     if (picked && picked !== card && place !== null && lit.has(place)) tap({ t: 'place', card: picked, to: place });
