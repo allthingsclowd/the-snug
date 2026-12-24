@@ -135,7 +135,8 @@ function Middle({ view, yourGo, busy, send }: Props) {
 
   useEffect(() => () => change(EMPTY), [view.dealId]);
   useEffect(() => {
-    const [first, ...rest] = all.taps;
+    // The taps as they are now, not as last drawn: one may have come in since, and would be lost.
+    const [first, ...rest] = ui.taps;
     if (!first) return;
     if (view.phase !== 'play') { change({ taps: [] }); return; }
     if (!yourGo || busy || sent.current === view) return;
