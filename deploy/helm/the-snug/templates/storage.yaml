@@ -1,0 +1,16 @@
+{{- if not .Values.storage.existingClaim }}
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "snug.claim" . }}
+  labels: {{- include "snug.labels" . | nindent 4 }}
+  annotations:
+    # `helm uninstall` leaves this behind, because it is everybody's games and messages. Delete it by hand if you mean it.
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with .Values.storage.className }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources: {requests: {storage: {{ .Values.storage.size }}}}
+{{- end }}

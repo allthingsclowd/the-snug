@@ -11,9 +11,9 @@ import type { BotLevel, Seat } from '../game.ts';
 import { shuffle } from '../rng.ts';
 import type { Rng } from '../rng.ts';
 import { beats, isTrump, mayHoldBack, plainStrength, playable, trumpStrength } from './ranking.ts';
+import { HAND } from './rules.ts';
 import type { Bid, Move, MoveOffer, Play, View } from './types.ts';
 
-const HAND = 5;
 /** How many imagined deals to play through for each decision. */
 const DEALS: Record<BotLevel, number> = { gentle: 8, sharp: 90 };
 

@@ -1,0 +1,3 @@
+# Copy to terraform.tfvars, which git ignores.
+zone         = "example.com" # your domain, already in Route 53. The game goes at cards.example.com
+budget_email = "you@example.com"

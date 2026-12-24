@@ -1,0 +1,40 @@
+# setup.sh puts the real name in place of SNUG_HOST. Caddy gets and renews the certificate by itself, and sends plain
+# HTTP on port 80 to HTTPS.
+{
+	admin off
+	# LOCAL_CERTS
+	servers {
+		# Port 443 is open for TCP only, so don't offer HTTP/3.
+		protocols h1 h2
+		max_header_size 16KB
+		timeouts {
+			read_header 10s
+			idle 2m
+		}
+	}
+	# Faults only: no list of visits is kept. An invite's secret is in the address, so addresses stay out as well.
+	log default {
+		format filter {
+			wrap console
+			request>uri delete
+			request>headers delete
+			request>remote_ip delete
+			request>remote_port delete
+			request>client_ip delete
+		}
+	}
+}
+
+SNUG_HOST {
+	@app not path /api/* /voice/* /live
+	encode @app zstd gzip
+
+	reverse_proxy 127.0.0.1:8080 {
+		# While the server restarts for an update, hold requests rather than fail them.
+		lb_try_duration 10s
+		transport http {
+			# Shorter than the server's own 100 s: see keepAliveTimeout in apps/server/src/local/server.ts.
+			keepalive 60s
+		}
+	}
+}

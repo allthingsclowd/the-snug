@@ -1,0 +1,48 @@
+[Unit]
+Description=The Snug
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/opt/node/bin/node --disable-warning=ExperimentalWarning --max-old-space-size=512 scripts/serve.ts
+Restart=always
+RestartSec=2
+TimeoutStopSec=15
+MemoryMax=700M
+LimitNOFILE=8192
+User=the-snug
+Group=the-snug
+WorkingDirectory=/opt/the-snug/current
+EnvironmentFile=/etc/the-snug.env
+StateDirectory=the-snug
+StateDirectoryMode=0700
+UMask=0077
+
+# It may write to /var/lib/the-snug and nowhere else, and talk to this machine and nobody else.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @pkey
+SystemCallErrorNumber=EPERM
+# MemoryDenyWriteExecute is left off: Node compiles JavaScript into memory and will not start with it.
+
+[Install]
+WantedBy=multi-user.target

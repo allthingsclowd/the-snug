@@ -9,3 +9,19 @@ test-results/
 playwright-report/
 .DS_Store
 *.sqlite*
+.claude/
+dist-solo/
+# Terraform: the state and tfvars hold account details, so they stay on the owner's Mac.
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+*.tfplan
+tfplan
+crash.log
+# The coach's recorded voice. scripts/deploy.sh carries it to the server.
+apps/web/voice/
+# Your own Helm settings: addresses at home.
+deploy/helm/**/my-values*.yaml
+!deploy/helm/**/my-values.example.yaml

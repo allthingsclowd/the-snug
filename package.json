@@ -2,6 +2,7 @@
   "name": "the-snug",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Private card rooms and messages for family and friends. No adverts, no tracking, no strangers.",
   "engines": {
@@ -20,7 +21,7 @@
     "test": "vitest run",
     "test:long": "SNUG_GAMES=10000 vitest run packages/engine",
     "e2e": "playwright test",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

@@ -1,0 +1,9 @@
+apiVersion: v2
+name: the-snug
+description: A private card room for family and friends.
+type: application
+# The chart's own version: raise it when anything in this folder changes.
+version: 0.1.0
+# The app's version: the image tag used unless values say otherwise.
+appVersion: "0.1.0"
+kubeVersion: ">=1.29.0-0"

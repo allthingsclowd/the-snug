@@ -1,0 +1,71 @@
+{{- $host := required "Set host to the address people use, e.g. cards.example.com" .Values.host }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "snug.labels" . | nindent 4 }}
+spec:
+  # One, always. The database is one file, and who is connected is kept in this one process's memory.
+  replicas: 1
+  # Stop the old one before starting the new, so two never write to the database. The game is away for some seconds.
+  strategy: {type: Recreate}
+  selector:
+    matchLabels:
+      {{- include "snug.selector" . | nindent 6 }}
+      app.kubernetes.io/component: server
+  template:
+    metadata:
+      labels:
+        {{- include "snug.labels" . | nindent 8 }}
+        app.kubernetes.io/component: server
+    spec:
+      # The app never talks to Kubernetes, so it gets no key to it.
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {{- include "snug.podSecurity" . | nindent 8 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      terminationGracePeriodSeconds: 15
+      containers:
+        - name: the-snug
+          image: {{ include "snug.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: SNUG_URL, value: "https://{{ $host }}"}
+            - {name: SNUG_PROXIES, value: {{ join "," .Values.trustedProxies | quote }}}
+          ports:
+            - {name: http, containerPort: 8080}
+          # The server answers only to its own name, so the checks have to say it.
+          startupProbe:
+            httpGet: &health {path: /healthz, port: http, httpHeaders: [{name: Host, value: {{ $host | quote }}}]}
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet: *health
+            periodSeconds: 10
+            timeoutSeconds: 3
+          livenessProbe:
+            httpGet: *health
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 6
+          volumeMounts:
+            - {name: data, mountPath: /data}
+            - {name: tmp, mountPath: /tmp}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          securityContext: {{- include "snug.containerSecurity" . | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: {{ include "snug.claim" . }}}
+        - name: tmp
+          emptyDir: {sizeLimit: 64Mi}
+      {{- with .Values.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
