@@ -60,8 +60,6 @@ export function Join({ secret, onDone }: { secret: string; onDone: () => void })
     setBusy(true);
     try {
       await api(`/api/invites/${encodeURIComponent(secret)}/sit`, { device: deviceLabel() });
-      // Forget the link: it's used up, and it shouldn't sit in the address bar.
-      history.replaceState(null, '', '#/');
       onDone();
     } catch (e) {
       setError((e as Error).message);

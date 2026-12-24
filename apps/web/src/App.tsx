@@ -36,6 +36,11 @@ function useHash(): string[] {
 }
 
 export const go = (path: string) => void (location.hash = path);
+/** Goes there without leaving this page in the history. Browsers say nothing when it's done this way, so say it for them. */
+const goInstead = (path: string) => {
+  history.replaceState(null, '', path);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+};
 
 function TopBar({ title, back }: { title: string; back?: string }) {
   return (
@@ -100,7 +105,7 @@ export function App() {
   let body: React.ReactNode;
 
   if (section === 'join' || section === 'link') {
-    body = <Join secret={id ?? ''} onDone={() => { go('#/'); void loadMe(); }} />;
+    body = <Join secret={id ?? ''} onDone={() => goInstead('#/')} />;
   } else if (section === 'rules') {
     title = 'What beats what';
     back = '#/';
