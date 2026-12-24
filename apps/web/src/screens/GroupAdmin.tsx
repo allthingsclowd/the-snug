@@ -188,12 +188,13 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
 }
 
 /** Takes someone out of a group, once you've said you're sure, and says what becomes of a group whose organiser goes. */
-function Remove({ m, members, from, asking, ask, onYes }: { m: Member; members: Member[]; from?: string; asking: boolean; ask: (yes: boolean) => void; onYes: () => void }) {
+function Remove({ m, members, from, asking, ask, onYes }: { m: Member; members: Member[]; from?: string; asking: boolean; ask: (yes: boolean) => void; onYes: (close: boolean) => void }) {
+  const closes = m.organiser && !members.some((x) => x.status === 'active' && x !== m);
   if (!asking) return <button type="button" className="quiet" aria-label={from && `Remove ${m.name} from ${from}`} onClick={() => ask(true)}>Remove</button>;
   return (
     <span className="row">
-      {m.organiser && <span className="muted">{members.some((x) => x.status === 'active' && x !== m) ? 'Someone else in the group becomes its organiser.' : 'Nobody else is in it, so the group will close and its chat will go.'}</span>}
-      <button type="button" className="danger" onClick={onYes}>Yes, remove {m.name}</button>
+      {m.organiser && <span className="muted">{closes ? 'Nobody else is in it, so the group will close, and its group chat and games will go.' : 'Someone else in the group becomes its organiser.'}</span>}
+      <button type="button" className="danger" onClick={() => onYes(closes)}>Yes, remove {m.name}</button>
       <button type="button" className="quiet" onClick={() => ask(false)}>Keep</button>
     </span>
   );
@@ -207,9 +208,9 @@ export function AllGroups({ tick }: { tick: number }) {
   const load = () => api('/api/all-groups').then(setGroups, (e) => setProblem(e.message));
   useEffect(() => void load(), [tick]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!groups) return problem ? <p className="error" role="alert">{problem}</p> : <p>Loading…</p>;
-  const remove = (groupId: string, memberId: string) => {
+  const remove = (groupId: string, memberId: string, close: boolean) => {
     setProblem(null);
-    void api(`/api/groups/${groupId}/members/${memberId}/remove`, {}).catch((e) => setProblem(e.message)).then(() => { setConfirm(null); void load(); });
+    void api(`/api/groups/${groupId}/members/${memberId}/remove`, { close }).catch((e) => setProblem(e.message)).then(() => { setConfirm(null); void load(); });
   };
   return (
     <div className="stack" style={{ maxWidth: '42rem', margin: '0 auto' }}>
@@ -222,7 +223,7 @@ export function AllGroups({ tick }: { tick: number }) {
             {g.members.map((m) => (
               <li key={m.memberId} className="row" style={{ justifyContent: 'space-between' }}>
                 <span className="row"><strong>{m.you ? `${m.name} (you)` : m.name}</strong>{m.organiser && <span className="badge">Organiser</span>}{m.status === 'waiting' && <span className="badge go">Waiting</span>}</span>
-                {!m.you && <Remove m={m} members={g.members} from={g.name} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => remove(g.id, m.memberId)} />}
+                {!m.you && <Remove m={m} members={g.members} from={g.name} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={(close) => remove(g.id, m.memberId, close)} />}
               </li>
             ))}
           </ul>

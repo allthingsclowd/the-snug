@@ -124,6 +124,11 @@ async function liveInvite(ports: Ports, secret: unknown): Promise<Item<InviteBod
   if (typeof secret !== 'string' || secret.length < 20 || secret.length > 200) throw notFound();
   const item = await ports.store.get<InviteBody>(key.invite(hash(secret)), 'INVITE');
   if (!item || ports.clock.now() > endOf(item.body)) throw new HttpError(404, 'This invite has been used or has run out. Ask for a new one.');
+  // A link into a group is good only while whoever made it runs the group. Someone put out can't use one they kept.
+  if (item.body.groupId) {
+    const group = await body<GroupInfo>(ports.store, key.group(item.body.groupId), 'INFO');
+    if (!group || group.organiser !== item.body.createdBy) throw new HttpError(404, 'This invite no longer works. Ask for a new one.');
+  }
   return item;
 }
 
@@ -209,7 +214,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
 
     if (invite.kind === 'new-phone') {
       // Reaches this one group only, and only once the organiser confirms. Never the person's other groups.
-      const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, groups: [invite.groupId!] });
+      const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, groups: [invite.groupId!], sentBy: invite.createdBy });
       const token = issue(ports, batch, device);
       await batch.commit(ports.store);
       const group = await body<GroupInfo>(ports.store, key.group(invite.groupId!), 'INFO');

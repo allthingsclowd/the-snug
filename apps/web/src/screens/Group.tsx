@@ -130,8 +130,8 @@ function Said({ m, name, mine, canDelete, act }: { m: Message; name: string; min
   );
 }
 
-/** Puts a message in the list, or in place of the one it changes. */
-const put = (list: Message[], m: Message): Message[] => (list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? m : x)) : [...list, m]);
+/** Puts a message in the list, or in place of the one it changes. A change to one that isn't showing is left alone: it's older, or gone. */
+const put = (list: Message[], m: Message): Message[] => (list.some((x) => x.id === m.id) ? list.map((x) => (x.id === m.id ? m : x)) : m.edited ? list : [...list, m]);
 
 function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: string | null; nameOf: (m: string) => string }) {
   const groupId = data.group.id;
@@ -173,11 +173,13 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
 
   async function send(body: { text?: string; quick?: string }) {
     setError(null);
+    // Clear the box at once, so what's typed while this is on its way is kept. If it doesn't get there, put it back.
+    if (body.text !== undefined) setText('');
     try {
       const msg = await api<Message>(`/api/groups/${groupId}/messages`, { ...body, to: withMember });
       setMessages((l) => put(l, msg));
-      setText('');
     } catch (e) {
+      if (body.text !== undefined) setText((now) => now || body.text!);
       setError((e as Error).message);
     }
   }

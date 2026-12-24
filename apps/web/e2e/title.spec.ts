@@ -15,7 +15,7 @@ test('every game shows its name at the top, beside the buttons, on a small phone
     await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
     await expect(page.locator('.topbar h1'), game.id).toHaveText(game.name);
     const bar = await page.locator('.topbar').evaluate((e) => ({ tall: e.getBoundingClientRect().height, wide: document.documentElement.scrollWidth - window.innerWidth }));
-    expect(bar.tall, `${game.id}: the bar takes one row`).toBeLessThan(75);
+    expect(bar.tall, `${game.id}: the bar is no taller than its buttons`).toBeLessThan(60);
     expect(bar.wide, game.id).toBeLessThanOrEqual(1);
     if (game.id === 'one-hundred-and-ten') await page.screenshot({ path: `${SHOTS}/title.png` });
     await context.close();

@@ -2,7 +2,7 @@
 import { gameById, gameName } from '@snug/engine';
 import { GAMES, readOptions } from '@snug/engine';
 import type { Options } from '@snug/engine';
-import { badRequest, forbidden, notFound } from './errors.ts';
+import { HttpError, badRequest, forbidden, notFound } from './errors.ts';
 import { INVITE_LIFE, INVITE_NOW, key } from './model.ts';
 import type { Device, GameSummary, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, ReadMark } from './model.ts';
 import { cleanName, deviceReaches, hash, isMain, isOwner, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
@@ -12,9 +12,10 @@ import { Batch, body, retrying } from './repo.ts';
 
 /** Anyone who has been let into a group may start their own. Someone put out of every group may not. */
 export async function mayStartGroups(ports: Ports, who: Who): Promise<boolean> {
-  if (!isMain(who.device)) return false;
-  if (who.person.owner) return true;
+  if (isOwner(who)) return true;
   for (const ms of await ports.store.query<Membership>(key.person(who.person.id), 'GROUP#')) {
+    // A lost phone reaches none of its owner's groups, so it can't start one in their name.
+    if (!deviceReaches(who.device, ms.body.groupId)) continue;
     const g = await body<GroupInfo>(ports.store, key.group(ms.body.groupId), 'INFO');
     if (g?.members.some((m) => m.personId === who.person.id && m.status === 'active')) return true;
   }
@@ -23,18 +24,27 @@ export async function mayStartGroups(ports: Ports, who: Who): Promise<boolean> {
 
 export async function createGroup(ports: Ports, who: Who | null, raw: unknown): Promise<{ id: string }> {
   const w = needWho(who);
-  if (!isMain(w.device)) throw forbidden('Start groups from your main phone');
   if (!(await mayStartGroups(ports, w))) throw forbidden('You can start a group once you’ve been let into one');
   const name = cleanName((raw as { name?: unknown } | null)?.name);
   const now = ports.clock.now();
   const id = ports.ids.id();
   const me: Member = { personId: w.person.id, memberId: ports.ids.id(), name: w.person.name, status: 'active', joinedAt: now };
   const group: GroupInfo = { id, name, organiser: w.person.id, members: [me], tone: 'cheeky', kids: false, houseRules: {}, createdAt: now };
-  await new Batch()
-    .put(null, key.group(id), 'INFO', group)
-    .put(null, key.groups, `GROUP#${id}`, { id })
-    .put(null, key.person(w.person.id), `GROUP#${id}`, { groupId: id, memberId: me.memberId, muted: false } satisfies Membership)
-    .commit(ports.store);
+  await retrying(async () => {
+    const batch = new Batch()
+      .put(null, key.group(id), 'INFO', group)
+      .put(null, key.groups, `GROUP#${id}`, { id })
+      .put(null, key.person(w.person.id), `GROUP#${id}`, { groupId: id, memberId: me.memberId, muted: false } satisfies Membership);
+    // A phone that replaced a lost one reaches only the groups it has been given. It gets this one, and the lost one doesn't.
+    if (!isMain(w.device)) {
+      for (const d of await ports.store.query<Device>(key.person(w.person.id), 'DEVICE#')) {
+        const next = d.body.id !== w.device.id ? { ...d.body, lost: [...d.body.lost, id] }
+          : { ...d.body, groups: d.body.groups === 'all' ? d.body.groups : [...d.body.groups, id] };
+        batch.put(d, d.pk, d.sk, next);
+      }
+    }
+    await batch.commit(ports.store);
+  });
   return { id };
 }
 
@@ -196,6 +206,10 @@ export async function newPhone(ports: Ports, who: Who | null, groupId: string, m
   return { secret };
 }
 
+/** Asking to be let into this group, by a link from whoever runs it now. (Phones from before `sentBy` was kept don't say.) */
+const asksToJoin = (d: Device, group: GroupInfo): boolean =>
+  d.pending && d.groups !== 'all' && d.groups.includes(group.id) && (d.sentBy === undefined || d.sentBy === group.organiser);
+
 /** Phones waiting for the organiser to say "yes, that's really them" for this group. */
 export async function waitingPhones(ports: Ports, who: Who | null, groupId: string) {
   const { group } = await requireOrganiser(ports, who, groupId);
@@ -203,7 +217,7 @@ export async function waitingPhones(ports: Ports, who: Who | null, groupId: stri
   for (const m of group.body.members.filter((x) => x.status === 'active')) {
     const devices = (await ports.store.query<Device>(key.person(m.personId), 'DEVICE#')).map((i) => i.body);
     for (const d of devices) {
-      if (d.pending && d.groups !== 'all' && d.groups.includes(groupId)) out.push({ memberId: m.memberId, name: m.name, phone: d.id, since: d.createdAt });
+      if (asksToJoin(d, group.body)) out.push({ memberId: m.memberId, name: m.name, phone: d.id, since: d.createdAt });
     }
   }
   return out;
@@ -217,7 +231,7 @@ export async function confirmPhone(ports: Ports, who: Who | null, groupId: strin
   await retrying(async () => {
     const all = await ports.store.query<Device>(key.person(target.personId), 'DEVICE#');
     const phone = all.find((i) => i.body.id === phoneId);
-    if (!phone || !phone.body.pending || phone.body.groups === 'all' || !phone.body.groups.includes(groupId)) throw notFound();
+    if (!phone || !asksToJoin(phone.body, group.body)) throw notFound();
     const batch = new Batch().put(phone, phone.pk, phone.sk, { ...phone.body, pending: false });
     for (const other of all) {
       if (other.body.id === phoneId || other.body.lost.includes(groupId)) continue;
@@ -295,8 +309,9 @@ async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
 /**
  * Takes someone out of a group. Their seats go to the computer. Only whoever runs The Snug may take the organiser out
  * (`asOwner`): the group then passes to whoever has been in it longest, or closes if nobody is left.
+ * They must have meant to `close` it, since that can't be undone.
  */
-export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>, asOwner = false) {
+export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>, { asOwner, close }: { asOwner: boolean; close: boolean } = { asOwner: false, close: false }) {
   const { before, removed } = await retrying(async () => {
     const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
     if (!item) throw notFound();
@@ -307,6 +322,7 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
       if (!asOwner) throw forbidden('The organiser can’t be removed. Hand the group to someone else first.');
       const [heir] = item.body.members.filter((m) => m.status === 'active' && m.memberId !== memberId).sort((a, b) => a.joinedAt - b.joinedAt);
       if (!heir) {
+        if (!close) throw new HttpError(409, 'Nobody else is in the group now, so this would close it. Have another look first.');
         await closeGroup(ports, item);
         return { before: item.body, removed };
       }
@@ -315,6 +331,8 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
     const membership = await ports.store.get<Membership>(key.person(removed.personId), `GROUP#${groupId}`);
     const batch = new Batch().put(item, item.pk, item.sk, { ...item.body, organiser, members: item.body.members.filter((m) => m.memberId !== memberId) });
     if (membership) batch.remove(membership);
+    // Groups from before the list was kept are found by who is in them, so list this one before anyone leaves it.
+    if (!(await ports.store.get(key.groups, `GROUP#${groupId}`))) batch.put(null, key.groups, `GROUP#${groupId}`, { id: groupId });
     await batch.commit(ports.store);
     return { before: item.body, removed };
   });
