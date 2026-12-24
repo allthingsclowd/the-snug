@@ -11,7 +11,7 @@
 | Messenger | Partly | Medium | Not checked | 24-hour window | **No** |
 | Signal, Apple Messages for Business | No | – | – | Their terms rule it out | **No** |
 
-**How I checked:** this session's network rules blocked developers.facebook.com, www.twilio.com and www.comreg.ie, which would have to be allowed in its network settings. I stopped fetching pages and used search extracts, mostly of primary sources. Recheck prices before committing.
+**How I checked:** the researcher could not open developers.facebook.com, www.twilio.com or www.comreg.ie, so this uses search extracts, mostly of primary sources. Recheck prices before committing.
 
 ## 1. WhatsApp
 

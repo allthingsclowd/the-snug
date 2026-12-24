@@ -1,6 +1,6 @@
 # Card-game rules, everything except trick-taking
 
-**How far to trust this.** I could not open pagat.com or any other page: this session's network blocks direct reads, so allow those sites before checking. Everything comes from search extracts of the linked pages, and exact wording is unchecked. Unmarked rules are pagat's; weaker sources are named. "Traps" are my reasoning unless sourced.
+**How far to trust this.** The researcher could not open pagat.com or any other page. Everything comes from search extracts of the linked pages, and exact wording is unchecked. Unmarked rules are pagat's; weaker sources are named. "Traps" are my reasoning unless sourced.
 
 ## Part 1: the six priority games
 

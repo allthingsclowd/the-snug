@@ -3,8 +3,8 @@
 A longer game. Five points a trick, five more for the best trump, and the first to 45 wins.
 
 **A starting point.** Pagat has [a page on Forty-Fives](https://www.pagat.com/spoil5/45.html), but it gives no rules
-for the plain game, and other sources disagree with each other. So these rules are where the app starts. They will
-change once the family says how they play. Everything not listed here is the same as
+for the plain game, and other sources disagree with each other. So these rules are where the app starts. Families
+play it differently, so a group can change the house rules. Everything not listed here is the same as
 [Twenty-Five](twenty-five.md), from [pagat](https://www.pagat.com/spoil5/25.html).
 
 ## How to play
@@ -95,4 +95,4 @@ If the game ends while a better trump might still be in someone's hand, nobody g
   The app stops as soon as the cards face up prove the winner, and never before.
 - **Two past 45 in one deal.** No source says. The app gives it to whoever got there first, counting the tricks in
   the order they were won.
-- The same choices as Twenty-Five for "you must say so", "all five tricks wins" and teams of three with six players.
+- The same choices as Twenty-Five for "you must say so", and "all five tricks wins".

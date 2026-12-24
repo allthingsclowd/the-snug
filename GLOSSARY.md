@@ -7,9 +7,9 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Group**: a private card room with its own people, chat, games, house rules, scores and dealer.
 - **Organiser**: the member of a group who invites people, confirms who they are, and removes them.
 - **Member**: a person who belongs to a group.
-- **Member id**: a random id made for one person in one group; it is all a phone ever learns about other people, so nobody can tell which other groups someone is in.
+- **Member id**: a random id made for one person in one group; it is the only id a phone is given for other people, so nobody can tell which other groups someone is in.
 - **Invite**: a one-time link made for one named person; it is used up when they tap **Sit down**, then the organiser confirms them.
-- **Kids in the room**: a one-tap switch that makes a table clean at once, whatever else is set.
+- **Kids in the room**: a switch that makes the whole group clean at once, whatever else is set; anyone can switch it on, only the organiser can switch it off.
 
 ## The table
 
@@ -28,7 +28,7 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Bid**: in 110, the points a player promises to win this deal: 10, 15, 20, 25 or 60 (all five tricks).
 - **Match**: in 110, the dealer taking the top bid by equalling it rather than going higher (the engine's `take` move).
 - **Kitty**: in 110, the five spare cards dealt face down; the bid winner picks them up and throws five away.
-- **Target**: the score that wins the game: 25, 31, 41, 45, 55, 110 or 220.
+- **Target**: the score that wins the game; in the 25 family 25, 31, 41, 45, 55, 110 or 220.
 - **Side**: a player on their own, or partners who share a score.
 - **House rules**: switches a group sets for each game, each starting on a stated default; see `docs/games/`.
 
@@ -42,7 +42,7 @@ One line each. Use these words in code, docs and anything a player reads.
 
 ## The dealer's voice and chat
 
-- **Dealer, the voice**: the app's written lines at the table, with an "AI dealer" or "dealer" badge; never a person.
+- **Dealer, the voice**: the app's ready-written lines at the table, with a "Dealer" badge; not a person, and not an AI.
 - **Tone, clean**: lines fit for anyone, children included; only lines a person has approved.
 - **Tone, cheeky**: gentle slagging; the starting limit for each person.
 - **Tone, rude**: swearing and slagging about how you play, never who you are; only when everyone at the table has chosen it.
@@ -50,13 +50,13 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Chat dial**: how much the app says to one person, set by that person.
 - **Quiet**: the dial setting that says only what the game needs.
 - **Reminders**: the dial setting that adds "it's your go"; no banter.
-- **Friendly**: the dial setting that adds good mornings, banter and offers of a game.
+- **Friendly**: the dial setting that adds the dealer's banter to the reminders.
 - **Chatty**: the dial setting where the dealer talks back; not built yet.
 
 ## Inside the code
 
 - **Engine**: `packages/engine`; the rules, scoring and computer players, as pure functions.
-- **State**: everything about a game, including every hand; it never leaves the engine or the server.
+- **State**: everything about a game, including every hand; in a group game it never leaves the server, and a game played alone is kept in that browser.
 - **View**: what one seat may see, made by `view(state, seat)`; the only way game state leaves the engine.
 - **Offer**: one legal move as the engine lists it; throwing away cards is offered as a template ("pick five of these").
 - **Move**: what a player actually does, checked against the offers before it is played.

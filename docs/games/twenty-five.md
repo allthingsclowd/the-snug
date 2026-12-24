@@ -31,7 +31,7 @@ choice, this page says so.
 ### Playing the tricks
 
 - The player on the dealer's left plays the first card. This is called leading.
-- Everyone else plays one card in turn, going left. The four or five cards together are a **trick**.
+- Everyone else plays one card in turn, going left. One card from each player makes a **trick**.
 - The best card wins the trick (see What beats what). Whoever wins it leads the next one.
 
 **When a plain suit is led** (not trumps):
@@ -96,7 +96,8 @@ They count from the trick that card was played in. The game ends early only when
 If it ends while a better trump might still be in someone's hand, nobody gets the extra points that deal.
 
 **You must say so.** With this rule on, the holder of the ace of trumps must answer before playing:
-take the turn-up, or say "I have the ace, and I'm leaving that card there." Everyone sees the answer.
+take the turn-up, or say "I have the ace. Leave the turned-up card there." Everyone sees the answer.
+If an ace was turned up, the dealer must answer instead.
 
 ## Where the app makes its own choice
 
@@ -106,4 +107,4 @@ Pagat's page doesn't cover these, so the app decides:
 - "Winning all five tricks wins the whole game" is a common house rule. Pagat instead doubles the stake.
   The app has no stakes, so it doesn't offer that.
 - "You must say so" is a house rule. On pagat, robbing is your own business.
-- Teams of three with six players. Pagat mentions teams of three only for nine players.
+- Teams of three with six players. Pagat says it's possible, but isn't sure it's customary.

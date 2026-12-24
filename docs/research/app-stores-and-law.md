@@ -14,7 +14,7 @@
 | **EU AI Act Article 50.** Applies since 2 Aug 2026 (excerpt) | The dealer must disclose that it is AI | Say it and show it before each player's first interaction |
 | **Account deletion.** Required by [Apple](https://developer.apple.com/app-store/review/guidelines/) (confirmed) and [Google](https://support.google.com/googleplay/android-developer/answer/13327111) (excerpt) | Applies as soon as accounts exist | Delete in the app and on the web; allow guest play |
 
-**Key.** *Confirmed*: I opened the primary page. *Excerpt*: a primary source I could read only through search extracts, because this session's network blocks the site; check the wording before relying on it. *Not confirmed*: a secondary source, or none found. The last two columns, and anything marked "my view", are my inference.
+**Key.** *Confirmed*: I opened the primary page. *Excerpt*: a primary source I could read only through search extracts, because the researcher could not open the site; check the wording before relying on it. *Not confirmed*: a secondary source, or none found. The last two columns, and anything marked "my view", are my inference.
 
 **Recommended shape (my view).** Put Twenty-Five, whist, shithead, Go Fish and the clean dealer in both stores. Keep poker, pontoon, brag and the rude dealer on the web version. Remove them from the store builds completely, and do not link to them from the apps.
 

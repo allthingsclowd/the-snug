@@ -1,4 +1,4 @@
-This replaces my earlier version. It assumes phones only, a home GPU box serving Qwen4-35B-A3B and a home Mac running Qwen3-TTS. This session's network settings stopped me opening pages (huggingface.co, developer.nvidia.com and www.marktechpost.com failed and would need allowing), so every figure comes from search extracts. Check a source before relying on it. "Published" is a source's figure; "estimate" is mine.
+This assumes phones only, a home GPU box serving Qwen4-35B-A3B and a home Mac running Qwen3-TTS. The researcher could not open the source pages, so every figure comes from search extracts. Check a source before relying on it. "Published" is a source's figure; "estimate" is mine.
 
 ## Recommended pipeline
 
@@ -30,7 +30,7 @@ Use Qwen3-ASR-1.7B, but prove it on Irish voices before building on it.
 - Two searches found no Irish figures for Qwen, Nemotron, Parakeet or Whisper large-v3.
 
 What I'd do:
-- Record about 200 card calls from Irish and northern speakers, including older ones, half with pub noise. Score the right move, not the right words, and aim for 95% in quiet. Re-run it before any model upgrade.
+- Record about 200 card calls from speakers with a range of Irish and British accents, including older ones, half with pub noise. Score the right move, not the right words, and aim for 95% in quiet. Re-run it before any model upgrade.
 - Give the model a short card-word list. In [one Mandarin test](https://github.com/vllm-project/vllm/pull/62522) with 20 or more terms, it sometimes tacked the list onto the text.
 - Match by sound against the legal moves, because "three" and "thirty" may come back as "tree" and "turty".
 - If that falls short, fine-tune. A [hobby project](https://github.com/shravaniwaghmare73/whisper-irish-lora) cut Whisper-small's Irish errors from 11.9% to 9.9%.

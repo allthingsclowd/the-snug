@@ -1,4 +1,4 @@
-**I opened none of the linked pages directly.** www.pagat.com and en.wikipedia.org are blocked and have to be allowed in this session's network settings. Every rule below rests on search-engine extracts; the last section lists what to check first. *Judgement* marks my own view.
+**I opened none of the linked pages directly.** The researcher could not reach www.pagat.com or en.wikipedia.org. Every rule below rests on search-engine extracts; the last section lists what to check first. *Judgement* marks my own view.
 
 # Part 1: Twenty-Five, Forty-Five and 110
 
@@ -72,7 +72,7 @@ Every trick is 5 points.
 
 ## 110
 
-Five cards each plus a five-card kitty; no turn-up. Dealer's left bids first. Each bid must be higher, except that the dealer may "hold" by equalling it; the bidder may then raise, and so on. The player left of the winning bidder leads. A successful bidder scores everything won; a failed one loses the bid and can go negative. Everyone else keeps what they win. All five tricks on a lower bid score only 30.
+Five cards each plus a five-card kitty; no turn-up. Dealer's left bids first. Each bid must be higher, except that the dealer may "hold" by equalling it; the bidder may then raise, and so on. The dealer's left leads; some play that the bidder's left or right leads. A successful bidder scores everything won; a failed one loses the bid and can go negative. Everyone else keeps what they win. All five tricks on a lower bid score only 30.
 
 | | pagat | cards25.com |
 |---|---|---|
