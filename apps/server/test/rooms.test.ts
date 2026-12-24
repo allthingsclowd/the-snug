@@ -251,3 +251,57 @@ describe('changing what you said', () => {
     expect(await texts(s)).toEqual(['Hello']);
   });
 });
+
+describe('an organiser who has had enough', () => {
+  const at = (id: string) => `/api/groups/${id}`;
+
+  it('can hand the group to someone in it, and then leave', async () => {
+    const { h, mary, dave, cousins } = await setup();
+    const kept = (await h.call(mary.token, 'POST', `${at(cousins.id)}/members/${cousins.members.Dave}/new-phone`)).body.secret;
+    const invite = (await h.call(mary.token, 'POST', `${at(cousins.id)}/invites`, { name: 'Aoife', life: 'week' })).body.secret;
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/leave`, {})).status).toBe(403);
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/members/${cousins.members.Dave}/organiser`)).status).toBe(200);
+    expect((await h.call(mary.token, 'GET', at(cousins.id))).body.you.organiser).toBe(false);
+    const daves = (await h.call(dave.token, 'GET', at(cousins.id))).body;
+    expect(daves.you.organiser).toBe(true);
+    // Links Mary made stop working, and nobody is shown as awaited by one.
+    expect(daves.invites).toEqual([]);
+    for (const link of [kept, invite]) expect((await h.call(null, 'GET', `/api/invites/${link}`)).status).toBe(404);
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/leave`, {})).status).toBe(200);
+    expect((await h.call(mary.token, 'GET', at(cousins.id))).status).toBe(404);
+  });
+
+  it('can’t hand it to someone who isn’t in it yet, or to themselves', async () => {
+    const { h, mary, cousins } = await setup();
+    const { secret } = (await h.call(mary.token, 'POST', `${at(cousins.id)}/invites`, { name: 'Aoife' })).body;
+    await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'iPhone' });
+    const waiting = (await h.call(mary.token, 'GET', at(cousins.id))).body.members.find((m: any) => m.status === 'waiting').memberId;
+    for (const who of [waiting, cousins.members.Mary, 'nobody']) expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/members/${who}/organiser`)).status).toBe(404);
+  });
+
+  it('can close it for everyone, if that is what they meant', async () => {
+    const { h, pat, mary, dave, cousins } = await setup();
+    const game = (await h.call(mary.token, 'POST', `${at(cousins.id)}/games`, { gameId: 'twenty-five', seats: [cousins.members.Mary, cousins.members.Dave], pace: 'live' })).body.id;
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/close`, {})).status).toBe(400);
+    const before = h.sent.length;
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/close`, { close: true })).status).toBe(200);
+    expect(h.sent.slice(before).map((s) => s.personId).sort()).toEqual([mary.personId, dave.personId].sort());
+    for (const p of [mary, dave]) for (const path of [at(cousins.id), `/api/games/${game}`]) expect((await h.call(p.token, 'GET', path)).status).toBe(404);
+    expect((await h.call(dave.token, 'GET', '/api/me')).body.groups).toEqual([]);
+    expect(await h.ports.store.query(key.group(cousins.id), '')).toEqual([]);
+    expect((await h.call(pat.token, 'GET', '/api/all-groups')).body.map((g: any) => g.name)).toEqual(['Family']);
+  });
+
+  it('is the only one who can, but for whoever runs The Snug, who can close any', async () => {
+    const { h, pat, mary, dave, family, cousins } = await setup();
+    expect((await h.call(dave.token, 'POST', `${at(cousins.id)}/close`, { close: true })).status).toBe(403);
+    expect((await h.call(dave.token, 'POST', `${at(cousins.id)}/members/${cousins.members.Dave}/organiser`)).status).toBe(403);
+    expect((await h.call(dave.token, 'POST', `${at(family.id)}/close`, { close: true })).status).toBe(404);
+    expect((await h.call(dave.token, 'POST', `${at(family.id)}/members/${family.members.Mary}/organiser`)).status).toBe(404);
+    expect((await h.call(mary.token, 'POST', `${at(family.id)}/close`, { close: true })).status).toBe(403);
+    expect((await h.call(pat.token, 'POST', `${at(cousins.id)}/close`, { close: true })).status).toBe(200);
+    // One Pat is in too, which Pat couldn't empty by removing people.
+    expect((await h.call(pat.token, 'POST', `${at(family.id)}/close`, { close: true })).status).toBe(200);
+    expect((await h.call(pat.token, 'POST', `${at(family.id)}/close`, { close: true })).status).toBe(404);
+  });
+});
