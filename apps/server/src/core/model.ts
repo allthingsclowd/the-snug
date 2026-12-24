@@ -150,6 +150,21 @@ export interface InviteBody {
   /** For device: the groups the device that made the link has lost. The new device never reaches them either. */
   lost?: string[];
   createdAt: number;
+  /** When it stops working. Without one, a week after it was made. */
+  expiresAt?: number;
+  /** For join: the group's own record of this link. */
+  recordId?: string;
+}
+
+/** What a group keeps about each invite link it made, so the organiser can see who is still to come. Never the link. */
+export interface InviteRecord {
+  id: string;
+  name: string;
+  /** Finds the invite itself, to cancel it. Never sent out. */
+  hash: string;
+  createdAt: number;
+  expiresAt: number;
+  joined: boolean;
 }
 
 export interface ReadMark {
@@ -162,6 +177,8 @@ export const QUIET_LIVE = 90_000;
 export const QUIET_SLOW = DAY;
 /** Invites stop working after a week. */
 export const INVITE_LIFE = 7 * DAY;
+/** Unless the organiser asks for a week, a link is for someone who is ready to play now. */
+export const INVITE_NOW = 240_000;
 /** Finished games go after 30 days. */
 export const FINISHED_LIFE = 30 * DAY;
 

@@ -95,6 +95,65 @@ describe('joining', () => {
     expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(404);
   });
 
+  it('gives a link four minutes, or a week when asked, and says how long is left', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const make = async (body: object) => (await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, body)).body;
+    const now = await make({ name: 'Mary' });
+    const week = await make({ name: 'Dave', life: 'week' });
+    expect([now.left, week.left]).toEqual([240_000, 7 * 86_400_000]);
+    await h.skip(239_000);
+    expect((await h.call(null, 'GET', `/api/invites/${now.secret}`)).body.left).toBe(1000);
+    await h.skip(2_000);
+    expect((await h.call(null, 'GET', `/api/invites/${now.secret}`)).status).toBe(404);
+    expect((await h.call(null, 'POST', `/api/invites/${now.secret}/sit`, {})).status).toBe(404);
+    expect((await h.call(null, 'POST', `/api/invites/${week.secret}/sit`, {})).status).toBe(200);
+  });
+
+  it('keeps a record of each link: who is awaited, whose ran out and who came, and never the link itself', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const make = async (body: object) => (await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, body)).body;
+    const page = async (token = pat.token) => (await h.call(token, 'GET', `/api/groups/${g.id}`)).body;
+    const states = async (token?: string) => Object.fromEntries((await page(token)).invites.map((i: any) => [i.name, i.state]));
+
+    const aoife = (await h.call(null, 'POST', `/api/invites/${(await make({ name: 'Aoife' })).secret}/sit`, {})).setToken!;
+    const waiting = (await page()).members.find((m: any) => m.status === 'waiting');
+    await h.call(pat.token, 'POST', `/api/groups/${g.id}/members/${waiting.memberId}/approve`);
+    const mary = await make({ name: 'Mary' });
+    await h.skip(241_000);
+    const dave = await make({ name: 'Dave' });
+    expect(await states()).toEqual({ Aoife: 'joined', Mary: 'expired', Dave: 'awaiting' });
+    // Everyone may see who is still to come, and no more than that.
+    expect(await states(aoife)).toEqual({ Dave: 'awaiting' });
+    expect(JSON.stringify(await page())).not.toContain(dave.secret);
+    expect(JSON.stringify(await page())).not.toContain('hash');
+
+    // A new link takes the old one's place, and a cancelled one stops working at once.
+    const again = await make({ name: 'Mary', replaces: mary.id });
+    expect((await page()).invites.filter((i: any) => i.name === 'Mary')).toHaveLength(1);
+    expect((await h.call(aoife, 'POST', `/api/groups/${g.id}/invites/${again.id}/cancel`)).status).toBe(403);
+    expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites/${again.id}/cancel`)).status).toBe(200);
+    expect((await h.call(null, 'POST', `/api/invites/${again.secret}/sit`, {})).status).toBe(404);
+    expect(await states()).toEqual({ Aoife: 'joined', Dave: 'awaiting' });
+  });
+
+  it('does not use up a link opened on the phone of someone already in the group', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, { name: 'Mary' });
+    expect((await h.call(pat.token, 'GET', `/api/invites/${body.secret}`)).body.already).toBe('Pat');
+    const sit = await h.call(pat.token, 'POST', `/api/invites/${body.secret}/sit`, {});
+    expect(sit.status).toBe(409);
+    expect(sit.body.error).toContain('Mary’s phone');
+    // Mary's own phone still can.
+    expect((await h.call(null, 'GET', `/api/invites/${body.secret}`)).body.already).toBeNull();
+    expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(200);
+  });
+
   it('treats a garbled sign-in cookie as signed out', async () => {
     const h = harness();
     expect((await h.call(null, 'GET', '/api/me', undefined, { cookie: 'snug=%E0' })).status).toBe(401);

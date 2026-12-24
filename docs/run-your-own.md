@@ -53,7 +53,8 @@ minutes that it doesn't exist.
 ## Invite someone
 
 1. Make a group, tap **People**, type their name and tap **Make an invite link**.
-2. Send them the link. It works once, for seven days.
+2. Choose how long it lasts: four minutes if they're ready to play now, or a week. Send it by WhatsApp or text with the
+   buttons, or let them scan the code. It works once, on a phone that isn't already in the group.
 3. They open it on the phone they'll play on and tap **Sit down**. Safari or Chrome is best: a page opened inside another
    app, such as Facebook, may not stay signed in.
 4. You let them in, on the same page. They can then add The Snug to their home screen.

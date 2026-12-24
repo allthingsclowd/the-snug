@@ -906,3 +906,8 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
   .play .table:has(.rk-showdown) .bubble { font-size: 0.9rem; line-height: 1.25; padding: 0.2rem 0.55rem; }
   .play .table:has(.rk-showdown) .bubble-spot { padding-top: 0.45rem; }
 }
+
+/* Invite links, and who is still to come */
+.links { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
+.left, [role="timer"] { font-variant-numeric: tabular-nums; }
+.awaiting { padding: 0.7rem 0.9rem; border: 1px dashed currentColor; border-radius: 0.8rem; }

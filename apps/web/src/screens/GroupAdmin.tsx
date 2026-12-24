@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { GAMES, gameName } from '@snug/engine';
 import { GamePicker } from '../ui/GamePicker.tsx';
+import { Left, inWords, useLeft } from '../ui/Left.tsx';
 import { api } from '../api.ts';
 
 interface Member { memberId: string; name: string; status: string; organiser: boolean }
@@ -10,6 +11,7 @@ interface GroupData {
   group: { id: string; name: string; tone: 'clean' | 'cheeky' | 'rude'; kids: boolean; houseRules: Record<string, Record<string, string>> };
   you: { memberId: string; organiser: boolean };
   members: Member[];
+  invites: { id: string; name: string; state: 'awaiting' | 'expired' | 'joined'; left: number }[];
 }
 
 function useGroup(groupId: string, tick = 0) {
@@ -20,32 +22,70 @@ function useGroup(groupId: string, tick = 0) {
   return { data, error, reload };
 }
 
-function LinkCard({ secret, kind, who }: { secret: string; kind: 'join' | 'new-phone'; who: string }) {
-  const link = `${location.origin}/#/${kind === 'join' ? 'join' : 'join'}/${secret}`;
+interface Link { id?: string; secret: string; left: number; kind: 'join' | 'new-phone'; who: string }
+
+/** The message to send. WhatsApp and Messages open with it ready; the person sending picks who it goes to. */
+const invitation = (who: string, link: string, left: number): string =>
+  `${who}, you’re invited to play cards in The Snug. Open this ${left > 3_600_000 ? 'within a week' : `in the next ${Math.round(left / 60_000)} minutes`} and tap “Sit down”: ${link}`;
+
+function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () => void }) {
+  const link = `${location.origin}/#/join/${secret}`;
   const [svg, setSvg] = useState('');
   const [copied, setCopied] = useState(false);
+  const now = useLeft(left);
   useEffect(() => {
     QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setSvg, () => setSvg(''));
   }, [link]);
-  return (
-    <div className="panel stack" role="status">
-      <h3>{kind === 'join' ? `An invite for ${who}` : `A new-phone link for ${who}`}</h3>
-      <p>Send this to {who} only. It works once, for a week. They can scan the code with their phone’s camera, or open the link.</p>
-      {/* The QR code is drawn by a library from the link alone. */}
-      {svg && <div className="qr" aria-label="QR code for the link" dangerouslySetInnerHTML={{ __html: svg }} />}
-      <p className="link-box">{link}</p>
-      <div className="row">
-        <button type="button" className="primary" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy the link'}</button>
-        {'share' in navigator && <button type="button" onClick={() => navigator.share({ text: `Your invite to The Snug: ${link}` }).catch(() => undefined)}>Share</button>}
+  const text = encodeURIComponent(kind === 'join' ? invitation(who, link, left) : `${who}, this puts you back in The Snug on your new phone: ${link}`);
+
+  if (now === 0) {
+    return (
+      <div className="panel stack" role="status">
+        <h3>{who}’s link ran out</h3>
+        <p>Nobody used it, and it no longer works.</p>
+        {onAgain && <button type="button" className="primary" onClick={onAgain}>Make {who} a new link</button>}
       </div>
+    );
+  }
+  return (
+    <div className="panel stack">
+      <h3>{kind === 'join' ? `An invite for ${who}` : `A new-phone link for ${who}`}</h3>
+      <p>{kind === 'join' && <><strong>Awaiting {who}: {inWords(now)} left.</strong> </>}Send it to {who} only. It works once, on {who}’s own phone and not this one.</p>
+      <div className="row">
+        <a className="button primary" href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer">WhatsApp</a>
+        <a className="button primary" href={`sms:?&body=${text}`}>Text message</a>
+        <button type="button" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy the link'}</button>
+      </div>
+      <p>Together? {who} can point their phone’s camera at this.</p>
+      {/* The QR code is drawn by a library from the link alone. */}
+      {svg && <div className="qr" role="img" aria-label="QR code for the link" dangerouslySetInnerHTML={{ __html: svg }} />}
     </div>
+  );
+}
+
+/** Who is still to come: links not used yet, and people at the door for the organiser to let in. */
+export function Awaiting({ groupId, data, onChange }: { groupId: string; data: Pick<GroupData, 'members' | 'invites' | 'you'>; onChange: () => void }) {
+  const door = data.you.organiser ? data.members.filter((m) => m.status === 'waiting') : [];
+  const awaited = data.invites.filter((i) => i.state === 'awaiting');
+  if (!door.length && !awaited.length) return null;
+  return (
+    <ul className="links awaiting" aria-label="Still to come">
+      {door.map((m) => (
+        <li key={m.memberId} className="row" style={{ justifyContent: 'space-between' }}>
+          <span><strong>{m.name}</strong> is at the door</span>
+          <button type="button" className="primary" onClick={() => api(`/api/groups/${groupId}/members/${m.memberId}/approve`, {}).then(onChange, onChange)}>Let {m.name} in</button>
+        </li>
+      ))}
+      {awaited.map((i) => <li key={i.id}>Awaiting <strong>{i.name}</strong> · <Left left={i.left} over="their link ran out" /></li>)}
+    </ul>
   );
 }
 
 export function People({ groupId, tick }: { groupId: string; tick: number }) {
   const { data, error, reload } = useGroup(groupId, tick);
   const [name, setName] = useState('');
-  const [link, setLink] = useState<{ secret: string; kind: 'join' | 'new-phone'; who: string } | null>(null);
+  const [life, setLife] = useState<'now' | 'week'>('now');
+  const [link, setLink] = useState<Link | null>(null);
   const [phones, setPhones] = useState<{ memberId: string; name: string; phone: string }[]>([]);
   const [confirm, setConfirm] = useState<string | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -59,10 +99,18 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
   const org = data.you.organiser;
   const act = (p: Promise<unknown>) => p.then(() => { setConfirm(null); void reload(); }, (e) => setProblem(e.message));
 
+  const invite = (who: string, replaces?: string) => {
+    setProblem(null);
+    return api<{ id: string; secret: string; left: number }>(`/api/groups/${groupId}/invites`, { name: who, life, replaces })
+      .then((r) => { setLink({ ...r, kind: 'join', who }); setName(''); void reload(); }, (e) => setProblem(e.message));
+  };
+  // Once they've sat down, the link is done with.
+  const showLink = link && !data.invites.some((i) => i.id === link.id && i.state === 'joined') ? link : null;
+
   return (
     <div className="stack" style={{ maxWidth: '42rem', margin: '0 auto' }}>
       {problem && <p className="error" role="alert">{problem}</p>}
-      {link && <LinkCard {...link} />}
+      {showLink && <LinkCard key={showLink.secret} {...showLink} onAgain={showLink.kind === 'join' ? () => void invite(showLink.who, showLink.id) : undefined} />}
       {phones.map((p) => (
         <div className="panel row" key={p.phone} style={{ justifyContent: 'space-between' }}>
           <span>{p.name} has a new phone waiting. Is it really them?</span>
@@ -81,7 +129,7 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
               {m.memberId !== data.you.memberId && m.status === 'active' && <a className="button quiet" href={`#/g/${groupId}/chat/${m.memberId}`}>Message {m.name}</a>}
               {org && m.status === 'waiting' && <button type="button" className="primary" onClick={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/approve`, {}))}>Let {m.name} in</button>}
               {org && m.status === 'active' && m.memberId !== data.you.memberId && (
-                <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
+                <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, left: 7 * 86_400_000, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
               )}
               {org && !m.organiser && (
                 confirm === m.memberId ? (
@@ -97,13 +145,36 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
           </li>
         ))}
       </ul>
+      {org && data.invites.length > 0 && (
+        <section className="panel stack" aria-labelledby="links-h">
+          <h3 id="links-h">Links you’ve made</h3>
+          <ul className="links">
+            {data.invites.map((i) => (
+              <li key={i.id} className="row" style={{ justifyContent: 'space-between' }}>
+                <span><strong>{i.name}</strong> · {i.state === 'joined' ? 'Used' : i.state === 'expired' ? 'Ran out' : <Left left={i.left} />}</span>
+                {i.state !== 'joined' && (
+                  <span className="row">
+                    <button type="button" className="quiet" aria-label={`A new link for ${i.name}`} onClick={() => void invite(i.name, i.id)}>New link</button>
+                    <button type="button" className="quiet" aria-label={`Cancel ${i.name}’s link`} onClick={() => { if (link?.id === i.id) setLink(null); act(api(`/api/groups/${groupId}/invites/${i.id}/cancel`, {})); }}>{i.state === 'expired' ? 'Clear' : 'Cancel'}</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {org ? (
         <form className="panel stack" onSubmit={(e) => {
           e.preventDefault();
-          api<{ secret: string }>(`/api/groups/${groupId}/invites`, { name }).then((r) => { setLink({ secret: r.secret, kind: 'join', who: name }); setName(''); }, (err) => setProblem(err.message));
+          void invite(name);
         }}>
           <label htmlFor="invite-name">Invite someone by name</label>
           <input id="invite-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required placeholder="Mary" />
+          <fieldset className="plain">
+            <legend>How long should it last?</legend>
+            <label className="choice"><input type="radio" name="life" checked={life === 'now'} onChange={() => setLife('now')} /><span><strong>4 minutes</strong>: they’re ready to play now</span></label>
+            <label className="choice"><input type="radio" name="life" checked={life === 'week'} onChange={() => setLife('week')} /><span><strong>A week</strong>: they’ll get to it later</span></label>
+          </fieldset>
           <button className="primary">Make an invite link</button>
         </form>
       ) : (
@@ -123,8 +194,8 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
   );
 }
 
-export function NewGame({ groupId, onStarted }: { groupId: string; onStarted: (id: string) => void }) {
-  const { data, error } = useGroup(groupId);
+export function NewGame({ groupId, tick, onStarted }: { groupId: string; tick: number; onStarted: (id: string) => void }) {
+  const { data, error, reload } = useGroup(groupId, tick);
   const [gameId, setGameId] = useState('twenty-five');
   const [picked, setPicked] = useState<string[] | null>(null);
   const [computers, setComputers] = useState<('gentle' | 'sharp')[]>([]);
@@ -152,6 +223,7 @@ export function NewGame({ groupId, onStarted }: { groupId: string; onStarted: (i
             <span>{m.memberId === data.you.memberId ? `${m.name} (you)` : m.name}</span>
           </label>
         ))}
+        <Awaiting groupId={groupId} data={data} onChange={() => void reload()} />
         {chosen.length >= 2 ? (
           <p className="muted" style={{ marginTop: '0.8rem' }}>With two or more of you, it’s people only. The computer only minds a hand for someone who has stepped away.</p>
         ) : (

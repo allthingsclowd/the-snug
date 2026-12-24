@@ -1,6 +1,7 @@
 /** Getting in: only ever by a link made for you by name, used up by one tap on "Sit down". */
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
+import { inWords, useLeft } from '../ui/Left.tsx';
 
 export function Welcome() {
   return (
@@ -35,6 +36,9 @@ interface Invite {
   name: string;
   group: string | null;
   by: string | null;
+  /** The name of the person this phone already belongs to in that group. */
+  already: string | null;
+  left: number;
 }
 
 const deviceLabel = (): string => {
@@ -49,12 +53,20 @@ const deviceLabel = (): string => {
 export function Join({ secret, onDone }: { secret: string; onDone: () => void }) {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
     // Looking doesn't use the invite up, so a link preview can't spend it.
     api<Invite>(`/api/invites/${encodeURIComponent(secret)}`).then(setInvite, (e) => setError(e.message));
   }, [secret]);
+
+  if (error) return <div className="panel"><h2>That link doesn’t work</h2><p>{error}</p></div>;
+  if (!invite) return <p>Checking your invite…</p>;
+  return <Ready invite={invite} secret={secret} onDone={onDone} onError={setError} />;
+}
+
+function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: string; onDone: () => void; onError: (message: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const left = useLeft(invite.left);
 
   async function sit() {
     setBusy(true);
@@ -62,13 +74,21 @@ export function Join({ secret, onDone }: { secret: string; onDone: () => void })
       await api(`/api/invites/${encodeURIComponent(secret)}/sit`, { device: deviceLabel() });
       onDone();
     } catch (e) {
-      setError((e as Error).message);
-      setBusy(false);
+      onError((e as Error).message);
     }
   }
 
-  if (error) return <div className="panel"><h2>That link doesn’t work</h2><p>{error}</p></div>;
-  if (!invite) return <p>Checking your invite…</p>;
+  if (invite.already) {
+    return (
+      <div className="panel stack">
+        <h2>This link is for {invite.name}</h2>
+        <p>This phone is already {invite.already}’s, and each phone is one person. Open the link on {invite.name}’s phone. It hasn’t been used up.</p>
+        <a className="button primary wide" href="#/">Go to The Snug</a>
+      </div>
+    );
+  }
+  // Going by what the server said was left. It has the last word if someone taps right at the end.
+  if (left === 0) return <div className="panel"><h2>That link has run out</h2><p>Ask {invite.by ?? 'whoever sent it'} for a new one. It only takes them a tap.</p></div>;
 
   const heading = {
     owner: 'Set up The Snug',
@@ -87,6 +107,7 @@ export function Join({ secret, onDone }: { secret: string; onDone: () => void })
     <div className="panel stack" style={{ maxWidth: '36rem', margin: '0 auto' }}>
       <h2>{heading}</h2>
       <p>{text}</p>
+      {invite.kind === 'join' && <p className="note">{left > 3_600_000 ? `You have ${inWords(left)} to do this.` : <>You have <strong role="timer">{inWords(left)}</strong> to sit down.</>}</p>}
       <p className="muted">No password, email or phone number needed. There are no adverts and nothing to buy.</p>
       <button type="button" className="primary wide" disabled={busy} onClick={sit}>Sit down</button>
     </div>

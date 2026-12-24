@@ -78,7 +78,7 @@ const on = (method: string, path: string, handler: Handler) =>
   routes.push({ method, pattern: new RegExp(`^${path.replaceAll(':id', id)}$`), handler });
 
 // Signing in
-on('GET', '/api/invites/:id', ({ ports, p }) => people.peekInvite(ports, p[0]));
+on('GET', '/api/invites/:id', ({ ports, who, p }) => people.peekInvite(ports, p[0], who));
 on('GET', '/api/me', async ({ ports, who }) => {
   const w = people.needWho(who);
   const mine = await people.devices(ports, w.person.id);
@@ -102,6 +102,7 @@ on('GET', '/api/groups/:id', ({ ports, who, p }) => groups.groupPage(ports, who,
 on('POST', '/api/groups/:id', ({ ports, who, req, p }) => groups.updateGroup(ports, who, p[0]!, req.body));
 on('POST', '/api/groups/:id/kids', ({ ports, who, p }) => groups.kidsInRoom(ports, who, p[0]!));
 on('POST', '/api/groups/:id/invites', ({ ports, who, req, p }) => groups.inviteSomeone(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id/invites/:id/cancel', ({ ports, who, p }) => groups.cancelInvite(ports, who, p[0]!, p[1]!));
 on('GET', '/api/groups/:id/phones', ({ ports, who, p }) => groups.waitingPhones(ports, who, p[0]!));
 on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.approveMember(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));

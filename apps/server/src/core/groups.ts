@@ -3,9 +3,9 @@ import { gameById, gameName } from '@snug/engine';
 import { GAMES, readOptions } from '@snug/engine';
 import type { Options } from '@snug/engine';
 import { badRequest, forbidden, notFound } from './errors.ts';
-import { key } from './model.ts';
-import type { Device, GameSummary, GroupInfo, Member, Membership, Profile, ReadMark } from './model.ts';
-import { cleanName, deviceReaches, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
+import { INVITE_LIFE, INVITE_NOW, key } from './model.ts';
+import type { Device, GameSummary, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, ReadMark } from './model.ts';
+import { cleanName, deviceReaches, hash, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
 import type { Who } from './people.ts';
 import type { Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
@@ -42,7 +42,17 @@ export async function groupPage(ports: Ports, who: Who | null, groupId: string) 
     you: { memberId: me.memberId, organiser },
     members: publicMembers(g).filter((m) => m.status === 'active' || organiser),
     games,
+    invites: await invitesFor(ports, groupId, organiser),
   };
+}
+
+/** Links still to be used, for everyone to see who is awaited. The organiser also sees the ones that ran out or worked. */
+async function invitesFor(ports: Ports, groupId: string, organiser: boolean) {
+  const now = ports.clock.now();
+  return (await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')).map((i) => i.body)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((r) => ({ id: r.id, name: r.name, state: r.joined ? 'joined' : now > r.expiresAt ? 'expired' : 'awaiting', left: Math.max(0, r.expiresAt - now) }))
+    .filter((r) => organiser || r.state === 'awaiting');
 }
 
 /** The "Your groups" list. Includes groups a person is still waiting to be let into. */
@@ -120,11 +130,49 @@ export async function kidsInRoom(ports: Ports, who: Who | null, groupId: string)
   return { ok: true };
 }
 
+/**
+ * A link for one person, by name. For someone ready to play now it lasts four minutes, so nobody is left wondering;
+ * `life: 'week'` gives them a week. `replaces` is the record of a link this one takes over from.
+ */
 export async function inviteSomeone(ports: Ports, who: Who | null, groupId: string, raw: unknown) {
-  const { me } = await requireOrganiser(ports, who, groupId);
-  const name = cleanName((raw as { name?: unknown } | null)?.name);
-  const secret = await makeInvite(ports, { kind: 'join', groupId, name, personId: null, createdBy: me.personId });
-  return { secret };
+  const { group, me } = await requireOrganiser(ports, who, groupId);
+  const given = (raw ?? {}) as { name?: unknown; life?: unknown; replaces?: unknown };
+  const name = cleanName(given.name);
+  const now = ports.clock.now();
+  const left = given.life === 'week' ? INVITE_LIFE : INVITE_NOW;
+  // The record of a link goes a week after it ended, or at once when another takes its place.
+  for (const old of await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')) {
+    if (old.body.id === given.replaces || now > old.body.expiresAt + INVITE_LIFE) await dropInvite(ports, groupId, old.body.id);
+  }
+  const id = ports.ids.id();
+  const secret = ports.ids.secret();
+  const expiresAt = now + left;
+  await new Batch()
+    .put(null, key.invite(hash(secret)), 'INVITE', { kind: 'join', groupId, name, personId: null, createdBy: me.personId, createdAt: now, expiresAt, recordId: id } satisfies InviteBody)
+    .put(null, key.group(groupId), `INVITE#${id}`, { id, name, hash: hash(secret), createdAt: now, expiresAt, joined: false } satisfies InviteRecord)
+    .commit(ports.store);
+  notifyGroup(ports, group.body, groupId);
+  return { id, secret, left };
+}
+
+async function dropInvite(ports: Ports, groupId: string, id: string): Promise<void> {
+  await retrying(async () => {
+    const record = await ports.store.get<InviteRecord>(key.group(groupId), `INVITE#${id}`);
+    if (!record) return;
+    const invite = await ports.store.get<InviteBody>(key.invite(record.body.hash), 'INVITE');
+    const batch = new Batch().remove(record);
+    if (invite) batch.remove(invite);
+    await batch.commit(ports.store);
+  });
+}
+
+/** The link stops working at once, and its record goes. */
+export async function cancelInvite(ports: Ports, who: Who | null, groupId: string, id: string) {
+  const { group } = await requireOrganiser(ports, who, groupId);
+  if (!(await ports.store.get(key.group(groupId), `INVITE#${id}`))) throw notFound();
+  await dropInvite(ports, groupId, id);
+  notifyGroup(ports, group.body, groupId);
+  return { ok: true };
 }
 
 /** "Mary has a new phone": a link tied to her place in this group only. */

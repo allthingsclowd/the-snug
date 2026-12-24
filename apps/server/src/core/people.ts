@@ -2,7 +2,7 @@
 import { createHash } from 'node:crypto';
 import { HttpError, badRequest, forbidden, notFound, signedOut } from './errors.ts';
 import { DEFAULT_SETTINGS, INVITE_LIFE, key } from './model.ts';
-import type { Device, GroupInfo, InviteBody, Member, Membership, Profile, Settings, TokenBody } from './model.ts';
+import type { Device, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, Settings, TokenBody } from './model.ts';
 import type { Item, Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
 
@@ -109,20 +109,29 @@ export async function ownerInvite(ports: Ports): Promise<string | null> {
   return secret;
 }
 
+const endOf = (invite: InviteBody): number => invite.expiresAt ?? invite.createdAt + INVITE_LIFE;
+
 async function liveInvite(ports: Ports, secret: unknown): Promise<Item<InviteBody>> {
   if (typeof secret !== 'string' || secret.length < 20 || secret.length > 200) throw notFound();
   const item = await ports.store.get<InviteBody>(key.invite(hash(secret)), 'INVITE');
-  if (!item || ports.clock.now() - item.body.createdAt > INVITE_LIFE) throw new HttpError(404, 'This invite has been used or has run out. Ask for a new one.');
+  if (!item || ports.clock.now() > endOf(item.body)) throw new HttpError(404, 'This invite has been used or has run out. Ask for a new one.');
   return item;
 }
 
 /** What the join page shows before anyone taps "Sit down". Looking doesn't use the invite up. */
-export async function peekInvite(ports: Ports, secret: unknown) {
+export async function peekInvite(ports: Ports, secret: unknown, who: Who | null = null) {
   const { body: invite } = await liveInvite(ports, secret);
   const group = invite.groupId ? await body<GroupInfo>(ports.store, key.group(invite.groupId), 'INFO') : null;
   const by = group?.members.find((m) => m.personId === invite.createdBy)?.name ?? null;
-  return { kind: invite.kind, name: invite.name, group: group?.name ?? null, by };
+  // Someone in the group already: this phone can't also be the person the link is for.
+  const already = (invite.kind === 'join' && placeOf(group, who)?.name) || null;
+  // Time left, not the time it ends: phones' clocks disagree.
+  return { kind: invite.kind, name: invite.name, group: group?.name ?? null, by, already, left: Math.max(0, endOf(invite) - ports.clock.now()) };
 }
+
+/** The place this phone's person has in a group, if they would join it as themselves. */
+const placeOf = (group: GroupInfo | null, who: Who | null): Member | undefined =>
+  who && !who.device.pending && who.device.groups === 'all' ? group?.members.find((m) => m.personId === who.person.id) : undefined;
 
 /**
  * The tap on "Sit down". Uses the invite up and signs this browser in. Someone already signed in on their main phone
@@ -152,17 +161,19 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
     if (invite.kind === 'join') {
       const group = await ports.store.get<GroupInfo>(key.group(invite.groupId!), 'INFO');
       if (!group) throw notFound();
+      // Before anything is written, so the link still works on the right phone.
+      const here = placeOf(group.body, who);
+      if (here) throw new HttpError(409, `This phone is already ${here.name}’s. Open the link on ${invite.name}’s phone: it hasn’t been used up.`);
+      const record = invite.recordId ? await ports.store.get<InviteRecord>(key.group(group.body.id), `INVITE#${invite.recordId}`) : null;
+      if (record) batch.put(record, record.pk, record.sk, { ...record.body, joined: true });
       if (who && !who.device.pending && who.device.groups === 'all') {
-        const existing = group.body.members.find((m) => m.personId === who.person.id);
-        if (!existing) {
-          const member: Member = { personId: who.person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
-          const ms = await ports.store.get(key.person(who.person.id), `GROUP#${group.body.id}`);
-          batch.put(ms, key.person(who.person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
-          batch.put(group, key.group(group.body.id), 'INFO', { ...group.body, members: [...group.body.members, member] });
-        }
+        const member: Member = { personId: who.person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
+        const ms = await ports.store.get(key.person(who.person.id), `GROUP#${group.body.id}`);
+        batch.put(ms, key.person(who.person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
+        batch.put(group, key.group(group.body.id), 'INFO', { ...group.body, members: [...group.body.members, member] });
         await batch.commit(ports.store);
         notifyGroup(ports, group.body, group.body.id);
-        return { token: null, waiting: existing ? existing.status === 'waiting' : true };
+        return { token: null, waiting: true };
       }
       const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, canStartGroups: false, settings: DEFAULT_SETTINGS, createdAt: now };
       const member: Member = { personId: person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };

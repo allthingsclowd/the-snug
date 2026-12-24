@@ -241,7 +241,7 @@ kubectl -n the-snug exec deploy/snug -- cat /data/owner-link
 ```
 
 Send it to your own phone, open it in Safari or Chrome and tap **Sit down**. Then make a group and invite people from
-**People**. Each link works once, for seven days, and you let each person in.
+**People**. Each link works once, for four minutes or a week, and you let each person in.
 
 ## Living with it
 

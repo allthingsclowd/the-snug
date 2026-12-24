@@ -3,11 +3,13 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_TEXT, QUICK_REPLIES, lengthOf, segments } from '@snug/messages';
 import type { Message } from '@snug/messages';
 import { api, onLive } from '../api.ts';
+import { Awaiting } from './GroupAdmin.tsx';
 
 interface GroupData {
   group: { id: string; name: string; tone: string; kids: boolean };
   you: { memberId: string; organiser: boolean };
   members: { memberId: string; name: string; status: string; organiser: boolean }[];
+  invites: { id: string; name: string; state: 'awaiting' | 'expired' | 'joined'; left: number }[];
   games: { id: string; name: string; pace: string; turn: string[]; over: boolean; result: string | null; last: string | null; seats: { memberId: string | null; name: string }[] }[];
 }
 
@@ -15,9 +17,8 @@ export function GroupPage({ groupId, withMember, tick }: { groupId: string; with
   const [data, setData] = useState<GroupData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    api<GroupData>(`/api/groups/${groupId}`).then(setData, (e) => setError(e.message));
-  }, [groupId, tick]);
+  const load = () => api<GroupData>(`/api/groups/${groupId}`).then(setData, (e) => setError(e.message));
+  useEffect(() => void load(), [groupId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!data) return <p>Opening the group…</p>;
@@ -29,6 +30,7 @@ export function GroupPage({ groupId, withMember, tick }: { groupId: string; with
     <div className="group-page">
       <section aria-labelledby="games-h" className="stack">
         <h2 id="games-h">Games</h2>
+        <Awaiting groupId={groupId} data={data} onChange={() => void load()} />
         {running.length === 0 && <p className="muted-light">No game running yet.</p>}
         <ul className="games">
           {running.map((g) => {

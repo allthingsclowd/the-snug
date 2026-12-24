@@ -136,7 +136,7 @@ export function App() {
     back = '#/groups';
     if (g?.waiting) body = <Waiting what="group" name={g.name} />;
     else if (sub === 'people') { title = `${title}: people`; back = `#/g/${id}`; body = <People groupId={id} tick={tick} />; }
-    else if (sub === 'new') { title = 'Start a game'; back = `#/g/${id}`; body = <NewGame groupId={id} onStarted={(gid) => go(`#/game/${gid}`)} />; }
+    else if (sub === 'new') { title = 'Start a game'; back = `#/g/${id}`; body = <NewGame groupId={id} tick={tick} onStarted={(gid) => go(`#/game/${gid}`)} />; }
     else if (sub === 'settings') { title = `${title}: settings`; back = `#/g/${id}`; body = <GroupSettings groupId={id} />; }
     else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} />;
   } else if (section === 'game' && gameSource) {
