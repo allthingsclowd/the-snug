@@ -1,4 +1,4 @@
-/** Changing and deleting messages, starting a group of your own, and the page where whoever runs The Snug can remove people. */
+/** Changing and deleting messages, starting a group, handing it over, closing it, and the page where whoever runs The Snug can remove people. */
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { PHONES, SHOTS, axe } from './family.ts';
@@ -99,4 +99,43 @@ test('someone who has been let in starts their own group, and whoever runs The S
   await mary.goto('/#/groups');
   await expect(mary.getByText('Front room').first()).toBeVisible();
   await expect(mary.getByText('Mary’s table')).toHaveCount(0);
+});
+
+test('an organiser hands the group over and leaves, and the new one closes it', async ({ browser, request }) => {
+  const { pat, mary, groupId } = await twoPhones(browser, request, 'Back room');
+  await mary.goto(`/#/g/${groupId}/people`);
+  await expect(mary.getByText('Finished with this group?')).toHaveCount(0);
+  await pat.goto(`/#/g/${groupId}/people`);
+  await expect(pat.getByRole('button', { name: 'Leave this group' })).toHaveCount(0);
+  await pat.getByText('Finished with this group?').click();
+  await pat.getByRole('button', { name: 'Hand the group to Mary' }).click();
+  await axe(pat, 'handing a group over');
+  await fits(pat);
+  await pat.screenshot({ path: `${SHOTS}/hand-over.png`, fullPage: true });
+  await pat.getByRole('button', { name: 'Yes, hand it to Mary' }).click();
+  await expect(pat.getByRole('button', { name: 'Leave this group' })).toBeVisible();
+
+  // Mary's page changes by itself. Pat still has the group open when she closes it.
+  await mary.getByText('Finished with this group?').click();
+  await mary.getByRole('button', { name: 'Close Back room' }).click();
+  await expect(mary.getByText('This closes Back room for everyone in it: Pat, Mary.')).toBeVisible();
+  await axe(mary, 'closing a group');
+  await fits(mary);
+  await mary.screenshot({ path: `${SHOTS}/close-group.png`, fullPage: true });
+  await mary.getByRole('button', { name: 'Yes, close Back room' }).click();
+  await expect(mary).toHaveURL(/#\/groups/);
+  await expect(mary.getByText('Back room')).toHaveCount(0);
+  await expect(pat.getByText('This group has closed, or you’re no longer in it.')).toBeVisible();
+});
+
+test('whoever runs The Snug can close a group they are in themselves', async ({ browser, request }) => {
+  const { pat } = await twoPhones(browser, request, 'Snuggery');
+  await pat.goto('/#/everyone');
+  const room = pat.getByRole('region', { name: 'Snuggery' });
+  await room.getByRole('button', { name: 'Close Snuggery' }).click();
+  await axe(pat, 'closing from everyone’s groups');
+  await room.getByRole('button', { name: 'Keep it' }).click();
+  await room.getByRole('button', { name: 'Close Snuggery' }).click();
+  await room.getByRole('button', { name: 'Yes, close Snuggery' }).click();
+  await expect(room).toHaveCount(0);
 });

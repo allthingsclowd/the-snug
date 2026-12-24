@@ -25,6 +25,10 @@ export class ApiError extends Error {
   }
 }
 
+/** Why a group's page can't be shown, in words. The server says only "not found", closed or not. */
+export const whyNoGroup = (e: Error): string =>
+  e instanceof ApiError && e.status === 404 ? 'This group has closed, or you’re no longer in it.' : e.message;
+
 export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   const headers: Record<string, string> = {};
   const token = tabToken();

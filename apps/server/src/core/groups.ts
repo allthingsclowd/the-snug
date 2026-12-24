@@ -275,7 +275,7 @@ export async function allGroups(ports: Ports, who: Who | null) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The organiser may put people out of their group, and whoever runs The Snug may put anyone out of any. */
+/** Who may put people out of a group, or close it: its organiser, and whoever runs The Snug, for any group. */
 export async function mayRemove(ports: Ports, who: Who | null, groupId: string): Promise<{ asOwner: boolean }> {
   if (isOwner(needWho(who))) return { asOwner: true };
   await requireOrganiser(ports, who, groupId);
@@ -283,7 +283,7 @@ export async function mayRemove(ports: Ports, who: Who | null, groupId: string):
 }
 
 /**
- * Ends a group nobody is left in, with its links, group chat and games. Private messages stay in the store, as they do when
+ * Ends a group and takes everyone out of it, with its links, group chat and games. Private messages stay in the store, as they do when
  * anyone is removed: they're kept by member id, so nobody can reach them again.
  */
 async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
@@ -339,6 +339,38 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
   await onRemoved(removed.personId, removed.memberId);
   notifyGroup(ports, before, groupId);
   ports.live.send(removed.personId, { t: 'changed', groupId: null });
+}
+
+/**
+ * Makes someone else in the group its organiser. Links the last one made stop working: a "new phone" link they kept would
+ * let them back in as somebody else.
+ */
+export async function handOver(ports: Ports, who: Who | null, groupId: string, memberId: string) {
+  const next = await retrying(async () => {
+    const { group, me } = await requireOrganiser(ports, who, groupId);
+    const heir = group.body.members.find((m) => m.memberId === memberId && m.status === 'active' && m.personId !== me.personId);
+    if (!heir) throw notFound();
+    const next = { ...group.body, organiser: heir.personId };
+    await new Batch().put(group, group.pk, group.sk, next).commit(ports.store);
+    return next;
+  });
+  for (const i of await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')) if (!i.body.joined) await dropInvite(ports, groupId, i.body.id);
+  notifyGroup(ports, next, groupId);
+  return { ok: true };
+}
+
+/** Closes a group for everyone in it. It can't be undone, so the page has to say it was meant. */
+export async function close(ports: Ports, who: Who | null, groupId: string, raw: unknown) {
+  await mayRemove(ports, who, groupId);
+  if ((raw as { close?: unknown } | null)?.close !== true) throw badRequest('Say that you mean to close it');
+  const closed = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    if (!item) throw notFound();
+    await closeGroup(ports, item);
+    return item.body;
+  });
+  notifyGroup(ports, closed, null);
+  return { ok: true };
 }
 
 export async function setMuted(ports: Ports, who: Who | null, groupId: string, muted: boolean) {

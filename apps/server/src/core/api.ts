@@ -113,6 +113,8 @@ on('POST', '/api/groups/:id/members/:id/remove', async ({ ports, who, req, p }) 
   await groups.removeMember(ports, p[0]!, p[1]!, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), { asOwner, close: (req.body as { close?: unknown } | null)?.close === true });
   return { ok: true };
 });
+on('POST', '/api/groups/:id/members/:id/organiser', ({ ports, who, p }) => groups.handOver(ports, who, p[0]!, p[1]!));
+on('POST', '/api/groups/:id/close', ({ ports, who, req, p }) => groups.close(ports, who, p[0]!, req.body));
 on('POST', '/api/groups/:id/leave', async ({ ports, who, p }) => {
   const { me } = await people.requireMember(ports, who, p[0]!);
   await groups.removeMember(ports, p[0]!, me.memberId, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId));
