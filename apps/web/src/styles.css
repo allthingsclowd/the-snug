@@ -737,6 +737,24 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .maid-you .actions { min-height: calc(var(--tap) + 6px); width: 100%; }
 .maid-you .maid-safe { text-align: center; font-family: var(--serif); font-size: 1.3rem; font-weight: 700; color: var(--gold-hi); margin: 1.2rem 0; }
 /* ===== Go Fish and Old Maid: end ===== */
+
+/* Chase the Ace: everyone's one card, with their lives. It draws the players itself, so nobody is listed twice. */
+.ace-round { --lines: 3.1rem; flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); align-content: center; gap: 0.3rem; }
+.ace-round li { min-width: 0; display: grid; justify-items: center; gap: 0.1rem; padding: 0.25rem 0.1rem 0.15rem; border: 2px solid transparent; border-radius: 12px; text-align: center; font-size: 0.8rem; line-height: 1.2; }
+.ace-round li.turn { border-color: var(--gold); background: rgba(0, 0, 0, 0.28); }
+.ace-round li.lost { border-color: var(--cream); background: var(--oxblood); }
+.ace-round li.out .card { opacity: 0.35; }
+.ace-round .card { --w: min(4.4rem, calc(100cqw / var(--across) - 1rem), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); display: block; }
+.ace-round .who { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
+.ace-round .lives { color: var(--gold-hi); letter-spacing: 0.05em; white-space: nowrap; }
+.ace-round .lives .gone { opacity: 0.4; }
+.ace-you { display: grid; justify-items: center; gap: 0.4rem; padding-top: 0.4rem; }
+.ace-you .ace-mine { display: flex; align-items: center; justify-content: center; gap: 0.8rem; }
+.ace-you .card { --w: min(5.6rem, calc(18dvh / 1.42)); display: block; flex: none; }
+@media (max-height: 700px) { .ace-you .card { --w: calc(14dvh / 1.42); } }
+.ace-you .actions { width: 100%; max-width: 40rem; }
+.ace-you .prompt { margin: 0; max-width: 11rem; font-size: 1.05rem; line-height: 1.3; }
+.ace-you .ace-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.4rem; }
 /* ---------- Pontoon and Texas Hold'em ---------- */
 .chip-stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; }
 .chip-stepper button { min-height: 48px; }

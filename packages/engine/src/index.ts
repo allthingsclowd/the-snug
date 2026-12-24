@@ -9,6 +9,7 @@ export * as shithead from './shithead/public.ts';
 export * as switchGame from './switch/public.ts';
 export * as gin from './gin/public.ts';
 export * as rummy from './rummy/public.ts';
+export * as chaseTheAce from './chasetheace/public.ts';
 export * as goFish from './gofish/public.ts';
 export * as oldMaid from './oldmaid/public.ts';
 export * as pontoon from './pontoon/public.ts';
