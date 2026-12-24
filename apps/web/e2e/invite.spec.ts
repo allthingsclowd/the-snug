@@ -32,7 +32,17 @@ test('an invited person sits down, waits, and is let in without touching the pag
   await mary.screenshot({ path: 'test-results/screens/invite-link.png', fullPage: true });
 
   const pat = await (await browser.newContext({ viewport: { width: 430, height: 932 } })).newPage();
-  await pat.goto(`/#/join/${secret}`);
+  // Pat's message opened somewhere else, so Pat pastes it in.
+  await pat.goto('/');
+  const box = pat.getByLabel('Your invite link');
+  await box.fill('Hello there');
+  await pat.getByRole('button', { name: 'Open my invite' }).click();
+  await expect(pat.getByRole('alert')).toContainText('There’s no invite link in that');
+  await axe(pat, 'pasting something else');
+  await box.fill(`Pat, you’re invited to play cards in The Snug. Open this and tap “Sit down”: ${link}`);
+  await expect(pat.getByRole('alert')).toBeHidden();
+  await pat.screenshot({ path: 'test-results/screens/invite-paste.png', fullPage: true });
+  await pat.getByRole('button', { name: 'Open my invite' }).click();
   await expect(pat.getByRole('heading', { name: 'Pat, you’re invited' })).toBeVisible();
   await expect(pat.getByRole('timer')).toHaveText(/^[34]:\d\d$/);
   await axe(pat, 'being invited');
@@ -84,4 +94,13 @@ test('the table shows who is awaited; a link opened on the wrong phone is not us
   await expect(dave.getByRole('button', { name: 'Sit down' })).toBeVisible();
   await dave.clock.runFor(241_000);
   await expect(dave.getByRole('heading', { name: 'That link has run out' })).toBeVisible();
+  await axe(dave, 'a link that has run out');
+  await dave.getByRole('link', { name: 'Back to the front door' }).click();
+
+  // Pasting one that was never any good leads back to the box too.
+  await dave.getByLabel('Your invite link').fill(`${baseURL}/#/join/${'x'.repeat(43)}`);
+  await dave.getByRole('button', { name: 'Open my invite' }).click();
+  await expect(dave.getByRole('heading', { name: 'That link doesn’t work' })).toBeVisible();
+  await dave.getByRole('link', { name: 'Back to the front door' }).click();
+  await expect(dave.getByLabel('Your invite link')).toBeVisible();
 });
