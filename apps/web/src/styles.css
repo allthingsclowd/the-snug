@@ -838,6 +838,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .klondike button:focus-visible { outline-offset: 0; z-index: 4; }
 .kl-card { position: absolute; left: 0; top: 0; width: var(--kw); height: calc(var(--kw) * 1.42); }
 .kl-card.kl-moving { z-index: 6; }
+.kl-card.kl-dealt { pointer-events: none; }
 /* Rank and suit side by side along the top edge, as big as the card allows: that strip is all an overlapped card shows. */
 .klondike .card { box-shadow: 0 1px 0 #fff inset, 0 -1px 3px rgba(0, 0, 0, 0.35); }
 .klondike .card .corner { flex-direction: row; justify-content: space-between; gap: 0; top: calc(var(--w) * 0.03); left: calc(var(--w) * 0.05); right: calc(var(--w) * 0.05); }

@@ -117,8 +117,10 @@ function useSlide(view: View) {
       const y = was.top - now.top;
       if (Math.hypot(x, y) < 3) continue;
       el.classList.add('kl-moving');
+      // It starts on top of the pack, where a quick second tap is meant for the pack.
+      if (turned) el.classList.add('kl-dealt');
       const slide = el.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 160, easing: 'ease-out' });
-      slide.onfinish = slide.oncancel = () => el.classList.remove('kl-moving');
+      slide.onfinish = slide.oncancel = () => el.classList.remove('kl-moving', 'kl-dealt');
     }
   }, [view]);
   return root;
