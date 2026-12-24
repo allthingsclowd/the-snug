@@ -104,6 +104,7 @@ export const GAME_ART: Record<string, [Card, Card, Card]> = {
   switch: ['2S', '8D', 'AC'],
   'gin-rummy': ['JS', 'QS', 'KS'],
   rummy: ['7C', '7H', '7S'],
+  'chase-the-ace': ['KH', 'AS', '2D'],
   'go-fish': ['7C', '7H', '7S'],
   'old-maid': ['4C', 'QS', '4H'],
   pontoon: ['10D', 'AS', 'KH'],

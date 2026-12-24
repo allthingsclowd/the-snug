@@ -5,6 +5,7 @@ import { shitheadWords } from './facts/shithead.ts';
 import { switchWords } from './facts/switch.ts';
 import { ginRummyWords } from './facts/gin-rummy.ts';
 import { rummyWords } from './facts/rummy.ts';
+import * as chaseTheAce from './facts/chase-the-ace.ts';
 import * as goFish from './facts/go-fish.ts';
 import * as oldMaid from './facts/old-maid.ts';
 import { holdemFact, holdemMoments } from './facts/holdem.ts';
@@ -38,6 +39,7 @@ export const WORDS: Record<string, Words> = {
   switch: switchWords,
   'gin-rummy': ginRummyWords,
   rummy: rummyWords,
+  'chase-the-ace': chaseTheAce,
   'go-fish': { ...goFish, clean: true },
   'old-maid': { ...oldMaid, clean: true },
   pontoon: { fact: pontoonFact, moments: pontoonMoments },

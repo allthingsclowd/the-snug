@@ -27,8 +27,8 @@ sit at the same table, with a dealer who has opinions.
 
 ## What you get
 
-- **Thirteen games:** Twenty-Five, Forty-Five, One Hundred and Ten, Gin Rummy, Rummy, Shithead, Switch, Pontoon, Texas
-  Hold'em (chips, never money), Go Fish, Old Maid, Who Am I? and Solitaire.
+- **Fourteen games:** Twenty-Five, Forty-Five, One Hundred and Ten, Gin Rummy, Rummy, Shithead, Switch, Pontoon, Texas
+  Hold'em (chips, never money), Chase the Ace, Go Fish, Old Maid, Who Am I? and Solitaire.
 - **Real people or the computer.** With two or more people it's people only. On your own, the computer plays.
 - **Live or over a few days,** with reminders that wait for each player's own morning.
 - **Invites by name.** A link works once, for four minutes or a week, and the organiser still lets each person in.
