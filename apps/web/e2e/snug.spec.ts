@@ -391,14 +391,16 @@ test('a won trick stays long enough to read, counts at once, and moves on by its
   // Until someone wins a trick, and it isn't the last of the hand.
   const bubble = page.locator('.bubble.won');
   const why = page.getByRole('region', { name: 'Your hand' }).getByRole('button', { name: 'Why?' });
-  const points = async () => (await page.locator('.seat .pts strong').allInnerTexts()).reduce((sum, n) => sum + Number(n), 0);
-  const before = await points();
   for (let i = 0; i < 200 && !(await why.isVisible()); i++) { await turn(); await page.clock.runFor(200); }
   await expect(why).toBeVisible();
   // Only a finished hand waits for a tap.
   await expect(on).toHaveCount(0);
   // The five points show at once, not at the end of the hand.
-  expect(await points()).toBe(before + 5);
+  const seats = await page.locator('.seat').evaluateAll((all) => all.map((seat) => ({
+    points: Number(seat.querySelector('.pts strong')!.textContent), tricks: Number(/(\d+) tricks?,/.exec(seat.textContent!)![1]),
+  })));
+  expect(seats.some((s) => s.tricks > 0)).toBe(true);
+  for (const s of seats) expect(s.points).toBe(5 * s.tricks);
   const words = await bubble.innerText();
   expect(words).toMatch(/won the trick with[^]*(trump|wins|diamond|trick)/);
   await axe(page, 'a won trick');
