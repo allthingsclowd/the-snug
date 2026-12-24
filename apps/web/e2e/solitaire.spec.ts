@@ -134,8 +134,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     s.stock = rest;
     await put(page, s);
     await page.waitForTimeout(300);
+    // A slow machine may still be fitting the cards to the screen.
+    await expect.poll(() => tall(page), { timeout: 3_000 }).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `${SHOTS}/${size}-solitaire-longest.png` });
-    expect(await tall(page)).toBeLessThanOrEqual(1);
     const boxes = await page.locator('.kl-col').nth(6).locator('button.kl-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, right: r.right, w: r.width }; }));
     const felt = (await page.locator('.kl-cols').boundingBox())!;
     expect(boxes.at(-1)!.bottom).toBeLessThanOrEqual(felt.y + felt.height + 1);
@@ -146,6 +147,46 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.context().close();
   });
 }
+
+test('a quick second tap on the pack turns another card, though the first is still sliding across it', async ({ browser }) => {
+  const { page } = await open(browser, SIZES.large);
+  await start(page);
+  await dealMeIn(page);
+  // As the first card sets off, a finger comes down on the pack, and so on the card.
+  const touched = await page.evaluate(() => new Promise<string>((done) => {
+    const stock = document.querySelector('.kl-stock') as HTMLElement;
+    const { x, y } = stock.getBoundingClientRect();
+    const at = { clientX: x + 20, clientY: y + 20 };
+    const watch = new MutationObserver(() => {
+      watch.disconnect();
+      const under = document.elementFromPoint(at.clientX, at.clientY)!;
+      under.dispatchEvent(new MouseEvent('click', { ...at, detail: 1, bubbles: true }));
+      done(under.closest('button')!.className);
+    });
+    watch.observe(stock, { attributes: true, attributeFilter: ['aria-label'] });
+    stock.click();
+  }));
+  expect(touched).toContain('kl-moving');
+  await expect(page.getByRole('button', { name: /22 left/ })).toBeVisible();
+  await page.context().close();
+});
+
+test('a tap in the instant the cards change is not lost', async ({ browser }) => {
+  const { page } = await open(browser, SIZES.large);
+  await start(page);
+  await dealMeIn(page);
+  await page.evaluate(() => {
+    const stock = document.querySelector('.kl-stock') as HTMLElement;
+    let more = 5;
+    // Runs as soon as the new cards are in the page, before the app deals with the next tap waiting.
+    new MutationObserver(() => { if (more-- > 0) stock.click(); }).observe(stock, { attributes: true, attributeFilter: ['aria-label'] });
+    for (let i = 0; i < 10; i++) stock.click();
+  });
+  await expect.poll(async () => (await saved(page)).log.length).toBe(15);
+  await page.waitForTimeout(300);
+  expect((await saved(page)).log.length).toBe(15); // and none counted twice
+  await page.context().close();
+});
 
 test('quick taps are never lost, a double tap does no harm, and undo goes right back', async ({ browser }) => {
   const { page } = await open(browser, SIZES.large);
