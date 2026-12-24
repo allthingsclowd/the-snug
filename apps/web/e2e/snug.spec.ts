@@ -109,8 +109,8 @@ test('four people play a whole game of 25, one drops out and comes back', async 
     if (await pat!.getByRole('heading', { name: /won/ }).isVisible().catch(() => false)) break;
     let acted = false;
     for (const page of pages) acted = (await act(page)) || acted;
-    // Partway through, Mary's connection drops. She comes back by reloading, as a phone would after a tunnel.
-    if (!dropped && rounds === 8) {
+    // Partway through the first deal, as someone who wins all five tricks wins the game with it, Mary's connection drops. She comes back by reloading, as a phone would after a tunnel.
+    if (!dropped && rounds === 2) {
       await panel(request, '/test/api/drop', { personId: people[1]!.personId });
       await pages[1]!.reload();
       await expect(pages[1]!.getByRole('region', { name: /table/ })).toBeVisible();
