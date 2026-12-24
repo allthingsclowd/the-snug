@@ -82,7 +82,7 @@ function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: st
     return (
       <div className="panel stack">
         <h2>This link is for {invite.name}</h2>
-        <p>This phone is already {invite.already}’s, and each phone is one person. Open the link on {invite.name}’s phone. It hasn’t been used up.</p>
+        <p>This phone is already {invite.already}’s, and each phone is one person. Open the link on {invite.kind === 'join' ? `${invite.name}’s phone` : 'the new phone, not this one'}. It hasn’t been used up.</p>
         <a className="button primary wide" href="#/">Go to The Snug</a>
       </div>
     );

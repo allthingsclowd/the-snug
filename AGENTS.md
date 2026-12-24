@@ -5,7 +5,7 @@ Read `docs/decisions/0000-how-the-code-fits-together.md` before changing anythin
 ## Gate
 
 `npm run check` must be green: typecheck, tests and the web build. `npm run e2e` runs the browser tests (CI runs both).
-CI runs it on Node 22 and 24. `npm run test:long` plays 10,000 games of each kind; run it after a rules change.
+CI runs it on Node 22 and 24. `npm run test:long` plays thousands of whole games (up to 10,000 of a kind); run it after a rules change.
 
 ## Rules
 

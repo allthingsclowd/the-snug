@@ -21,8 +21,11 @@ export interface Words {
   /** Moments for banter in a batch of events. `view` is what someone watching sees now. */
   moments?(events: any[], view: any): Moment[];
   /** A children's game: the dealer keeps it clean, whatever tone the table likes. */
-  clean?: boolean;
+  clean?: boolean | ((view: any) => boolean);
 }
+
+/** Should the dealer mind its language at this table? `view` is what someone watching sees. */
+export const keepsClean = ({ clean }: Words, view: unknown): boolean => (typeof clean === 'function' ? clean(view) : clean === true);
 
 const spoilFive: Words = { fact, moments: (events, view) => moments(events, view.trumps) };
 

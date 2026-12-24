@@ -13,7 +13,8 @@ test('the icon and the name on the door are there, and stay out of the way at th
   await page.goto('/');
   await expect(page.getByRole('heading', { name: 'Welcome to The Snug' })).toBeVisible();
   const footer = page.getByRole('contentinfo');
-  await expect(footer.getByRole('link', { name: 'Dealt by Geek with the Peak' })).toBeVisible();
+  // Whatever name a fork puts there.
+  await expect(footer.getByRole('link')).toBeVisible();
   for (const img of await page.locator('.mark, .brand img').all()) expect(await img.evaluate((i: HTMLImageElement) => i.naturalWidth)).toBeGreaterThan(0);
   await axe(page, 'the welcome page');
   await page.screenshot({ path: 'test-results/screens/brand-welcome.png' });

@@ -78,7 +78,12 @@ export function localLive(opts: {
     // A message over the size limit arrives here as an error. Unheard, it would stop the whole server.
     ws.on('error', () => ws.terminate());
     waiting.set(ws, opts.address(req));
-    const timeout = setTimeout(() => ws.close(4001, 'Sign in first'), limits.helloMs);
+    const timeout = setTimeout(() => {
+      // Its place goes to somebody else at once: a caller who never answers the goodbye would hold it for half a minute.
+      waiting.delete(ws);
+      ws.close(4001, 'Sign in first');
+      setTimeout(() => ws.terminate(), 1_000).unref();
+    }, limits.helloMs);
     ws.on('message', async (data) => {
       if (conn || signingIn) return; // Commands come by POST; anything else sent here is ignored.
       signingIn = true;

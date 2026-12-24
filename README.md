@@ -225,7 +225,7 @@ live. In short:
 ```sh
 npm run check       # types, unit tests and the web build
 npm run e2e         # browser tests (first: npx playwright install chromium)
-npm run test:long   # 10,000 games of each kind, after a rules change
+npm run test:long   # thousands of whole games, after a rules change
 npm run build:solo --workspace=@snug/web   # one HTML file for playing alone, no server
 ```
 
@@ -252,7 +252,7 @@ which has the house rules for people and agents alike. Found a hole? See [SECURI
 
 ## Licence
 
-None has been chosen yet, so for now nobody else has permission to reuse the code. The Geek with the Peak name, logo and cap
-stay with their owner whatever is chosen: swap in your own.
+The code and the docs are under the [MIT licence](LICENSE): use them, change them, share them. **The Geek with the Peak name, logo,
+cap and icon are not included.** Swap in your own, as [the forking guide](docs/make-it-your-own.md) shows.
 
 <p align="center"><sub>Dealt by <a href="https://thegeekwiththepeak.com">Geek with the Peak</a> ♠</sub></p>

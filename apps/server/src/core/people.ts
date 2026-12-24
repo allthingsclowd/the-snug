@@ -124,14 +124,17 @@ export async function peekInvite(ports: Ports, secret: unknown, who: Who | null 
   const group = invite.groupId ? await body<GroupInfo>(ports.store, key.group(invite.groupId), 'INFO') : null;
   const by = group?.members.find((m) => m.personId === invite.createdBy)?.name ?? null;
   // Someone in the group already: this phone can't also be the person the link is for.
-  const already = (invite.kind === 'join' && placeOf(group, who)?.name) || null;
+  const already = invite.kind === 'join' ? placeOf(group, who)?.name ?? null : takenBy(who);
   // Time left, not the time it ends: phones' clocks disagree.
   return { kind: invite.kind, name: invite.name, group: group?.name ?? null, by, already, left: Math.max(0, endOf(invite) - ports.clock.now()) };
 }
 
-/** The place this phone's person has in a group, if they would join it as themselves. */
+/** The place this phone's person has in a group already. A phone still waiting to be approved is nobody's yet. */
 const placeOf = (group: GroupInfo | null, who: Who | null): Member | undefined =>
-  who && !who.device.pending && who.device.groups === 'all' ? group?.members.find((m) => m.personId === who.person.id) : undefined;
+  who && !who.device.pending ? group?.members.find((m) => m.personId === who.person.id) : undefined;
+
+/** Whose phone this is, if using a link that signs a phone in afresh would sign them out of it. */
+const takenBy = (who: Who | null): string | null => (who && !who.device.pending ? who.person.name : null);
 
 /**
  * The tap on "Sit down". Uses the invite up and signs this browser in. Someone already signed in on their main phone
@@ -166,9 +169,15 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
       if (here) throw new HttpError(409, `This phone is already ${here.name}’s. Open the link on ${invite.name}’s phone: it hasn’t been used up.`);
       const record = invite.recordId ? await ports.store.get<InviteRecord>(key.group(group.body.id), `INVITE#${invite.recordId}`) : null;
       if (record) batch.put(record, record.pk, record.sk, { ...record.body, joined: true });
-      if (who && !who.device.pending && who.device.groups === 'all') {
+      if (who && !who.device.pending) {
         const member: Member = { personId: who.person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
         const ms = await ports.store.get(key.person(who.person.id), `GROUP#${group.body.id}`);
+        // The group reaches this phone, even one that lost it to a newer phone before, or that reached only another group.
+        // No other phone of theirs gets it back: the lost one may be in a stranger's pocket.
+        const device = await ports.store.get<Device>(key.person(who.person.id), `DEVICE#${who.device.id}`);
+        if (!device) throw notFound();
+        const { groups, lost } = device.body;
+        batch.put(device, device.pk, device.sk, { ...device.body, groups: groups === 'all' ? groups : [...new Set([...groups, group.body.id])], lost: lost.filter((g) => g !== group.body.id) });
         batch.put(ms, key.person(who.person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
         batch.put(group, key.group(group.body.id), 'INFO', { ...group.body, members: [...group.body.members, member] });
         await batch.commit(ports.store);
@@ -185,6 +194,9 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
       notifyGroup(ports, group.body, group.body.id);
       return { token, waiting: true };
     }
+
+    const taken = takenBy(who);
+    if (taken) throw new HttpError(409, `This phone is already ${taken}’s, and this link would sign them out of it. Open it on the other phone: it hasn’t been used up.`);
 
     if (invite.kind === 'new-phone') {
       // Reaches this one group only, and only once the organiser confirms. Never the person's other groups.

@@ -47,4 +47,6 @@ function fact(e: engine.Event, viewer: Seat | null, names: Names): string {
 export const whoAmI: Words = {
   fact,
   moments: (events: engine.Event[]) => (events.some((e) => e.t === 'over') ? ['game-won'] : []),
+  // Children's names, so children are likely to be playing.
+  clean: (view: engine.View) => view.list === 'kids',
 };

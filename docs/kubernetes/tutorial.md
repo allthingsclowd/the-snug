@@ -5,7 +5,7 @@ Helm and open it to the family at <https://cards.example.com>. Each part says wh
 
 The [architecture guide](architecture.md) has the pictures: how traffic flows and how DNS works.
 
-**You need:** Docker, `kubectl`, `helm` and `kind` on your Mac; a cluster with an ingress controller (Traefik here),
+**You need:** Docker, `kubectl`, `helm`, `kind`, `trivy` and GitHub's `gh` on your Mac (`sqlite3` is there already); a cluster with an ingress controller (Traefik here),
 cert-manager and a StorageClass; and a way in from the internet on port 443.
 
 ## The words, in one minute

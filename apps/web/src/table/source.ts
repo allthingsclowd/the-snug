@@ -4,7 +4,7 @@
  */
 import { cryptoRng, gameById } from '@snug/engine';
 import type { BotLevel, Game, Seat } from '@snug/engine';
-import { banter, wordsFor } from '@snug/dealer';
+import { banter, keepsClean, wordsFor } from '@snug/dealer';
 import type { Tone } from '@snug/dealer';
 import { api, onLive } from '../api.ts';
 
@@ -227,7 +227,7 @@ export function soloSource(): TableSource {
       push(step.events);
     }
     for (const m of words.moments?.(all, game.view(s.state, null)) ?? []) {
-      const line = banter(m, words.clean ? 'clean' : s.setup.tone, rng);
+      const line = banter(m, keepsClean(words, game.view(s.state, null)) ? 'clean' : s.setup.tone, rng);
       if (line) {
         frames[frames.length - 1]!.line = line;
         break;

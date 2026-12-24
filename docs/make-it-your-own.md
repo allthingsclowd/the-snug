@@ -26,7 +26,8 @@ npm start
 | Colours | the top of `apps/web/src/styles.css` |
 | This repo's front page | `README.md`, `docs/images/` |
 
-The cap and the caricature belong to Geek with the Peak, so please use your own pictures. After changing an icon, make every size
+The code is under the MIT licence, but the cap, the caricature and the name belong to Geek with the Peak and aren't part of it, so
+please use your own. After changing an icon, make every size
 from it:
 
 ```sh

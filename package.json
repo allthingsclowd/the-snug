@@ -2,6 +2,7 @@
   "name": "the-snug",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Private card rooms and messages for family and friends. No adverts, no tracking, no strangers.",
   "engines": {

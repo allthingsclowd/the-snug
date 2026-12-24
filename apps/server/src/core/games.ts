@@ -4,12 +4,12 @@
  */
 import { GAMES, IllegalMove, cryptoRng, gameById, gameName } from '@snug/engine';
 import type { BotLevel, Game, Rng, Seat } from '@snug/engine';
-import { banter, hearsBanter, tableTone, wordsFor } from '@snug/dealer';
+import { banter, hearsBanter, keepsClean, tableTone, wordsFor } from '@snug/dealer';
 import { dealerSays } from './chat.ts';
 import { HttpError, badRequest, notFound } from './errors.ts';
 import { DAY, FINISHED_LIFE, QUIET_LIVE, QUIET_SLOW, key } from './model.ts';
 import type { GameRecord, GameSummary, GroupInfo, Member, Pace, Profile, Recent, SeatInfo, Settings } from './model.ts';
-import { notifyGroup, requireMember } from './people.ts';
+import { notifyGroup, requireMember, needWho } from './people.ts';
 import type { Who } from './people.ts';
 import type { Item, Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
@@ -79,7 +79,7 @@ function lineFor(game: Game, steps: Step[], group: GroupInfo, people: Profile[])
   const events = steps.flatMap((s) => s.events);
   const last = steps.at(-1);
   if (!last) return null;
-  const tone = tableTone({ group: group.tone, kids: group.kids || wordsFor(game.id).clean === true, people: people.map((p) => p.settings.tone) });
+  const tone = tableTone({ group: group.tone, kids: group.kids || keepsClean(wordsFor(game.id), game.view(last.state, null)), people: people.map((p) => p.settings.tone) });
   for (const moment of wordsFor(game.id).moments?.(events, game.view(last.state, null)) ?? []) {
     const line = banter(moment, tone, rng);
     if (line) return line;
@@ -215,6 +215,8 @@ function renameComputers(seats: SeatInfo[]): void {
 }
 
 async function loadGame(ports: Ports, who: Who | null, gameId: string) {
+  // First, so a stranger can't tell a real game from a made-up one.
+  needWho(who);
   if (!/^[\w-]{1,64}$/.test(gameId)) throw notFound();
   const item = await ports.store.get<GameRecord>(key.game(gameId), 'STATE');
   if (!item) throw notFound();

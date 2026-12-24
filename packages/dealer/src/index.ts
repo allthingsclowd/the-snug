@@ -7,6 +7,6 @@ export type { Moment } from './moments.ts';
 export { LINES, banter } from './banter.ts';
 export { whyNot, whyTrick, whyTrickShort } from './why.ts';
 export type { Names } from './words.ts';
-export { WORDS, wordsFor } from './games.ts';
+export { WORDS, keepsClean, wordsFor } from './games.ts';
 export type { Words } from './games.ts';
 export { cardsInWords, one, plural } from './facts/shithead.ts';

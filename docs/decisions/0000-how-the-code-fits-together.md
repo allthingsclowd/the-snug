@@ -17,7 +17,8 @@ Nothing else in the project decides whether a move is allowed, and an AI model n
 | `packages/messages` | What a message is, quick replies, making links harmless | nothing |
 | `apps/server/src/core` | People, groups, invites, chat, games, reminders. Talks to the outside only through `ports.ts` | the packages |
 | `apps/server/src/local` | The Mac version of those ports: SQLite, WebSocket, timers, web server, test panel | core |
-| `scripts/serve.ts`, `infra` | The same server at a public https address, behind Caddy, without the test panel | `apps/server/src/local` |
+| `scripts/serve.ts`, `infra` | The same server at a public https address, behind Caddy or Traefik, without the test panel | `apps/server/src/local` |
+| `Dockerfile`, `deploy` | That server in a container, and the Helm chart, rehearsal and restore script for Kubernetes | `scripts/serve.ts` |
 | `apps/web` | The app people see. Also builds a stand-alone page for playing the computer | the packages |
 
 The AWS version (Stage 4) is a second set of ports beside `local`. The core must not notice the difference.

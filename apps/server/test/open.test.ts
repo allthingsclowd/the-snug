@@ -206,6 +206,15 @@ describe('the live channel in the open', () => {
     expect(await live(s).closed).toBe(4001);
   });
 
+  it('gives a silent caller’s place to the next one, even if they never hang up', async () => {
+    const s = await start({ sockets: { helloMs: 200, waiting: 1 } });
+    const silent = live(s);
+    await silent.opened;
+    (silent.ws as unknown as { _socket: { pause(): void } })._socket.pause(); // never answers the goodbye
+    await new Promise((r) => setTimeout(r, 400));
+    await live(s).opened;
+  });
+
   it('survives an oversized or broken message from a stranger', async () => {
     const s = await start();
     const big = live(s);

@@ -154,6 +154,67 @@ describe('joining', () => {
     expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(200);
   });
 
+  it('never signs a phone out of the person it belongs to', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const g = await h.group('Family', pat, [mary]);
+    const newPhone = (await h.call(pat.token, 'POST', `/api/groups/${g.id}/members/${g.members.Mary}/new-phone`)).body.secret;
+    const own = (await h.call(pat.token, 'POST', '/api/me/devices')).body.secret;
+    for (const secret of [newPhone, own]) {
+      expect((await h.call(pat.token, 'GET', `/api/invites/${secret}`)).body.already).toBe('Pat');
+      const sit = await h.call(pat.token, 'POST', `/api/invites/${secret}/sit`, {});
+      expect([sit.status, sit.setToken]).toEqual([409, undefined]);
+      expect((await h.call(null, 'POST', `/api/invites/${secret}/sit`, {})).status).toBe(200); // still good on the right phone
+    }
+    expect((await h.call(pat.token, 'GET', `/api/groups/${g.id}`)).status).toBe(200);
+  });
+
+  it('knows a replacement phone, and lets it into other groups as the same person', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const dave = await h.person('Dave', { owner: true });
+    const mary = await h.person('Mary');
+    const family = await h.group('Family', pat, [mary]);
+    const bridge = await h.group('Bridge club', dave);
+    const link = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/new-phone`)).body.secret;
+    const phone = (await h.call(null, 'POST', `/api/invites/${link}/sit`, {})).setToken!;
+    const [waiting] = (await h.call(pat.token, 'GET', `/api/groups/${family.id}/phones`)).body;
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/phones/${waiting.phone}/confirm`);
+    const letIn = async (who: string, group: string) => {
+      const m = (await h.call(who, 'GET', `/api/groups/${group}`)).body.members.find((x: any) => x.status === 'waiting');
+      await h.call(who, 'POST', `/api/groups/${group}/members/${m.memberId}/approve`);
+    };
+
+    const forAoife = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Aoife' })).body.secret;
+    expect((await h.call(phone, 'POST', `/api/invites/${forAoife}/sit`, {})).status).toBe(409);
+    expect((await h.call(null, 'GET', `/api/invites/${forAoife}`)).status).toBe(200);
+
+    const toBridge = (await h.call(dave.token, 'POST', `/api/groups/${bridge.id}/invites`, { name: 'Mary' })).body.secret;
+    const sit = await h.call(phone, 'POST', `/api/invites/${toBridge}/sit`, {});
+    expect([sit.status, sit.setToken]).toEqual([200, undefined]);
+    await letIn(dave.token, bridge.id);
+    for (const g of [family, bridge]) expect((await h.call(phone, 'GET', `/api/groups/${g.id}`)).status).toBe(200);
+
+    // Out of the family, then asked back on the old phone: that phone gets in again.
+    const m = (await h.call(pat.token, 'GET', `/api/groups/${family.id}`)).body.members.find((x: any) => x.name === 'Mary');
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${m.memberId}/remove`);
+    const back = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Mary' })).body.secret;
+    expect((await h.call(mary.token, 'POST', `/api/invites/${back}/sit`, {})).status).toBe(200);
+    expect((await h.call(mary.token, 'GET', `/api/groups/${family.id}`)).status).toBe(404); // not before she's let in
+    await letIn(pat.token, family.id);
+    expect((await h.call(mary.token, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+  });
+
+  it('tells a stranger nothing about which games exist', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const g = await h.group('Family', pat);
+    const { id } = (await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'twenty-five', pace: 'live', seats: [g.members.Pat, 'gentle'] })).body;
+    expect((await h.call(pat.token, 'GET', `/api/games/${id}`)).status).toBe(200);
+    for (const game of [id, 'made-up']) expect((await h.call(null, 'GET', `/api/games/${game}`)).status).toBe(401);
+  });
+
   it('treats a garbled sign-in cookie as signed out', async () => {
     const h = harness();
     expect((await h.call(null, 'GET', '/api/me', undefined, { cookie: 'snug=%E0' })).status).toBe(401);
