@@ -220,7 +220,7 @@ describe('joining', () => {
     expect((await h.call(null, 'GET', '/api/me', undefined, { cookie: 'snug=%E0' })).status).toBe(401);
   });
 
-  it('lets nobody but the owner start a group', async () => {
+  it('doesn’t let someone who is in no group start one', async () => {
     const h = harness();
     const dave = await h.person('Dave');
     expect((await h.call(dave.token, 'POST', '/api/groups', { name: 'Mine' })).status).toBe(403);
