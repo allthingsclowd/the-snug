@@ -106,7 +106,7 @@ export function App() {
   let body: React.ReactNode;
 
   if (section === 'join' || section === 'link') {
-    body = <Join secret={id ?? ''} onDone={() => goInstead('#/')} />;
+    body = <Join secret={id ?? ''} onDone={() => { setSignedOut(false); goInstead('#/'); }} />;
   } else if (section === 'rules') {
     title = 'What beats what';
     back = '#/';

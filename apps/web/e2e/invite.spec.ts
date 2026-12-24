@@ -94,4 +94,13 @@ test('the table shows who is awaited; a link opened on the wrong phone is not us
   await expect(dave.getByRole('button', { name: 'Sit down' })).toBeVisible();
   await dave.clock.runFor(241_000);
   await expect(dave.getByRole('heading', { name: 'That link has run out' })).toBeVisible();
+  await axe(dave, 'a link that has run out');
+  await dave.getByRole('link', { name: 'Back to the front door' }).click();
+
+  // Pasting one that was never any good leads back to the box too.
+  await dave.getByLabel('Your invite link').fill(`${baseURL}/#/join/${'x'.repeat(43)}`);
+  await dave.getByRole('button', { name: 'Open my invite' }).click();
+  await expect(dave.getByRole('heading', { name: 'That link doesn’t work' })).toBeVisible();
+  await dave.getByRole('link', { name: 'Back to the front door' }).click();
+  await expect(dave.getByLabel('Your invite link')).toBeVisible();
 });

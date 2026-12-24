@@ -47,6 +47,9 @@ function PasteInvite() {
   );
 }
 
+/** The Home Screen app has no back button of its own. */
+const TryAnother = () => <a className="button wide" href="#/">Back to the front door</a>;
+
 export function Waiting({ what, name }: { what: 'phone' | 'group'; name?: string }) {
   return (
     <div className="panel" role="status">
@@ -89,7 +92,7 @@ export function Join({ secret, onDone }: { secret: string; onDone: () => void })
     api<Invite>(`/api/invites/${encodeURIComponent(secret)}`).then(setInvite, (e) => setError(e.message));
   }, [secret]);
 
-  if (error) return <div className="panel"><h2>That link doesn’t work</h2><p>{error}</p></div>;
+  if (error) return <div className="panel stack"><h2>That link doesn’t work</h2><p>{error}</p><TryAnother /></div>;
   if (!invite) return <p>Checking your invite…</p>;
   return <Ready invite={invite} secret={secret} onDone={onDone} onError={setError} />;
 }
@@ -118,7 +121,7 @@ function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: st
     );
   }
   // Going by what the server said was left. It has the last word if someone taps right at the end.
-  if (left === 0) return <div className="panel"><h2>That link has run out</h2><p>Ask {invite.by ?? 'whoever sent it'} for a new one. It only takes them a tap.</p></div>;
+  if (left === 0) return <div className="panel stack"><h2>That link has run out</h2><p>Ask {invite.by ?? 'whoever sent it'} for a new one. It only takes them a tap.</p><TryAnother /></div>;
 
   const heading = {
     owner: 'Set up The Snug',
