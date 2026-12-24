@@ -305,3 +305,53 @@ describe('an organiser who has had enough', () => {
     expect((await h.call(pat.token, 'POST', `${at(family.id)}/close`, { close: true })).status).toBe(404);
   });
 });
+
+describe('what a closed or handed-over group leaves behind', () => {
+  const at = (id: string) => `/api/groups/${id}`;
+  const may = async (h: any, token: string) => (await h.call(token, 'GET', '/api/me')).body.canStartGroups;
+
+  it('leaves its people free to start another, but not someone who was put out', async () => {
+    const { h, pat, mary, dave, cousins } = await setup();
+    await h.call(mary.token, 'POST', `${at(cousins.id)}/close`, { close: true });
+    expect(await may(h, dave.token)).toBe(true);
+    const next = await h.call(dave.token, 'POST', '/api/groups', { name: 'Again' });
+    expect(next.status).toBe(200);
+    const [me] = (await h.call(dave.token, 'GET', at(next.body.id))).body.members;
+    await h.call(pat.token, 'POST', `${at(next.body.id)}/members/${me.memberId}/remove`, { close: true });
+    expect(await may(h, dave.token)).toBe(false);
+  });
+
+  it('leaves someone who walked out of their only group free to start one', async () => {
+    const { h, dave, cousins } = await setup();
+    expect((await h.call(dave.token, 'POST', `${at(cousins.id)}/leave`, {})).status).toBe(200);
+    expect(await may(h, dave.token)).toBe(true);
+  });
+
+  it('doesn’t give a lost phone that freedom: only the one that replaced it', async () => {
+    const { h, mary, dave, cousins } = await setup();
+    const link = (await h.call(mary.token, 'POST', `${at(cousins.id)}/members/${cousins.members.Dave}/new-phone`)).body.secret;
+    const phone = (await h.call(null, 'POST', `/api/invites/${link}/sit`, { device: 'New phone' })).setToken!;
+    const [asked] = (await h.call(mary.token, 'GET', `${at(cousins.id)}/phones`)).body;
+    await h.call(mary.token, 'POST', `${at(cousins.id)}/members/${cousins.members.Dave}/phones/${asked.phone}/confirm`);
+    await h.call(mary.token, 'POST', `${at(cousins.id)}/close`, { close: true });
+    expect(await may(h, dave.token)).toBe(false);
+    expect(await may(h, phone)).toBe(true);
+  });
+
+  it('isn’t closed by someone who stopped being its organiser as they asked', async () => {
+    const { h, mary, dave, cousins } = await setup();
+    // Dave becomes the organiser between Mary's first check and her write.
+    const real = h.ports.store.get.bind(h.ports.store);
+    let looks = 0;
+    h.ports.store.get = (async (pk: string, sk: string) => {
+      const item = await real(pk, sk);
+      if (pk === key.group(cousins.id) && sk === 'INFO' && ++looks === 1) {
+        await h.ports.store.write([{ pk, sk, expect: item!.version, body: { ...(item!.body as object), organiser: dave.personId } }]);
+      }
+      return item;
+    }) as typeof h.ports.store.get;
+    expect((await h.call(mary.token, 'POST', `${at(cousins.id)}/close`, { close: true })).status).toBe(403);
+    h.ports.store.get = real;
+    expect((await h.call(dave.token, 'GET', at(cousins.id))).status).toBe(200);
+  });
+});
