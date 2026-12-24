@@ -1,0 +1,59 @@
+# Every setting, with its usual value. Put your own in a separate file and pass it with -f: see my-values.example.yaml.
+
+# The address people use. Required. The server answers to this name and no other.
+host: ""
+
+image:
+  repository: ghcr.io/OWNER/the-snug
+  # Empty means the chart's appVersion. Use a new tag for every build: a node keeps the image it already has for a tag.
+  tag: ""
+  pullPolicy: IfNotPresent
+# Names of secrets for a private registry, e.g. [{name: ghcr}]
+imagePullSecrets: []
+
+# Who may say, in X-Forwarded-For, where a request came from. The cluster's pod network (Traefik is a pod) and any proxy
+# in front of the cluster. Leave one out and everybody behind it shares one allowance of tries. Never 0.0.0.0/0.
+trustedProxies: []
+
+ingress:
+  enabled: true
+  className: traefik
+  annotations: {}
+  tls:
+    enabled: true
+    secretName: the-snug-tls
+    # The name on the certificate the cluster's Traefik shows. Empty means `host`. Give another when a proxy in front
+    # of the cluster holds the public certificate and this one is only for the hop between them.
+    name: ""
+    # The cert-manager ClusterIssuer that gets the certificate. Empty: you make the secret yourself.
+    clusterIssuer: ""
+
+# The database. One file, on one volume.
+storage:
+  size: 2Gi
+  # Empty means the cluster's default StorageClass.
+  className: ""
+  # Use a claim that exists already, instead of making one: snug-data, when installing again after an uninstall.
+  existingClaim: ""
+
+# A copy of the database each night, beside it on the same volume, the last seven kept. It protects against a mistake,
+# not against the disk dying: copy one somewhere else now and then (the tutorial says how).
+backup:
+  enabled: true
+  schedule: "30 3 * * *"
+  timeZone: Europe/London
+
+# Lets only the ingress controller in, and nothing out. It does nothing unless the cluster's network enforces policies:
+# Calico and Cilium do, plain Flannel doesn't.
+networkPolicy:
+  enabled: true
+  ingressNamespace: traefik
+
+resources:
+  requests: {cpu: 50m, memory: 128Mi}
+  # No CPU limit: it would only slow a game down while the node sits idle.
+  limits: {memory: 512Mi}
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

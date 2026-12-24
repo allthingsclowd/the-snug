@@ -1,0 +1,265 @@
+/** Groups: making them, their people, invites, and their settings. */
+import { gameById, gameName } from '@snug/engine';
+import { GAMES, readOptions } from '@snug/engine';
+import type { Options } from '@snug/engine';
+import { badRequest, forbidden, notFound } from './errors.ts';
+import { INVITE_LIFE, INVITE_NOW, key } from './model.ts';
+import type { Device, GameSummary, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, ReadMark } from './model.ts';
+import { cleanName, deviceReaches, hash, makeInvite, needWho, notifyGroup, requireMember, requireOrganiser } from './people.ts';
+import type { Who } from './people.ts';
+import type { Ports } from './ports.ts';
+import { Batch, body, retrying } from './repo.ts';
+
+export async function createGroup(ports: Ports, who: Who | null, raw: unknown): Promise<{ id: string }> {
+  const w = needWho(who);
+  if (!w.person.canStartGroups) throw forbidden('Ask the owner to start a group for you');
+  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Start groups from your main phone');
+  const name = cleanName((raw as { name?: unknown } | null)?.name);
+  const now = ports.clock.now();
+  const id = ports.ids.id();
+  const me: Member = { personId: w.person.id, memberId: ports.ids.id(), name: w.person.name, status: 'active', joinedAt: now };
+  const group: GroupInfo = { id, name, organiser: w.person.id, members: [me], tone: 'cheeky', kids: false, houseRules: {}, createdAt: now };
+  await new Batch()
+    .put(null, key.group(id), 'INFO', group)
+    .put(null, key.person(w.person.id), `GROUP#${id}`, { groupId: id, memberId: me.memberId, muted: false } satisfies Membership)
+    .commit(ports.store);
+  return { id };
+}
+
+/** What a member sees of a group. Person ids never leave the server: only member ids. */
+export function publicMembers(group: GroupInfo) {
+  return group.members.map((m) => ({ memberId: m.memberId, name: m.name, status: m.status, organiser: m.personId === group.organiser }));
+}
+
+export async function groupPage(ports: Ports, who: Who | null, groupId: string) {
+  const { group, me } = await requireMember(ports, who, groupId);
+  const g = group.body;
+  const games = (await ports.store.query<GameSummary>(key.group(groupId), 'GAME#')).map((i) => ({ ...i.body, name: gameName(gameById(i.body.gameId), g.kids) }));
+  games.sort((a, b) => Number(a.over) - Number(b.over) || b.updatedAt - a.updatedAt);
+  const organiser = g.organiser === me.personId;
+  return {
+    group: { id: g.id, name: g.name, tone: g.tone, kids: g.kids, houseRules: g.houseRules },
+    you: { memberId: me.memberId, organiser },
+    members: publicMembers(g).filter((m) => m.status === 'active' || organiser),
+    games,
+    invites: await invitesFor(ports, groupId, organiser),
+  };
+}
+
+/** Links still to be used, for everyone to see who is awaited. The organiser also sees the ones that ran out or worked. */
+async function invitesFor(ports: Ports, groupId: string, organiser: boolean) {
+  const now = ports.clock.now();
+  return (await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')).map((i) => i.body)
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .map((r) => ({ id: r.id, name: r.name, state: r.joined ? 'joined' : now > r.expiresAt ? 'expired' : 'awaiting', left: Math.max(0, r.expiresAt - now) }))
+    .filter((r) => organiser || r.state === 'awaiting');
+}
+
+/** The "Your groups" list. Includes groups a person is still waiting to be let into. */
+export async function myGroups(ports: Ports, who: Who | null) {
+  const w = needWho(who);
+  const memberships = (await ports.store.query<Membership>(key.person(w.person.id), 'GROUP#')).map((i) => i.body);
+  const out = [];
+  for (const ms of memberships) {
+    const g = await body<GroupInfo>(ports.store, key.group(ms.groupId), 'INFO');
+    const me = g?.members.find((m) => m.personId === w.person.id);
+    if (!g || !me) continue;
+    const reaches = deviceReaches(w.device, g.id);
+    // A device that doesn't reach a group doesn't learn it exists, with one exception: a new phone waiting for
+    // this group's organiser shows it as waiting. A device waiting for the person's own approval sees none.
+    const newPhoneFor = w.device.pending && w.device.groups !== 'all' && w.device.groups.includes(g.id);
+    if (!reaches && !newPhoneFor) continue;
+    const waiting = me.status === 'waiting' || !reaches;
+    if (waiting) {
+      out.push({ id: g.id, name: g.name, waiting: true, yourGo: false, live: false, games: [], unread: 0, muted: ms.muted });
+      continue;
+    }
+    const games = (await ports.store.query<GameSummary>(key.group(g.id), 'GAME#')).map((i) => i.body).filter((s) => !s.over);
+    const read = await body<ReadMark>(ports.store, key.person(w.person.id), `READ#group:${g.id}`);
+    const latest = await ports.store.query<{ at: number; from: string }>(key.group(g.id), 'MSG#', { limit: 20, reverse: true });
+    const unread = latest.filter((i) => i.body.at > (read?.at ?? 0) && i.body.from !== ms.memberId).length;
+    out.push({
+      id: g.id, name: g.name, waiting: false, muted: ms.muted, unread,
+      yourGo: games.some((s) => s.turn.includes(ms.memberId)),
+      live: games.some((s) => s.pace === 'live'),
+      games: games.map((s) => ({ id: s.id, name: gameName(gameById(s.gameId), g.kids), last: s.last, yourGo: s.turn.includes(ms.memberId) })),
+    });
+  }
+  out.sort((a, b) => Number(b.yourGo) - Number(a.yourGo) || a.name.localeCompare(b.name));
+  return out;
+}
+
+export async function updateGroup(ports: Ports, who: Who | null, groupId: string, raw: unknown) {
+  await requireOrganiser(ports, who, groupId);
+  const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  const next = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    if (!item) throw notFound();
+    const g = { ...item.body };
+    if (given.name !== undefined) g.name = cleanName(given.name);
+    if (given.tone === 'clean' || given.tone === 'cheeky' || given.tone === 'rude') g.tone = given.tone;
+    if (typeof given.kids === 'boolean') g.kids = given.kids;
+    if (given.houseRules && typeof given.houseRules === 'object') {
+      const rules: Record<string, Options> = { ...g.houseRules };
+      for (const [gameId, opts] of Object.entries(given.houseRules as Record<string, unknown>)) {
+        const game = GAMES.find((x) => x.id === gameId);
+        if (!game || !opts || typeof opts !== 'object') throw badRequest('Unknown game');
+        // Checked against the largest table; the game re-checks for the real number of players when it starts.
+        rules[gameId] = readOptions(game, opts as Options, game.players.best);
+      }
+      g.houseRules = rules;
+    }
+    await new Batch().put(item, item.pk, item.sk, g).commit(ports.store);
+    return g;
+  });
+  notifyGroup(ports, next, groupId);
+  return { ok: true };
+}
+
+/** "Kids in the room" can be switched on by anyone in the group, at once. Only the organiser switches it off. */
+export async function kidsInRoom(ports: Ports, who: Who | null, groupId: string) {
+  await requireMember(ports, who, groupId);
+  const next = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    if (!item) throw notFound();
+    const g = { ...item.body, kids: true };
+    await new Batch().put(item, item.pk, item.sk, g).commit(ports.store);
+    return g;
+  });
+  notifyGroup(ports, next, groupId);
+  return { ok: true };
+}
+
+/**
+ * A link for one person, by name. For someone ready to play now it lasts four minutes, so nobody is left wondering;
+ * `life: 'week'` gives them a week. `replaces` is the record of a link this one takes over from.
+ */
+export async function inviteSomeone(ports: Ports, who: Who | null, groupId: string, raw: unknown) {
+  const { group, me } = await requireOrganiser(ports, who, groupId);
+  const given = (raw ?? {}) as { name?: unknown; life?: unknown; replaces?: unknown };
+  const name = cleanName(given.name);
+  const now = ports.clock.now();
+  const left = given.life === 'week' ? INVITE_LIFE : INVITE_NOW;
+  // The record of a link goes a week after it ended, or at once when another takes its place.
+  for (const old of await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')) {
+    if (old.body.id === given.replaces || now > old.body.expiresAt + INVITE_LIFE) await dropInvite(ports, groupId, old.body.id);
+  }
+  const id = ports.ids.id();
+  const secret = ports.ids.secret();
+  const expiresAt = now + left;
+  await new Batch()
+    .put(null, key.invite(hash(secret)), 'INVITE', { kind: 'join', groupId, name, personId: null, createdBy: me.personId, createdAt: now, expiresAt, recordId: id } satisfies InviteBody)
+    .put(null, key.group(groupId), `INVITE#${id}`, { id, name, hash: hash(secret), createdAt: now, expiresAt, joined: false } satisfies InviteRecord)
+    .commit(ports.store);
+  notifyGroup(ports, group.body, groupId);
+  return { id, secret, left };
+}
+
+async function dropInvite(ports: Ports, groupId: string, id: string): Promise<void> {
+  await retrying(async () => {
+    const record = await ports.store.get<InviteRecord>(key.group(groupId), `INVITE#${id}`);
+    if (!record) return;
+    const invite = await ports.store.get<InviteBody>(key.invite(record.body.hash), 'INVITE');
+    const batch = new Batch().remove(record);
+    if (invite) batch.remove(invite);
+    await batch.commit(ports.store);
+  });
+}
+
+/** The link stops working at once, and its record goes. */
+export async function cancelInvite(ports: Ports, who: Who | null, groupId: string, id: string) {
+  const { group } = await requireOrganiser(ports, who, groupId);
+  if (!(await ports.store.get(key.group(groupId), `INVITE#${id}`))) throw notFound();
+  await dropInvite(ports, groupId, id);
+  notifyGroup(ports, group.body, groupId);
+  return { ok: true };
+}
+
+/** "Mary has a new phone": a link tied to her place in this group only. */
+export async function newPhone(ports: Ports, who: Who | null, groupId: string, memberId: string) {
+  const { group, me } = await requireOrganiser(ports, who, groupId);
+  const target = group.body.members.find((m) => m.memberId === memberId && m.status === 'active');
+  if (!target) throw notFound();
+  const secret = await makeInvite(ports, { kind: 'new-phone', groupId, name: target.name, personId: target.personId, createdBy: me.personId });
+  return { secret };
+}
+
+/** Phones waiting for the organiser to say "yes, that's really them" for this group. */
+export async function waitingPhones(ports: Ports, who: Who | null, groupId: string) {
+  const { group } = await requireOrganiser(ports, who, groupId);
+  const out = [];
+  for (const m of group.body.members.filter((x) => x.status === 'active')) {
+    const devices = (await ports.store.query<Device>(key.person(m.personId), 'DEVICE#')).map((i) => i.body);
+    for (const d of devices) {
+      if (d.pending && d.groups !== 'all' && d.groups.includes(groupId)) out.push({ memberId: m.memberId, name: m.name, phone: d.id, since: d.createdAt });
+    }
+  }
+  return out;
+}
+
+/** The organiser confirms a new phone: it joins this group, and the person's other devices lose this group. */
+export async function confirmPhone(ports: Ports, who: Who | null, groupId: string, memberId: string, phoneId: string) {
+  const { group } = await requireOrganiser(ports, who, groupId);
+  const target = group.body.members.find((m) => m.memberId === memberId && m.status === 'active');
+  if (!target) throw notFound();
+  await retrying(async () => {
+    const all = await ports.store.query<Device>(key.person(target.personId), 'DEVICE#');
+    const phone = all.find((i) => i.body.id === phoneId);
+    if (!phone || !phone.body.pending || phone.body.groups === 'all' || !phone.body.groups.includes(groupId)) throw notFound();
+    const batch = new Batch().put(phone, phone.pk, phone.sk, { ...phone.body, pending: false });
+    for (const other of all) {
+      if (other.body.id === phoneId || other.body.lost.includes(groupId)) continue;
+      batch.put(other, other.pk, other.sk, { ...other.body, lost: [...other.body.lost, groupId] });
+    }
+    await batch.commit(ports.store);
+  });
+  ports.live.send(target.personId, { t: 'changed', groupId: null });
+  return { ok: true };
+}
+
+export async function approveMember(ports: Ports, who: Who | null, groupId: string, memberId: string) {
+  await requireOrganiser(ports, who, groupId);
+  const g = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    if (!item) throw notFound();
+    if (!item.body.members.some((m) => m.memberId === memberId && m.status === 'waiting')) throw notFound();
+    const next = { ...item.body, members: item.body.members.map((m) => (m.memberId === memberId ? { ...m, status: 'active' as const } : m)) };
+    await new Batch().put(item, item.pk, item.sk, next).commit(ports.store);
+    return next;
+  });
+  notifyGroup(ports, g, groupId);
+  return { ok: true };
+}
+
+/** Takes someone out of a group. Their seats go to the computer. */
+export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>) {
+  const { before, removed } = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    if (!item) throw notFound();
+    const removed = item.body.members.find((m) => m.memberId === memberId);
+    if (!removed) throw notFound();
+    if (removed.personId === item.body.organiser) throw forbidden('The organiser can’t be removed. Hand the group to someone else first.');
+    const membership = await ports.store.get<Membership>(key.person(removed.personId), `GROUP#${groupId}`);
+    const batch = new Batch().put(item, item.pk, item.sk, { ...item.body, members: item.body.members.filter((m) => m.memberId !== memberId) });
+    if (membership) batch.remove(membership);
+    await batch.commit(ports.store);
+    return { before: item.body, removed };
+  });
+  await onRemoved(removed.personId, removed.memberId);
+  notifyGroup(ports, before, groupId);
+  ports.live.send(removed.personId, { t: 'changed', groupId: null });
+}
+
+export async function setMuted(ports: Ports, who: Who | null, groupId: string, muted: boolean) {
+  const { me } = await requireMember(ports, who, groupId);
+  await retrying(async () => {
+    const item = await ports.store.get<Membership>(key.person(me.personId), `GROUP#${groupId}`);
+    if (!item) throw notFound();
+    await new Batch().put(item, item.pk, item.sk, { ...item.body, muted }).commit(ports.store);
+  });
+  return { ok: true };
+}
+
+export async function profileOf(ports: Ports, personId: string): Promise<Profile | null> {
+  return body<Profile>(ports.store, key.person(personId), 'PROFILE');
+}

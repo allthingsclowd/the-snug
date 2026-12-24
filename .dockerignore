@@ -1,0 +1,17 @@
+# Start from nothing and name what goes in, so a stray file (a database, a key, a .env) can never end up in the image.
+*
+!package.json
+!package-lock.json
+!tsconfig*.json
+!apps
+!packages
+!scripts
+**/node_modules
+**/dist
+**/dist-solo
+**/test
+**/e2e
+**/test-results
+**/.env*
+**/*.sqlite*
+**/.DS_Store

@@ -1,0 +1,19 @@
+# Copy to my-values.yaml (git ignores it), change what is yours, and pass it to Helm with -f.
+host: cards.example.com
+
+image:
+  repository: ghcr.io/your-github-name/the-snug
+  tag: "2026-12-24"
+imagePullSecrets:
+  - name: ghcr
+
+trustedProxies:
+  - 10.244.0.0/16      # the cluster's pod network, where Traefik runs
+  - 192.168.1.10/32    # a proxy in front of the cluster, if there is one
+
+ingress:
+  annotations:
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+  tls:
+    name: ""                        # or the name for the hop inside the house, e.g. snug.lab.example.com
+    clusterIssuer: letsencrypt-prod

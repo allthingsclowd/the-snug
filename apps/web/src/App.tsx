@@ -1,0 +1,174 @@
+/** Hash routes, so an invite secret after the # never reaches a server log or a link preview. */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { BrandFooter, Mark } from './ui/Brand.tsx';
+import { ApiError, api, goLive, onLive } from './api.ts';
+import { GroupPage } from './screens/Group.tsx';
+import { GroupList } from './screens/Groups.tsx';
+import { GroupSettings, NewGame, People } from './screens/GroupAdmin.tsx';
+import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
+import { Join, Waiting, Welcome } from './screens/Join.tsx';
+import { Settings } from './screens/Settings.tsx';
+import { SoloSetup } from './screens/Solo.tsx';
+import { Table } from './table/Table.tsx';
+import { serverSource, soloSource } from './table/source.ts';
+
+export interface Me {
+  name: string;
+  owner: boolean;
+  canStartGroups: boolean;
+  settings: { tone: string; dial: string; timeZone: string; quietFrom: number; quietUntil: number; slower: boolean };
+  device: { id: string; pending: boolean; main: boolean };
+  devices: { id: string; label: string; pending: boolean; main: boolean; you: boolean; lastSeen: number }[];
+  groups: { id: string; name: string; waiting: boolean; yourGo: boolean; live: boolean; unread: number; muted: boolean; games: { id: string; name: string; last: string | null; yourGo: boolean }[] }[];
+}
+
+function useHash(): string[] {
+  const [hash, setHash] = useState(location.hash);
+  useEffect(() => {
+    const on = () => {
+      setHash(location.hash);
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener('hashchange', on);
+    return () => window.removeEventListener('hashchange', on);
+  }, []);
+  return hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decodeURIComponent);
+}
+
+export const go = (path: string) => void (location.hash = path);
+/** Goes there without leaving this page in the history. Browsers say nothing when it's done this way, so say it for them. */
+const goInstead = (path: string) => {
+  history.replaceState(null, '', path);
+  window.dispatchEvent(new HashChangeEvent('hashchange'));
+};
+
+function TopBar({ title, back }: { title: string; back?: string }) {
+  return (
+    <header className="topbar">
+      {back !== undefined && <a className="button quiet back" href={back} aria-label="Back">‹ Back</a>}
+      {back === undefined && <Mark />}
+      <h1>{title}</h1>
+      <span id="bar-slot" />
+    </header>
+  );
+}
+
+export function App() {
+  const route = useHash();
+  const [me, setMe] = useState<Me | null>(null);
+  const [gameGroup, setGameGroup] = useState<string | null>(null);
+  const [signedOut, setSignedOut] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nudge, setNudge] = useState<{ text: string; gameId: string } | null>(null);
+  const [tick, setTick] = useState(0);
+
+  const loadMe = useCallback(async () => {
+    try {
+      setMe(await api<Me>('/api/me'));
+      setSignedOut(false);
+      setError(null);
+      goLive();
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setSignedOut(true);
+      else setError((e as Error).message);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (route[0] !== 'join' && route[0] !== 'link' && route[0] !== 'solo') void loadMe();
+  }, [route[0]]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => onLive((m) => {
+    if (m.t === 'changed' || m.t === 'reconnected') {
+      void loadMe();
+      setTick((t) => t + 1);
+    }
+    if (m.t === 'nudge') setNudge({ text: m.text, gameId: m.gameId });
+    if (m.t === 'message') setTick((t) => t + 1);
+  }), [loadMe]);
+
+  const slower = me?.settings.slower ?? false;
+  const [section, id, sub, extra] = route;
+
+  const soloTable = useMemo(() => {
+    if (section !== 'solo' || id !== 'play') return null;
+    try {
+      return soloSource();
+    } catch {
+      return null;
+    }
+  }, [section, id]);
+  const gameSource = useMemo(() => (section === 'game' && id ? serverSource(id) : null), [section, id]);
+
+  const atTable = section === 'game' || (section === 'solo' && id === 'play');
+  let title = 'The Snug';
+  let back: string | undefined;
+  let body: React.ReactNode;
+
+  if (section === 'join' || section === 'link') {
+    body = <Join secret={id ?? ''} onDone={() => goInstead('#/')} />;
+  } else if (section === 'rules') {
+    title = 'What beats what';
+    back = '#/';
+    body = <WhatBeatsWhat />;
+  } else if (section === 'how') {
+    title = 'How to play';
+    back = '#/';
+    body = <HowToPlay gameId={id ?? 'twenty-five'} />;
+  } else if (section === 'solo') {
+    title = 'Just me';
+    back = '#/';
+    if (id === 'play' && soloTable) {
+      body = <Table source={soloTable} slower={slower} onLeave={() => go('#/solo')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+    } else body = <SoloSetup onStart={() => go('#/solo/play')} />;
+  } else if (signedOut) {
+    body = <Welcome />;
+  } else if (!me) {
+    body = error ? <p className="error" role="alert">{error}</p> : <p>Opening the door…</p>;
+  } else if (me.device.pending) {
+    body = <Waiting what="phone" />;
+  } else if (section === 'settings') {
+    title = 'Settings';
+    back = '#/';
+    body = <Settings me={me} onSaved={loadMe} />;
+  } else if (section === 'g' && id) {
+    const g = me.groups.find((x) => x.id === id);
+    title = g?.name ?? 'Group';
+    back = '#/groups';
+    if (g?.waiting) body = <Waiting what="group" name={g.name} />;
+    else if (sub === 'people') { title = `${title}: people`; back = `#/g/${id}`; body = <People groupId={id} tick={tick} />; }
+    else if (sub === 'new') { title = 'Start a game'; back = `#/g/${id}`; body = <NewGame groupId={id} tick={tick} onStarted={(gid) => go(`#/game/${gid}`)} />; }
+    else if (sub === 'settings') { title = `${title}: settings`; back = `#/g/${id}`; body = <GroupSettings groupId={id} />; }
+    else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} />;
+  } else if (section === 'game' && gameSource) {
+    title = 'At the table';
+    back = gameGroup ? `#/g/${gameGroup}` : '#/';
+    body = <Table source={gameSource} slower={slower} onLoaded={(t) => setGameGroup(t.groupId ?? null)} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+  } else {
+    const active = me.groups.filter((g) => !g.waiting);
+    // Someone with one group goes straight into it.
+    if (section !== 'groups' && active.length === 1 && me.groups.length === 1) {
+      go(`#/g/${active[0]!.id}`);
+      body = null;
+    } else body = <GroupList me={me} />;
+  }
+
+  return (
+    <>
+      <TopBar title={title} back={back} />
+      <main>
+        {nudge && (
+          <div className="note row" role="status" style={{ justifyContent: 'space-between', marginBottom: '1rem' }}>
+            <span>{nudge.text}</span>
+            <span className="row">
+              <a className="button primary" href={`#/game/${nudge.gameId}`} onClick={() => setNudge(null)}>Go to the table</a>
+              <button type="button" className="quiet" onClick={() => setNudge(null)}>Later</button>
+            </span>
+          </div>
+        )}
+        {body}
+      </main>
+      {!atTable && <BrandFooter />}
+    </>
+  );
+}
