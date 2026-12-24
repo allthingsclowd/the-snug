@@ -55,7 +55,7 @@ export async function dealerSays(ports: Ports, group: GroupInfo, text: string): 
  * A message someone wants to change or delete. They say when it was sent, and for a private one who it's `with`,
  * because that is where it's kept. Anything they couldn't have seen isn't found.
  */
-async function find(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown) {
+async function findMessage(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown) {
   const { group, me } = await requireMember(ports, who, groupId);
   const given = (raw && typeof raw === 'object' ? raw : {}) as { at?: unknown; with?: unknown; text?: unknown };
   const other = given.with === undefined || given.with === null ? null : String(given.with);
@@ -69,7 +69,7 @@ async function find(ports: Ports, who: Who | null, groupId: string, id: string, 
 /** Only the person who wrote it may change the words. */
 export async function edit(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown): Promise<Message> {
   const { group, message } = await retrying(async () => {
-    const { group, me, item, text } = await find(ports, who, groupId, id, raw);
+    const { group, me, item, text } = await findMessage(ports, who, groupId, id, raw);
     if (item.body.from !== me.memberId) throw forbidden('You can only change your own messages');
     const cleaned = cleanText(text);
     if (!cleaned.ok) throw badRequest(cleaned.reason);
@@ -85,7 +85,7 @@ export async function edit(ports: Ports, who: Who | null, groupId: string, id: s
 /** Your own, anywhere. The organiser may also delete anyone's, and the dealer's, from the group's chat. */
 export async function remove(ports: Ports, who: Who | null, groupId: string, id: string, raw: unknown): Promise<{ ok: true }> {
   const { group, message } = await retrying(async () => {
-    const { group, me, item } = await find(ports, who, groupId, id, raw);
+    const { group, me, item } = await findMessage(ports, who, groupId, id, raw);
     const organises = item.body.to === null && group.organiser === me.personId;
     if (item.body.from !== me.memberId && !organises) throw forbidden('You can only delete your own messages');
     await new Batch().remove(item).commit(ports.store);

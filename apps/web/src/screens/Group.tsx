@@ -185,8 +185,15 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
   const act: Act = async (what, m, words) => {
     setError(null);
     try {
-      const res = await api<Message>(`/api/groups/${groupId}/messages/${m.id}/${what}`, { at: m.at, with: withMember, text: words });
-      setMessages((l) => (what === 'edit' ? put(l, res) : l.filter((x) => x.id !== m.id)));
+      const path = `/api/groups/${groupId}/messages/${m.id}/${what}`;
+      const where = { at: m.at, with: withMember };
+      if (what === 'edit') {
+        const changed = await api<Message>(path, { ...where, text: words });
+        setMessages((l) => put(l, changed));
+      } else {
+        await api(path, where);
+        setMessages((l) => l.filter((x) => x.id !== m.id));
+      }
       return true;
     } catch (e) {
       setError((e as Error).message);

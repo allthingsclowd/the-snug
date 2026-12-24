@@ -268,7 +268,10 @@ export async function mayRemove(ports: Ports, who: Who | null, groupId: string):
   return { asOwner: false };
 }
 
-/** Ends a group nobody is left in, with its links, chat and games. */
+/**
+ * Ends a group nobody is left in, with its links, group chat and games. Private messages stay in the store, as they do when
+ * anyone is removed: they're kept by member id, so nobody can reach them again.
+ */
 async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
   const { id, members } = item.body;
   const batch = new Batch().remove(item);

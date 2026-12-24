@@ -244,14 +244,14 @@ export async function devices(ports: Ports, personId: string): Promise<Device[]>
 
 export async function linkDevice(ports: Ports, who: Who | null): Promise<string> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Add a new device from your main phone');
+  if (!isMain(w.device)) throw forbidden('Add a new device from your main phone');
   // A phone that gave up a group to a new phone can't hand that group to another device.
   return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost });
 }
 
 export async function approveDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Approve it from your main phone');
+  if (!isMain(w.device)) throw forbidden('Approve it from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(w.person.id), `DEVICE#${deviceId}`);
     if (!item || !item.body.pending || item.body.groups !== 'all') throw notFound();
@@ -269,7 +269,7 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
   const w = needWho(who);
   const personId = w.person.id;
   const self = deviceId === w.device.id;
-  if (!self && (w.device.pending || w.device.groups !== 'all')) throw forbidden('Do this from your main phone');
+  if (!self && !isMain(w.device)) throw forbidden('Do this from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(personId), `DEVICE#${deviceId}`);
     if (!item) throw notFound();
@@ -292,7 +292,7 @@ export async function removeDevice(ports: Ports, who: Who | null, deviceId: stri
 /** Name and settings reach every group the person is in, so only their main phone may change them. */
 export async function updateSettings(ports: Ports, who: Who | null, raw: unknown): Promise<Profile> {
   const w = needWho(who);
-  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Change your settings from your main phone');
+  if (!isMain(w.device)) throw forbidden('Change your settings from your main phone');
   const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
   const next = await retrying(async () => {
     const item = await ports.store.get<Profile>(key.person(w.person.id), 'PROFILE');

@@ -132,14 +132,7 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
                 <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, left: 7 * 86_400_000, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
               )}
               {data.you.canRemove && m.memberId !== data.you.memberId && (
-                confirm === m.memberId ? (
-                  <>
-                    <button type="button" className="danger" onClick={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))}>Yes, remove {m.name}</button>
-                    <button type="button" className="quiet" onClick={() => setConfirm(null)}>Keep</button>
-                  </>
-                ) : (
-                  <button type="button" className="quiet" onClick={() => setConfirm(m.memberId)}>Remove</button>
-                )
+                <Remove m={m} members={data.members} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))} />
               )}
             </div>
           </li>
@@ -194,6 +187,18 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
   );
 }
 
+/** Takes someone out of a group, once you've said you're sure, and says what becomes of a group whose organiser goes. */
+function Remove({ m, members, from, asking, ask, onYes }: { m: Member; members: Member[]; from?: string; asking: boolean; ask: (yes: boolean) => void; onYes: () => void }) {
+  if (!asking) return <button type="button" className="quiet" aria-label={from && `Remove ${m.name} from ${from}`} onClick={() => ask(true)}>Remove</button>;
+  return (
+    <span className="row">
+      {m.organiser && <span className="muted">{members.some((x) => x.status === 'active' && x !== m) ? 'Someone else in the group becomes its organiser.' : 'Nobody else is in it, so the group will close and its chat will go.'}</span>}
+      <button type="button" className="danger" onClick={onYes}>Yes, remove {m.name}</button>
+      <button type="button" className="quiet" onClick={() => ask(false)}>Keep</button>
+    </span>
+  );
+}
+
 /** For whoever runs The Snug: everyone, in every group, with a way to put them out. */
 export function AllGroups({ tick }: { tick: number }) {
   const [groups, setGroups] = useState<{ id: string; name: string; members: (Member & { you: boolean })[] }[] | null>(null);
@@ -217,13 +222,7 @@ export function AllGroups({ tick }: { tick: number }) {
             {g.members.map((m) => (
               <li key={m.memberId} className="row" style={{ justifyContent: 'space-between' }}>
                 <span className="row"><strong>{m.you ? `${m.name} (you)` : m.name}</strong>{m.organiser && <span className="badge">Organiser</span>}{m.status === 'waiting' && <span className="badge go">Waiting</span>}</span>
-                {!m.you && (confirm === m.memberId ? (
-                  <span className="row">
-                    <button type="button" className="danger" onClick={() => remove(g.id, m.memberId)}>Yes, remove {m.name}</button>
-                    <button type="button" className="quiet" onClick={() => setConfirm(null)}>Keep</button>
-                  </span>
-                ) : <button type="button" className="quiet" aria-label={`Remove ${m.name} from ${g.name}`} onClick={() => setConfirm(m.memberId)}>Remove</button>)}
-                {confirm === m.memberId && m.organiser && <span className="muted">{g.members.some((x) => x.status === 'active' && x !== m) ? 'Someone else in the group becomes its organiser.' : 'Nobody else is in it, so the group will close and its chat will go.'}</span>}
+                {!m.you && <Remove m={m} members={g.members} from={g.name} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => remove(g.id, m.memberId)} />}
               </li>
             ))}
           </ul>

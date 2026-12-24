@@ -85,7 +85,7 @@ on('GET', '/api/me', async ({ ports, who }) => {
   return {
     name: w.person.name, owner: people.isOwner(w), canStartGroups: await groups.mayStartGroups(ports, w), settings: w.person.settings,
     device: { id: w.device.id, pending: w.device.pending, main: w.device.groups === 'all' },
-    devices: w.device.groups === 'all' && !w.device.pending
+    devices: people.isMain(w.device)
       ? mine.map((d) => ({ id: d.id, label: d.label, pending: d.pending, main: d.groups === 'all', you: d.id === w.device.id, lastSeen: d.lastSeen }))
       : [],
     groups: await groups.myGroups(ports, who),

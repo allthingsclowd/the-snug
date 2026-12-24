@@ -11,6 +11,7 @@ import { Settings } from './screens/Settings.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
 import { serverSource, soloSource } from './table/source.ts';
+import type { TableSource } from './table/source.ts';
 
 export interface Me {
   name: string;
@@ -57,6 +58,8 @@ export function App() {
   const route = useHash();
   const [me, setMe] = useState<Me | null>(null);
   const [gameGroup, setGameGroup] = useState<string | null>(null);
+  /** What's being played, for the top of the screen. Kept with its table, so the next table never shows the last one's name. */
+  const [playing, setPlaying] = useState<{ source: TableSource; name: string } | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nudge, setNudge] = useState<{ text: string; gameId: string } | null>(null);
@@ -100,6 +103,9 @@ export function App() {
   }, [section, id]);
   const gameSource = useMemo(() => (section === 'game' && id ? serverSource(id) : null), [section, id]);
 
+  const tableTitle = (source: TableSource) => (playing?.source === source ? playing.name : 'At the table');
+  const showName = (source: TableSource, name: string) => setPlaying((p) => (p?.source === source && p.name === name ? p : { source, name }));
+
   const atTable = section === 'game' || (section === 'solo' && id === 'play');
   let title = 'The Snug';
   let back: string | undefined;
@@ -119,7 +125,8 @@ export function App() {
     title = 'Just me';
     back = '#/';
     if (id === 'play' && soloTable) {
-      body = <Table source={soloTable} slower={slower} onLeave={() => go('#/solo')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+      title = tableTitle(soloTable);
+      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showName(soloTable, t.name)} onLeave={() => go('#/solo')} links={{ rules: '#/rules', howTo: '#/how' }} />;
     } else body = <SoloSetup onStart={() => go('#/solo/play')} />;
   } else if (signedOut) {
     body = <Welcome />;
@@ -145,9 +152,9 @@ export function App() {
     else if (sub === 'settings') { title = `${title}: settings`; back = `#/g/${id}`; body = <GroupSettings groupId={id} />; }
     else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} />;
   } else if (section === 'game' && gameSource) {
-    title = 'At the table';
+    title = tableTitle(gameSource);
     back = gameGroup ? `#/g/${gameGroup}` : '#/';
-    body = <Table source={gameSource} slower={slower} onLoaded={(t) => setGameGroup(t.groupId ?? null)} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+    body = <Table source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />;
   } else {
     const active = me.groups.filter((g) => !g.waiting);
     // Someone with one group goes straight into it.
