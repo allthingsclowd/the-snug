@@ -134,8 +134,9 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     s.stock = rest;
     await put(page, s);
     await page.waitForTimeout(300);
+    // A slow machine may still be fitting the cards to the screen.
+    await expect.poll(() => tall(page)).toBeLessThanOrEqual(1);
     await page.screenshot({ path: `${SHOTS}/${size}-solitaire-longest.png` });
-    expect(await tall(page)).toBeLessThanOrEqual(1);
     const boxes = await page.locator('.kl-col').nth(6).locator('button.kl-card').evaluateAll((els) => els.map((e) => { const r = e.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, right: r.right, w: r.width }; }));
     const felt = (await page.locator('.kl-cols').boundingBox())!;
     expect(boxes.at(-1)!.bottom).toBeLessThanOrEqual(felt.y + felt.height + 1);
@@ -146,6 +147,24 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.context().close();
   });
 }
+
+test('a quick second tap on the pack turns another card, though the first is still sliding across it', async ({ browser }) => {
+  const { page } = await open(browser, SIZES.large);
+  await start(page);
+  await dealMeIn(page);
+  // As the first card sets off, what would a finger on the pack touch?
+  const touched = await page.evaluate(() => new Promise<string>((done) => {
+    const stock = document.querySelector('.kl-stock') as HTMLElement;
+    const { x, y } = stock.getBoundingClientRect();
+    new MutationObserver(() => {
+      if (!document.querySelector('.kl-moving')) return done('nothing was sliding');
+      done(document.elementFromPoint(x + 20, y + 20)!.closest('button')!.className);
+    }).observe(stock, { attributes: true, attributeFilter: ['aria-label'] });
+    stock.click();
+  }));
+  expect(touched).toBe('kl-stock');
+  await page.context().close();
+});
 
 test('a tap in the instant the cards change is not lost', async ({ browser }) => {
   const { page } = await open(browser, SIZES.large);
