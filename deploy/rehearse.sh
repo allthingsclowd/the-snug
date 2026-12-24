@@ -82,7 +82,7 @@ same 'the app is there' "$(code -H "$H" "https://$INSIDE:$PORT/")" 200
 same 'there is no test panel' "$(code -H "$H" "https://$INSIDE:$PORT/test")" 404
 same 'a stranger is not signed in' "$(code -H "$H" "https://$INSIDE:$PORT/api/me")" 401
 same 'any other name gets nothing' "$(code -H 'Host: other.example' "https://$INSIDE:$PORT/")" 404
-if ask -H "$H" -D - -o /dev/null "https://$INSIDE:$PORT/" | grep -qi '^strict-transport-security'; then ok 'it knows it is behind HTTPS'; else bad 'it does not know it is behind HTTPS'; fi
+if grep -qi '^strict-transport-security' <<<"$(ask -H "$H" -D - -o /dev/null "https://$INSIDE:$PORT/")"; then ok 'it knows it is behind HTTPS'; else bad 'it does not know it is behind HTTPS'; fi
 
 # One caller guessing at invites is stopped, and nobody else is: so the caller's own address gets all the way through.
 guess() { code -H "$H" -H "X-Forwarded-For: $1" "https://$INSIDE:$PORT/api/invites/guess-$2-xxxxxxxxxxxxxxxxxxxx"; }

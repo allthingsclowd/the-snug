@@ -58,6 +58,7 @@ done
 [ "$got" = "$want" ] || { echo 'The copy did not arrive whole. The database is as it was.' >&2; exit 1; }
 
 # The -wal file is part of the old database: it goes with it, never with the new one.
+# shellcheck disable=SC2016  # the pod's shell fills these in, not this one
 k exec restore -- sh -ec '
   cd /data; old=before-restore-$(date +%Y%m%d%H%M%S).sqlite
   for end in "" -wal -shm; do [ ! -e "snug.sqlite$end" ] || mv "snug.sqlite$end" "$old$end"; done

@@ -120,7 +120,7 @@ switch_to() { bash "$SELF" activate "$1"; }
 
 install_release() {
   local release=$APP/releases/$1 url=$2 before=''
-  [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] && [ -d "$release" ] || die "no release called $1"
+  if ! [[ $1 =~ ^[A-Za-z0-9._-]+$ ]] || ! [ -d "$release" ]; then die "no release called $1"; fi
   [[ $url =~ ^https://[a-z0-9.-]+$ ]] || die 'the address must be https:// and a name'
   chown -R root:root "$release"
   chmod -R u=rwX,go=rX "$release"

@@ -53,7 +53,8 @@ workspace() {
 
 server() {
   need aws terraform node ssh curl
-  NAME=$(terraform -chdir="$ROOT/infra" output -raw instance_name 2>/dev/null) && [[ $NAME =~ ^[A-Za-z0-9-]+$ ]] || die 'no server yet: run terraform apply in infra/ first'
+  NAME=$(terraform -chdir="$ROOT/infra" output -raw instance_name 2>/dev/null) || NAME=
+  [[ $NAME =~ ^[A-Za-z0-9-]+$ ]] || die 'no server yet: run terraform apply in infra/ first'
   REGION=$(terraform -chdir="$ROOT/infra" output -raw region)
   IP=$(terraform -chdir="$ROOT/infra" output -raw ip)
   URL=$(terraform -chdir="$ROOT/infra" output -raw url)
