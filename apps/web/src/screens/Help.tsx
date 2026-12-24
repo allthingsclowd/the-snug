@@ -3,6 +3,8 @@ import { useState } from 'react';
 import { GAMES, SUITS, fullDeck, isRed, spoilFive, suitOf } from '@snug/engine';
 import type { Card, Suit } from '@snug/engine';
 import { CardFace, SuitIcon, suitWords } from '../ui/cards.tsx';
+import { BOARDS } from '../table/boards/index.ts';
+import { HOW } from '../coach/rules-text.ts';
 
 function trumpLadder(trumps: Suit): Card[] {
   return fullDeck().filter((c) => spoilFive.isTrump(c, trumps)).sort((a, b) => spoilFive.trumpStrength(b, trumps) - spoilFive.trumpStrength(a, trumps));
@@ -61,28 +63,6 @@ export function WhatBeatsWhat() {
   );
 }
 
-const HOW: Record<string, string[]> = {
-  'twenty-five': [
-    'Everyone gets five cards. The next card is turned up, and its suit is trumps.',
-    'Whoever has the ace of trumps may swap a card for the turned-up card, before playing their first card. The app asks you quietly, on your own phone only.',
-    'The player on the dealer’s left leads. You may follow suit or play a trump, whichever you like. If you have neither, play anything.',
-    'When a trump is led you must play a trump if you have one. The exception: you never have to give up the five, the jack or the ace of hearts unless a better trump was led.',
-    'Each trick is worth five points. The first to reach 25 wins, even in the middle of a deal.',
-  ],
-  'forty-five': [
-    'Played just like 25, but up to 45.',
-    'The best trump played in each deal earns five extra points.',
-    'The game stops as soon as the winner is certain from the cards everyone has seen. If two people pass 45 in the same deal, whoever got there first wins.',
-    'Families play 45 in different ways. The organiser can change the house rules for the group.',
-  ],
-  'one-hundred-and-ten': [
-    'Everyone gets five cards, and five more go face down in the middle.',
-    'Each player bids once: 10, 15, 20, 25, or 60 for winning all five tricks. You can pass. The dealer may match the top bid, and that player may then bid higher.',
-    'The winner of the bid takes the five spare cards, throws away five, and names trumps. There’s no turned-up card and no robbing.',
-    'Tricks are five points each, with five more for the best trump. If the bidder doesn’t make their bid, they lose that many points, so scores can go below zero.',
-    'The last deal is always played out, so the bid can be settled. If everyone passes, the next dealer deals.',
-  ],
-};
 
 export function HowToPlay({ gameId }: { gameId: string }) {
   const game = GAMES.find((g) => g.id === gameId) ?? GAMES[0]!;
@@ -95,7 +75,7 @@ export function HowToPlay({ gameId }: { gameId: string }) {
         <h2>{game.name}</h2>
         <p className="muted">{game.blurb} {game.players.min} to {game.players.max} players, best with {game.players.best}.</p>
         <ol>{(HOW[game.id] ?? []).map((t) => <li key={t} style={{ marginBottom: '0.6rem' }}>{t}</li>)}</ol>
-        <p><a href="#/rules">What beats what</a></p>
+        {BOARDS[game.id]?.ranks && <p><a href="#/rules">What beats what</a></p>}
       </div>
       <div className="note">The Snug never asks for money, passwords or codes. If something does, it isn’t us.</div>
     </div>

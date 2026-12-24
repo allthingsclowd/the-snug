@@ -34,7 +34,7 @@ export async function api<T = any>(path: string, body?: unknown): Promise<T> {
   try {
     res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
-    throw new ApiError(0, 'Can’t reach The Snug just now. Check the Wi-Fi and try again.');
+    throw new ApiError(0, 'Can’t reach The Snug just now. Check your internet connection and try again.');
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, data.error ?? 'Something went wrong');

@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Me } from '../App.tsx';
+import { CoachChoice } from '../coach/Coach.tsx';
+import { coachWhen, setCoachWhen } from '../coach/speech.ts';
 
 const ZONES = ['Europe/London', 'Europe/Dublin', 'Europe/Paris', 'America/New_York', 'America/Chicago', 'America/Los_Angeles', 'Australia/Sydney', 'Asia/Dubai'];
 const hour = (h: number) => `${String(h).padStart(2, '0')}:00`;
@@ -15,6 +17,7 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zones = [...new Set([s.timeZone, here, ...ZONES])];
 
+  const [coach, setCoach] = useState(coachWhen);
   return (
     <div className="stack" style={{ maxWidth: '40rem', margin: '0 auto' }}>
       <form className="stack" onSubmit={(e) => {
@@ -26,6 +29,7 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
           <label htmlFor="nm">Your name</label>
           <input id="nm" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} required />
         </div>
+        <CoachChoice value={coach} onChange={(v) => { setCoach(v); setCoachWhen(v); }} />
         <fieldset className="panel">
           <legend>How much the dealer talks to you</legend>
           {[

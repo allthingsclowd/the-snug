@@ -1,0 +1,7 @@
+The Snug is at https://{{ .Values.host }} once its pod is ready:
+
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ .Release.Name }}
+
+Until somebody owns it, the one-time owner link is here. Open it on your own phone and tap "Sit down":
+
+  kubectl -n {{ .Release.Namespace }} exec deploy/{{ .Release.Name }} -- cat /data/owner-link

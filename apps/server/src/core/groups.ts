@@ -1,4 +1,5 @@
 /** Groups: making them, their people, invites, and their settings. */
+import { gameById, gameName } from '@snug/engine';
 import { GAMES, readOptions } from '@snug/engine';
 import type { Options } from '@snug/engine';
 import { badRequest, forbidden, notFound } from './errors.ts';
@@ -33,7 +34,7 @@ export function publicMembers(group: GroupInfo) {
 export async function groupPage(ports: Ports, who: Who | null, groupId: string) {
   const { group, me } = await requireMember(ports, who, groupId);
   const g = group.body;
-  const games = (await ports.store.query<GameSummary>(key.group(groupId), 'GAME#')).map((i) => i.body);
+  const games = (await ports.store.query<GameSummary>(key.group(groupId), 'GAME#')).map((i) => ({ ...i.body, name: gameName(gameById(i.body.gameId), g.kids) }));
   games.sort((a, b) => Number(a.over) - Number(b.over) || b.updatedAt - a.updatedAt);
   const organiser = g.organiser === me.personId;
   return {
@@ -54,10 +55,10 @@ export async function myGroups(ports: Ports, who: Who | null) {
     const me = g?.members.find((m) => m.personId === w.person.id);
     if (!g || !me) continue;
     const reaches = deviceReaches(w.device, g.id);
-    // A device limited to other groups doesn't learn this group exists.
-    if (!reaches && !(w.device.pending && w.device.groups !== 'all' && w.device.groups.includes(g.id))) {
-      if (w.device.groups !== 'all' || w.device.lost.includes(g.id)) continue;
-    }
+    // A device that doesn't reach a group doesn't learn it exists, with one exception: a new phone waiting for
+    // this group's organiser shows it as waiting. A device waiting for the person's own approval sees none.
+    const newPhoneFor = w.device.pending && w.device.groups !== 'all' && w.device.groups.includes(g.id);
+    if (!reaches && !newPhoneFor) continue;
     const waiting = me.status === 'waiting' || !reaches;
     if (waiting) {
       out.push({ id: g.id, name: g.name, waiting: true, yourGo: false, live: false, games: [], unread: 0, muted: ms.muted });
@@ -71,7 +72,7 @@ export async function myGroups(ports: Ports, who: Who | null) {
       id: g.id, name: g.name, waiting: false, muted: ms.muted, unread,
       yourGo: games.some((s) => s.turn.includes(ms.memberId)),
       live: games.some((s) => s.pace === 'live'),
-      games: games.map((s) => ({ id: s.id, name: s.name, last: s.last, yourGo: s.turn.includes(ms.memberId) })),
+      games: games.map((s) => ({ id: s.id, name: gameName(gameById(s.gameId), g.kids), last: s.last, yourGo: s.turn.includes(ms.memberId) })),
     });
   }
   out.sort((a, b) => Number(b.yourGo) - Number(a.yourGo) || a.name.localeCompare(b.name));

@@ -1,5 +1,6 @@
 /** The stand-alone play-the-computer page: one file, no server. Later the public demo. */
 import { StrictMode, useEffect, useMemo, useState } from 'react';
+import { Mark } from './ui/cards.tsx';
 import { createRoot } from 'react-dom/client';
 import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
@@ -28,17 +29,16 @@ function Solo() {
   else if (section === 'play' && source) {
     title = 'Just me';
     body = (
-      <>
-        <label className="choice" style={{ maxWidth: '24rem', color: 'var(--ink)' }}><input type="checkbox" checked={slower} onChange={(e) => setSlower(e.target.checked)} /> Take it slower</label>
-        <Table source={source} slower={slower} onLeave={() => (location.hash = '')} links={{ rules: '#rules', howTo: '#how' }} />
-      </>
+      <Table source={source} slower={slower} onSlower={setSlower} onLeave={() => (location.hash = '')} links={{ rules: '#rules', howTo: '#how' }} />
     );
   } else { title = 'Play the computer'; body = <SoloSetup onStart={() => (location.hash = '#play')} />; }
   return (
     <>
       <header className="topbar">
         {section && <a className="button quiet back" href="#">‹ Back</a>}
+        {!section && <Mark />}
         <h1>{title}</h1>
+        <span id="bar-slot" />
       </header>
       <main>{body}</main>
     </>

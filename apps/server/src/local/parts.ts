@@ -1,5 +1,6 @@
 /** The small local ports: a clock the test panel can skip forward, random ids, and reminders on a timer. */
 import { randomBytes } from 'node:crypto';
+import { report } from '../core/errors.ts';
 import type { Clock, Ids, Reminders, Store } from '../core/ports.ts';
 
 export interface TestClock extends Clock {
@@ -34,22 +35,28 @@ export function localReminders(store: Store, clock: Clock, wake: (key: string) =
       const now = clock.now();
       for (const item of await store.query<{ key: string; at: number }>(PK, 'AT#')) {
         if (item.body.at > now) break;
-        if (await store.write([], [{ pk: item.pk, sk: item.sk, expect: item.version }])) await wake(item.body.key).catch((e) => console.error(e));
+        if (await store.write([], [{ pk: item.pk, sk: item.sk, expect: item.version }])) await wake(item.body.key).catch((e) => report('a reminder', e));
       }
     } finally {
       busy = false;
     }
   };
-  const timer = setInterval(() => void tick(), 5_000);
+  const timer = setInterval(() => void tick().catch((e) => report('checking reminders', e)), 5_000);
   timer.unref();
   const skOf = (key: string, at: number) => `AT#${String(at).padStart(15, '0')}#${key}`;
   return {
     async at(key, time) {
-      await this.cancel(key);
-      await store.write([
-        { pk: PK, sk: skOf(key, time), body: { key, at: time }, expect: 0 },
-        { pk: PK, sk: `KEY#${key}`, body: { sk: skOf(key, time) }, expect: (await store.get(PK, `KEY#${key}`))?.version ?? 0 },
-      ]);
+      // Another write to the same reminder may get there first: cancel and try again, so none is lost.
+      for (let i = 0; i < 8; i++) {
+        await this.cancel(key);
+        const index = await store.get(PK, `KEY#${key}`);
+        const written = await store.write([
+          { pk: PK, sk: skOf(key, time), body: { key, at: time }, expect: 0 },
+          { pk: PK, sk: `KEY#${key}`, body: { sk: skOf(key, time) }, expect: index?.version ?? 0 },
+        ]);
+        if (written) return;
+      }
+      throw new Error(`Could not set the reminder ${key}`);
     },
     async cancel(key) {
       const index = await store.get<{ sk: string }>(PK, `KEY#${key}`);

@@ -25,6 +25,8 @@ export interface Step<State, Event> {
 export interface Game<State = any, Offer = any, Move = any, View = any, Event = any> {
   id: string;
   name: string;
+  /** What to call it where children may be reading, when `name` won't do. */
+  cleanName?: string;
   /** One line for the "new game" page. */
   blurb: string;
   players: { min: number; max: number; best: number };

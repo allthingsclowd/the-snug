@@ -73,7 +73,7 @@ describe('no peeking', () => {
     const people = [await h.person('Pat', { owner: true }), await h.person('Mary'), await h.person('Dave')];
     const g = await h.group('Family', people[0]!, people.slice(1));
     const { body } = await h.call(people[0]!.token, 'POST', `/api/groups/${g.id}/games`, {
-      gameId, seats: [g.members.Pat, g.members.Mary, g.members.Dave, 'sharp'], pace: 'live',
+      gameId, seats: [g.members.Pat, g.members.Mary, g.members.Dave], pace: 'live',
     });
     const tokens = { 0: people[0]!.token, 1: people[1]!.token, 2: people[2]!.token };
     // After every batch, check what was just sent against the hands as they then stood.
@@ -123,13 +123,29 @@ describe('no peeking', () => {
   });
 });
 
+describe('computer players', () => {
+  it('are for one person on their own, never at a table of people', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const g = await h.group('Family', pat, [mary]);
+    const mixed = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary, 'gentle'], pace: 'live' });
+    expect(mixed.status).toBe(400);
+    expect(mixed.body.error).toBe('Computer players are for one person on their own');
+    const alone = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, 'gentle', 'sharp'], pace: 'live' });
+    expect(alone.status).toBe(200);
+    const people = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
+    expect(people.status).toBe(200);
+  });
+});
+
 describe('minding a hand', () => {
   it('lets you hand yours to the computer at any time, and others only after you’ve been quiet a while', async () => {
     const h = harness();
     const pat = await h.person('Pat', { owner: true });
     const mary = await h.person('Mary');
     const g = await h.group('Family', pat, [mary]);
-    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary, 'gentle'], pace: 'live' });
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
     let t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
     // Make sure it's Mary's go.
     while (t.view.turn !== 1) {
@@ -210,5 +226,24 @@ describe('the dealer’s tone', () => {
     expect((await h.call(pat.token, 'GET', `/api/groups/${g.id}`)).body.group.kids).toBe(true);
     // Only the organiser can switch it back off.
     expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}`, { kids: false })).status).toBe(403);
+  });
+});
+
+describe('minding someone else’s hand', () => {
+  it('is only for someone at the table', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const mary = await h.person('Mary');
+    const dave = await h.person('Dave');
+    const g = await h.group('Family', pat, [mary, dave]);
+    const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members.Mary], pace: 'live' });
+    let t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
+    while (t.view.turn !== 1) {
+      await h.call(pat.token, 'POST', `/api/games/${body.id}/move`, { seq: t.seq, move: choose({ ...t.view, __game: 'forty-five' }, 3) });
+      t = (await h.call(pat.token, 'GET', `/api/games/${body.id}`)).body;
+    }
+    await h.skip(5 * 60_000);
+    expect((await h.call(dave.token, 'POST', `/api/games/${body.id}/mind`, { seat: 1 })).status).toBe(409);
+    expect((await h.call(pat.token, 'POST', `/api/games/${body.id}/mind`, { seat: 1 })).status).toBe(200);
   });
 });

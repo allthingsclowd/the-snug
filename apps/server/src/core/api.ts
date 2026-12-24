@@ -2,7 +2,7 @@
  * The HTTP routes, with no web framework, so the same function serves the Mac version and, in Stage 4, Lambda.
  * Commands come in by POST; the live channel only sends.
  */
-import { HttpError, notFound } from './errors.ts';
+import { HttpError, notFound, report } from './errors.ts';
 import * as chat from './chat.ts';
 import * as games from './games.ts';
 import * as groups from './groups.ts';
@@ -30,14 +30,22 @@ export interface Response {
 
 export const COOKIE = 'snug';
 
-/** The sign-in token, from the HttpOnly cookie or, for test tabs and the phone apps later, a bearer header. */
+/**
+ * The sign-in token, from the HttpOnly cookie or, for test tabs and the phone apps later, a bearer header. A cookie
+ * that won't decode counts as no token.
+ */
 export function tokenOf(headers: Record<string, string | undefined>): string | null {
   const auth = headers.authorization;
   if (auth?.startsWith('Bearer ')) return auth.slice(7).trim();
   const cookie = headers.cookie ?? '';
   for (const part of cookie.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === COOKIE) return decodeURIComponent(v.join('='));
+    if (k !== COOKIE) continue;
+    try {
+      return decodeURIComponent(v.join('='));
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -86,12 +94,7 @@ on('GET', '/api/me', async ({ ports, who }) => {
 on('POST', '/api/me', ({ ports, who, req }) => people.updateSettings(ports, who, req.body).then(() => ({ ok: true })));
 on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.linkDevice(ports, who) }));
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
-on('POST', '/api/me/devices/:id/remove', async ({ ports, who, p }) => {
-  const w = people.needWho(who);
-  if (p[0] !== w.device.id && (w.device.pending || w.device.groups !== 'all')) throw new HttpError(403, 'Do this from your main phone');
-  await people.removeDevice(ports, w.person.id, p[0]!);
-  return { ok: true };
-});
+on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 
 // Groups
 on('POST', '/api/groups', ({ ports, who, req }) => groups.createGroup(ports, who, req.body));
@@ -138,14 +141,14 @@ on('POST', '/api/games/:id/leave', ({ ports, who, p }) => games.leave(ports, who
 export async function handle(ports: Ports, req: Request): Promise<Response> {
   try {
     if (req.method === 'POST' && !sameOrigin(req.headers)) return { status: 403, body: { error: 'Refused' } };
+    const who = await people.signIn(ports, tokenOf(req.headers));
     const sit = /^\/api\/invites\/([\w-]{1,200})\/sit$/.exec(req.path);
     if (sit && req.method === 'POST') {
-      const label = String((req.body as { device?: unknown } | null)?.device ?? '');
-      const { token, waiting } = await people.sitDown(ports, sit[1], label);
-      // The token goes only into the HttpOnly cookie, never to the page's scripts.
-      return { status: 200, body: { ok: true, waiting }, setToken: token };
+      const given = (req.body ?? {}) as { device?: unknown; name?: unknown };
+      const { token, waiting } = await people.sitDown(ports, sit[1], String(given.device ?? ''), who, given.name);
+      // The token goes only into the HttpOnly cookie, never to the page's scripts. None when they stay signed in as they were.
+      return { status: 200, body: { ok: true, waiting }, ...(token ? { setToken: token } : {}) };
     }
-    const who = await people.signIn(ports, tokenOf(req.headers));
     for (const route of routes) {
       if (route.method !== req.method) continue;
       const m = route.pattern.exec(req.path);
@@ -155,13 +158,16 @@ export async function handle(ports: Ports, req: Request): Promise<Response> {
     throw notFound();
   } catch (error) {
     if (error instanceof HttpError) return { status: error.status, body: { error: error.message } };
-    console.error(error);
+    report('answering a request', error);
     return { status: 500, body: { error: 'Something went wrong on our side. Please try again.' } };
   }
 }
 
-/** Live connections authenticate once, with the same token. Returns the person id, or null. */
-export async function liveSignIn(ports: Ports, token: string | null): Promise<string | null> {
+/** Live connections authenticate once, with the same token. Returns the person and device, or null. */
+export async function liveSignIn(ports: Ports, token: string | null): Promise<{ personId: string; deviceId: string } | null> {
   const who = await people.signIn(ports, token);
-  return who ? who.person.id : null;
+  return who ? { personId: who.person.id, deviceId: who.device.id } : null;
 }
+
+/** Whether one live connection may be sent a message about this group. See `people.mayHear`. */
+export const mayHear = people.mayHear;

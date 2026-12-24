@@ -35,6 +35,21 @@ export function needWho(who: Who | null): Who {
 export const deviceReaches = (device: Device, groupId: string): boolean =>
   !device.pending && !device.lost.includes(groupId) && (device.groups === 'all' || device.groups.includes(groupId));
 
+/** What the live channel may send one device: a message about this group, or a group-less "something changed". */
+export type Hearing = 'hears' | 'not' | 'gone';
+
+/**
+ * Checked before each live message reaches each connection, on a fresh read of the device, so a phone that has just
+ * lost a group, or is still waiting, hears nothing about it. A device waiting for approval hears only group-less
+ * messages. 'gone' means the device was removed: close its connections.
+ */
+export async function mayHear(ports: Ports, personId: string, deviceId: string, groupId: string | null): Promise<Hearing> {
+  const device = await body<Device>(ports.store, key.person(personId), `DEVICE#${deviceId}`);
+  if (!device) return 'gone';
+  if (groupId === null) return 'hears';
+  return deviceReaches(device, groupId) ? 'hears' : 'not';
+}
+
 /**
  * The one check every group route goes through. Anyone who isn't an active member, on a device that reaches the
  * group, is told it doesn't exist.
@@ -62,7 +77,7 @@ function newDevice(ports: Ports, personId: string, label: string, over: Partial<
 /** Writes a device and its token into the batch, and returns the token to hand to the browser once. */
 function issue(ports: Ports, batch: Batch, device: Device): string {
   const token = ports.ids.secret();
-  batch.put(null, key.person(device.personId), `DEVICE#${device.id}`, device);
+  batch.put(null, key.person(device.personId), `DEVICE#${device.id}`, { ...device, tokenHash: hash(token) });
   batch.put(null, key.token(hash(token)), 'DEVICE', { personId: device.personId, deviceId: device.id } satisfies TokenBody);
   return token;
 }
@@ -109,8 +124,12 @@ export async function peekInvite(ports: Ports, secret: unknown) {
   return { kind: invite.kind, name: invite.name, group: group?.name ?? null, by };
 }
 
-/** The tap on "Sit down". Uses the invite up and signs this browser in. */
-export async function sitDown(ports: Ports, secret: unknown, label: string): Promise<{ token: string; waiting: boolean }> {
+/**
+ * The tap on "Sit down". Uses the invite up and signs this browser in. Someone already signed in on their main phone
+ * who opens a group invite joins as themselves: no new person, and no new token (`token` is null). `name` is the
+ * owner's own name, for the first-start link only.
+ */
+export async function sitDown(ports: Ports, secret: unknown, label: string, who: Who | null, name?: unknown): Promise<{ token: string | null; waiting: boolean }> {
   return retrying(async () => {
     const item = await liveInvite(ports, secret);
     const invite = item.body;
@@ -121,7 +140,8 @@ export async function sitDown(ports: Ports, secret: unknown, label: string): Pro
     if (invite.kind === 'owner') {
       const meta = await ports.store.get<{ owner: string | null }>(key.meta, 'OWNER');
       if (meta?.body.owner) throw notFound();
-      const person: Profile = { id: ports.ids.id(), name: 'You', owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
+      const ownerName = name === undefined || name === null || name === '' ? 'Owner' : cleanName(name);
+      const person: Profile = { id: ports.ids.id(), name: ownerName, owner: true, canStartGroups: true, settings: DEFAULT_SETTINGS, createdAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
       batch.put(meta, key.meta, 'OWNER', { owner: person.id, ownerInvite: null });
       const token = issue(ports, batch, newDevice(ports, person.id, deviceLabel));
@@ -132,6 +152,18 @@ export async function sitDown(ports: Ports, secret: unknown, label: string): Pro
     if (invite.kind === 'join') {
       const group = await ports.store.get<GroupInfo>(key.group(invite.groupId!), 'INFO');
       if (!group) throw notFound();
+      if (who && !who.device.pending && who.device.groups === 'all') {
+        const existing = group.body.members.find((m) => m.personId === who.person.id);
+        if (!existing) {
+          const member: Member = { personId: who.person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
+          const ms = await ports.store.get(key.person(who.person.id), `GROUP#${group.body.id}`);
+          batch.put(ms, key.person(who.person.id), `GROUP#${group.body.id}`, { groupId: group.body.id, memberId: member.memberId, muted: false } satisfies Membership);
+          batch.put(group, key.group(group.body.id), 'INFO', { ...group.body, members: [...group.body.members, member] });
+        }
+        await batch.commit(ports.store);
+        notifyGroup(ports, group.body, group.body.id);
+        return { token: null, waiting: existing ? existing.status === 'waiting' : true };
+      }
       const person: Profile = { id: ports.ids.id(), name: invite.name, owner: false, canStartGroups: false, settings: DEFAULT_SETTINGS, createdAt: now };
       const member: Member = { personId: person.id, memberId: ports.ids.id(), name: invite.name, status: 'waiting', joinedAt: now };
       batch.put(null, key.person(person.id), 'PROFILE', person);
@@ -154,7 +186,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string): Pro
     }
 
     // A person's own second device, approved later from their first.
-    const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true });
+    const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, lost: invite.lost ?? [] });
     const token = issue(ports, batch, device);
     await batch.commit(ports.store);
     ports.live.send(invite.personId!, { t: 'changed', groupId: null });
@@ -181,7 +213,8 @@ export async function devices(ports: Ports, personId: string): Promise<Device[]>
 export async function linkDevice(ports: Ports, who: Who | null): Promise<string> {
   const w = needWho(who);
   if (w.device.pending || w.device.groups !== 'all') throw forbidden('Add a new device from your main phone');
-  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id });
+  // A phone that gave up a group to a new phone can't hand that group to another device.
+  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost });
 }
 
 export async function approveDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
@@ -190,24 +223,46 @@ export async function approveDevice(ports: Ports, who: Who | null, deviceId: str
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(w.person.id), `DEVICE#${deviceId}`);
     if (!item || !item.body.pending || item.body.groups !== 'all') throw notFound();
-    await new Batch().put(item, item.pk, item.sk, { ...item.body, pending: false }).commit(ports.store);
+    const lost = [...new Set([...item.body.lost, ...w.device.lost])];
+    await new Batch().put(item, item.pk, item.sk, { ...item.body, pending: false, lost }).commit(ports.store);
   });
   ports.live.send(w.person.id, { t: 'changed', groupId: null });
 }
 
-/** Cuts a device off at once: its token stops working. */
-export async function removeDevice(ports: Ports, personId: string, deviceId: string): Promise<void> {
+/**
+ * Cuts a device off at once: its token stops working. Any device may cut itself off; others only from a main phone,
+ * and never a device that reaches a group this one doesn't, such as the new phone that took this one's place.
+ */
+export async function removeDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
+  const w = needWho(who);
+  const personId = w.person.id;
+  const self = deviceId === w.device.id;
+  if (!self && (w.device.pending || w.device.groups !== 'all')) throw forbidden('Do this from your main phone');
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(personId), `DEVICE#${deviceId}`);
     if (!item) throw notFound();
-    await new Batch().remove(item).commit(ports.store);
+    if (!self) {
+      const memberships = (await ports.store.query<Membership>(key.person(personId), 'GROUP#')).map((i) => i.body.groupId);
+      const groups = new Set([...memberships, ...(item.body.groups === 'all' ? [] : item.body.groups)]);
+      for (const g of groups) {
+        if (deviceReaches(item.body, g) && !deviceReaches(w.device, g)) throw forbidden('That phone took this one’s place in a group. Ask that group’s organiser.');
+      }
+    }
+    const batch = new Batch().remove(item);
+    const token = item.body.tokenHash ? await ports.store.get(key.token(item.body.tokenHash), 'DEVICE') : null;
+    if (token) batch.remove(token);
+    await batch.commit(ports.store);
   });
+  // The live channel re-reads each device as it sends, so this closes the removed one's connections.
+  ports.live.send(personId, { t: 'changed', groupId: null });
 }
 
+/** Name and settings reach every group the person is in, so only their main phone may change them. */
 export async function updateSettings(ports: Ports, who: Who | null, raw: unknown): Promise<Profile> {
   const w = needWho(who);
+  if (w.device.pending || w.device.groups !== 'all') throw forbidden('Change your settings from your main phone');
   const given = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return retrying(async () => {
+  const next = await retrying(async () => {
     const item = await ports.store.get<Profile>(key.person(w.person.id), 'PROFILE');
     if (!item) throw signedOut();
     const s: Settings = { ...item.body.settings };
@@ -223,6 +278,22 @@ export async function updateSettings(ports: Ports, who: Who | null, raw: unknown
     await new Batch().put(item, item.pk, item.sk, next).commit(ports.store);
     return next;
   });
+  if (next.name !== w.person.name) await renameInGroups(ports, next.id, next.name);
+  return next;
+}
+
+/** A new name reaches the person's place in every group they're in. */
+async function renameInGroups(ports: Ports, personId: string, name: string): Promise<void> {
+  for (const ms of await ports.store.query<Membership>(key.person(personId), 'GROUP#')) {
+    const group = await retrying(async () => {
+      const item = await ports.store.get<GroupInfo>(key.group(ms.body.groupId), 'INFO');
+      if (!item || !item.body.members.some((m) => m.personId === personId && m.name !== name)) return null;
+      const next = { ...item.body, members: item.body.members.map((m) => (m.personId === personId ? { ...m, name } : m)) };
+      await new Batch().put(item, item.pk, item.sk, next).commit(ports.store);
+      return next;
+    });
+    if (group) notifyGroup(ports, group, group.id);
+  }
 }
 
 const isHour = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 23;

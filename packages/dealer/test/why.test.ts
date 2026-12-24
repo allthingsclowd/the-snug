@@ -1,6 +1,6 @@
 /** Every rule here is from https://www.pagat.com/spoil5/25.html. The engine decides; whyNot only explains. */
 import { describe, expect, it } from 'vitest';
-import { whyNot, whyTrick } from '../src/index.ts';
+import { whyNot, whyTrick, whyTrickShort } from '../src/index.ts';
 import { midTrick, names, turnUpConfig, view } from './helpers.ts';
 
 const three = turnUpConfig(3);
@@ -92,6 +92,16 @@ describe('whyTrick', () => {
   });
   it('explains black numbered cards', () => {
     expect(whyTrick(trick('9S 2S 10S', 1), 'S', names)).toMatch(/best trump played\. In black suits the lower numbers win/);
+  });
+  it('says it in a few words for the bubble', () => {
+    const short = (text: string, winner: number, trumps: 'S' | 'H' | 'C') => whyTrickShort(trick(text, winner), trumps);
+    expect(short('5C 4C', 1, 'H')).toBe('In clubs and spades, the lower number wins.');
+    expect(short('9S 2S 10S', 1, 'S')).toBe('In clubs and spades, the lower number wins.');
+    expect(short('4C 5C', 1, 'C')).toBe("It's the best trump.");
+    expect(short('KD 2S', 1, 'S')).toBe('Any trump beats the other suits.');
+    expect(short('QD KD 2C', 1, 'S')).toBe('The best diamond, and no trumps played.');
+    expect(short('4C KD', 0, 'S')).toBe('Nobody else played a club or a trump.');
+    expect(short('AD 2D', 1, 'S')).toBe('The ace of diamonds is the lowest diamond.');
   });
   it('explains a plain suit win', () => {
     expect(whyTrick(trick('QD KD 2C', 1), 'S', names)).toMatch(/nobody played a trump, and it was the best of the diamonds, the suit that was led/);

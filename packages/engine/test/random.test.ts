@@ -39,7 +39,10 @@ function hiddenFrom(s: State, seat: number | null): Set<Card> {
 }
 const cardsIn = (value: unknown): string[] => JSON.stringify(value).match(/"(?:A|[2-9]|10|J|Q|K)[CDHS]"/g)?.map((c) => c.slice(1, -1)) ?? [];
 
-describe.each(GAMES.map((g) => [g.name, g] as const))('%s', (_, game) => {
+/** The three trick games. Every other game has its own test. */
+const TRICK_GAMES = GAMES.filter((g) => ['twenty-five', 'forty-five', 'one-hundred-and-ten'].includes(g.id));
+
+describe.each(TRICK_GAMES.map((g) => [g.name, g] as const))('%s', (_, game) => {
   it(`finishes ${COUNT} random games with the pack whole, the sums right and nothing given away`, () => {
     let steps = 0;
     let stopped = 0;

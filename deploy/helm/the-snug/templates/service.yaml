@@ -1,0 +1,13 @@
+# A name and an address inside the cluster that stay the same while the pod behind them comes and goes.
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}
+  labels: {{- include "snug.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "snug.selector" . | nindent 4 }}
+    app.kubernetes.io/component: server
+  ports:
+    - {name: http, port: 80, targetPort: http}

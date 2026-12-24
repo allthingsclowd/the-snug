@@ -164,7 +164,7 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
         </div>
         {error && <p className="error" role="alert">{error}</p>}
       </form>
-      <p className="muted" style={{ fontSize: '0.85rem' }}>Messages aren’t locked end to end yet. That comes before anyone else joins.</p>
+      <p className="muted" style={{ fontSize: '0.85rem' }}>Messages aren’t locked end to end yet: whoever runs The Snug could read them.</p>
     </section>
   );
 }

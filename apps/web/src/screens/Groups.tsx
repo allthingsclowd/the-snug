@@ -1,4 +1,5 @@
 /** Your groups: one list, with "Your go" at the top. */
+import { initial, SuitIcon } from '../ui/cards.tsx';
 import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Me } from '../App.tsx';
@@ -29,6 +30,7 @@ export function GroupList({ me }: { me: Me }) {
           return (
             <li key={g.id}>
               <a className="button group-link" href={`#/g/${g.id}`}>
+                <span className="crest" aria-hidden="true">{initial(g.name)}</span>
                 <span className="name">
                   <span>{g.name}</span>
                   {g.waiting ? <span className="badge">Waiting</span> : g.yourGo ? <span className="badge go">Your go</span> : g.live ? <span className="badge">Live now</span> : null}
@@ -43,6 +45,7 @@ export function GroupList({ me }: { me: Me }) {
         })}
         <li>
           <a className="button group-link" href="#/solo">
+            <span className="crest" aria-hidden="true"><SuitIcon suit="S" /></span>
             <span className="name">Just me</span>
             <span className="sub">Play the computer</span>
           </a>

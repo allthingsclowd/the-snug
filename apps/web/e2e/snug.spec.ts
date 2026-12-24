@@ -9,7 +9,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 const SHOTS = 'test-results/screens';
 
 async function panel(request: APIRequestContext, path: string, body?: unknown) {
-  const res = body === undefined ? await request.get(path) : await request.post(path, { data: body, headers: { origin: 'http://localhost:8095' } });
+  const res = body === undefined ? await request.get(path) : await request.post(path, { data: body, headers: { origin: `http://localhost:${process.env.SNUG_E2E_PORT ?? 8095}` } });
   expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
   return res.json();
 }
@@ -33,6 +33,7 @@ async function openAs(browser: Browser, request: APIRequestContext, person: Pers
   const { url } = await panel(request, '/test/api/tab', { personId: person.personId });
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
+  await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
   page.on('pageerror', (e) => console.log(`[${person.name}] page error: ${e.message}`));
   await page.goto(url);
   await page.waitForURL(/#\/(g\/|groups|$)/);
@@ -59,8 +60,18 @@ async function noSideways(page: Page, label: string) {
 
 /** Takes one action for this person if it's their go. Returns true if they did something. */
 async function act(page: Page): Promise<boolean> {
+  const skip = page.getByRole('button', { name: 'Skip', exact: true });
+  if (await skip.isVisible().catch(() => false)) {
+    await skip.click();
+    return true;
+  }
   if (await page.getByRole('button', { name: 'No', exact: true }).isVisible().catch(() => false)) {
     await page.getByRole('button', { name: 'No', exact: true }).click();
+    return true;
+  }
+  const on = page.getByRole('button', { name: 'Carry on' });
+  if (await on.isVisible().catch(() => false)) {
+    await on.click();
     return true;
   }
   if (!(await page.getByText('Your turn. Pick a card.').isVisible().catch(() => false))) return false;
@@ -138,7 +149,9 @@ test('every main screen passes axe and holds together on phones, tablets and at 
   const pat0 = await openAs(browser, request, people[0]!);
   await pat0.goto(`/#/g/${groupId}/new`);
   await pat0.getByRole('checkbox', { name: 'Mary' }).check();
-  await pat0.getByRole('button', { name: /A gentle computer/ }).click();
+  await pat0.getByRole('checkbox', { name: 'Dave' }).check();
+  // Two or more people play without computers.
+  await expect(pat0.getByRole('button', { name: /A gentle computer/ })).toHaveCount(0);
   await pat0.getByRole('button', { name: /^Start Twenty-Five/ }).click();
   await expect(pat0).toHaveURL(/#\/game\//);
   const game = pat0.url().split('#')[1]!;
@@ -157,6 +170,8 @@ test('every main screen passes axe and holds together on phones, tablets and at 
       await page.waitForLoadState('networkidle');
       await expect(page.locator('main')).not.toBeEmpty();
       await page.waitForTimeout(300);
+      const skip = page.getByRole('button', { name: 'Skip', exact: true });
+      if (await skip.isVisible()) await skip.click();
       if (device === 'iphone') await axe(page, name);
       await noSideways(page, `${name} on ${device}`);
       await page.screenshot({ path: `${SHOTS}/${device}-${name}.png`, fullPage: true });
@@ -184,4 +199,228 @@ test('outsiders get nothing, and the test panel is only for this Mac', async ({ 
   expect(post.status()).toBe(403);
   const fromWifi = await request.get('/test', { headers: { host: '192.168.1.20:8095' } });
   expect(fromWifi.status()).toBe(404);
+});
+
+test('the coach reads the rules aloud, lights up each word, and goes back when asked', async ({ browser, request }) => {
+  const { people } = await setUp(request, ['Pat', 'Mary'], 'Learners');
+  const page = await openAs(browser, request, people[0]!);
+  // A stand-in for the phone's voice: the test decides when words are said and when a sentence ends.
+  await page.addInitScript(() => {
+    type Said = { text: string; onboundary?: (e: unknown) => void; onend?: () => void };
+    const w = window as unknown as { said: Said[]; current: Said | null };
+    w.said = [];
+    w.current = null;
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: class { text: string; constructor(text: string) { this.text = text; } } });
+    Object.defineProperty(window, 'speechSynthesis', { value: {
+      getVoices: () => [],
+      speak: (u: Said) => { w.said.push(u); w.current = u; },
+      // Real browsers report the end of a cancelled sentence a moment later.
+      cancel: () => { const u = w.current; w.current = null; if (u) setTimeout(() => u.onend?.(), 0); },
+    } });
+  });
+  await page.route('**/voice/**', (route) => route.fulfill({ status: 404 }));
+  await page.goto('/#/solo');
+  await page.reload();
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  const now = page.locator('.coach-steps .now');
+  await page.getByRole('button', { name: 'Read it to me' }).click();
+  // No recording on this server, so the coach falls back to the phone's voice.
+  await page.waitForFunction(() => (window as any).current);
+  await page.evaluate(() => (window as any).current.onboundary({ name: 'word', charIndex: 8 }));
+  await expect(page.locator('.coach-steps .said')).toHaveText('to');
+  // The end of a sentence moves on to the next by itself.
+  await page.evaluate(() => { const u = (window as any).current; (window as any).current = null; u.onend(); });
+  await expect(now).toContainText('Everyone gets five cards');
+  await page.waitForFunction(() => (window as any).current);
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForTimeout(300);
+  await expect(now).toContainText('Welcome to Twenty-Five');
+  await page.getByRole('button', { name: 'Next' }).click();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await axe(page, 'coach');
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  // The first time only, unless asked otherwise.
+  await page.reload();
+  await expect(page.getByLabel('Your hand')).toBeVisible();
+  await expect(page.locator('.coach')).toHaveCount(0);
+  await page.context().close();
+});
+
+/** Starts a solo game and gets past the coach. */
+async function solo(page: Page, game: RegExp, computers: number) {
+  await page.goto('/#/solo');
+  await page.getByRole('radio', { name: game }).check({ force: true });
+  await page.getByRole('button', { name: String(computers), exact: true }).click();
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+}
+
+for (const [phone, viewport] of Object.entries({ 'a small iPhone in Safari': { width: 375, height: 635 }, 'a large iPhone': { width: 440, height: 760 } })) {
+  test(`a whole game fits on ${phone} without scrolling`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport });
+    const page = await context.newPage();
+    await page.clock.install();
+    const slug = phone.includes('small') ? 'small' : 'large';
+    const seen = new Map<string, string>();
+    const check = async (step: string) => {
+      const thin = await page.evaluate(() => Math.min(...[...document.querySelectorAll<HTMLElement>('.trick .card:not(.back)')].map((c) => c.offsetWidth)));
+      if (thin < 38 && !seen.has(`${step}-thin`)) {
+        seen.set(`${step}-thin`, `a card ${thin}px wide`);
+        await page.screenshot({ path: `${SHOTS}/thin-${slug}-${step}.png` });
+      }
+      const over = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+      if (over > 1 && !seen.has(step)) {
+        seen.set(step, `${over}px too tall`);
+        await page.screenshot({ path: `${SHOTS}/tall-${slug}-${step}.png`, fullPage: true });
+      }
+    };
+    for (const [game, computers] of [[/^Twenty-Five/, 4], [/^One Hundred/, 3]] as const) {
+      await solo(page, game, computers);
+      const name = String(game).replace(/\W/g, '');
+      await expect(page.getByRole('button', { name: 'Skip', exact: true })).toBeVisible();
+      await check(`${name}-coach`);
+      let shot = false;
+      for (let i = 0; i < 900; i++) {
+        if (await page.locator('.result').isVisible()) break;
+        await page.clock.runFor(1900);
+        await check(`${name}-table`);
+        const buttons = page.locator('.actions button.primary:enabled');
+        const hand = page.locator('.hand button.card');
+        if (await page.getByRole('button', { name: 'Skip', exact: true }).isVisible()) await page.getByRole('button', { name: 'Skip', exact: true }).click();
+        else if (await page.getByRole('button', { name: 'Carry on' }).isVisible()) {
+          await page.clock.runFor(600);
+          if (await page.locator('.bubble').count()) await page.screenshot({ path: `${SHOTS}/${slug}-${name}-won.png` });
+          await page.getByRole('button', { name: 'Carry on' }).click();
+        } else if (await page.locator('.rob').isVisible()) { await check(`${name}-rob`); await page.getByRole('button', { name: 'No', exact: true }).click(); }
+        else if (await page.getByRole('button', { name: /^Pick 5 to throw away/ }).isVisible()) {
+          await check(`${name}-throw`);
+          for (let c = 0; c < 5; c++) await hand.nth(c).click();
+          await page.screenshot({ path: `${SHOTS}/${slug}-${name}-throw.png` });
+          await page.getByRole('button', { name: /^Throw away/ }).click();
+        } else if (await page.getByText('Your turn. Pick a card.').isVisible()) {
+          for (let c = 0; c < await hand.count(); c++) {
+            await hand.nth(c).click();
+            await check(`${name}-picked`);
+            const play = page.getByRole('button', { name: /^Play the / });
+            if (await play.isVisible()) {
+              if (!shot && await page.locator('.trick figure').count() >= 3) { shot = true; await page.screenshot({ path: `${SHOTS}/${slug}-${name}.png` }); }
+              await play.click();
+              break;
+            }
+          }
+        } else if (await page.getByText(/^Your bid/).isVisible()) {
+          await check(`${name}-bid`);
+          await page.screenshot({ path: `${SHOTS}/${slug}-${name}-bid.png` });
+          await buttons.first().click();
+        } else if (await page.getByText(/Name trumps/).isVisible()) { await check(`${name}-trumps`); await buttons.first().click(); }
+      }
+      await expect(page.locator('.result')).toBeVisible();
+      await check(`${name}-over`);
+      await page.screenshot({ path: `${SHOTS}/${slug}-${name}-over.png` });
+      await page.getByRole('button', { name: 'Play again' }).click();
+    }
+    expect(Object.fromEntries(seen)).toEqual({});
+    await context.close();
+  });
+}
+
+test('the computers play one card at a time, at a pace people can follow, from the very first card', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 440, height: 760 } });
+  const page = await context.newPage();
+  // Note when each card lands on the table.
+  await page.addInitScript(() => {
+    const w = window as unknown as { landed: { at: number; on: number }[] };
+    w.landed = [];
+    new MutationObserver((ms) => {
+      if (ms.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && n.matches('.trick figure') && !n.textContent?.includes('Turned up')))) w.landed.push({ at: performance.now(), on: document.querySelectorAll('.trick figure').length });
+    }).observe(document, { childList: true, subtree: true });
+  });
+  // Who leads is random: deal until the computers have at least two cards to play before you.
+  for (let i = 0; i < 40; i++) {
+    await solo(page, /^Twenty-Five/, 3);
+    if (i === 0) await page.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(page.getByLabel('Your hand')).toBeVisible();
+    if (await page.getByText(/is thinking/).isVisible()) {
+      await page.getByText('Your turn. Pick a card.').or(page.locator('.rob')).first().waitFor();
+      const landed = await page.evaluate(() => (window as any).landed as { at: number; on: number }[]);
+      if (landed.length >= 2) {
+        // Starting from an empty table, each lands alone, well apart.
+        expect(landed.map((l) => l.on)).toEqual(landed.map((_, n) => n + 1));
+        for (let n = 1; n < landed.length; n++) expect(landed[n]!.at - landed[n - 1]!.at).toBeGreaterThan(1500);
+        await context.close();
+        return;
+      }
+    }
+    await page.evaluate(() => { localStorage.removeItem('snug-solo-game'); (window as any).landed = []; });
+    await page.goto('/#/solo');
+    await page.reload();
+  }
+  throw new Error('the computers never led');
+});
+
+test('a recording that never arrives gives way to the phone’s own voice', async ({ page }) => {
+  await page.addInitScript(() => {
+    const w = window as any;
+    w.spoken = [];
+    class Utterance { text: string; constructor(text: string) { this.text = text; } }
+    Object.defineProperty(window, 'SpeechSynthesisUtterance', { value: Utterance });
+    Object.defineProperty(window, 'speechSynthesis', { value: { getVoices: () => [], cancel() {}, speak(u: Utterance) { w.spoken.push(u.text); }, addEventListener() {}, removeEventListener() {} } });
+  });
+  // Never answered, as on a connection that has dropped.
+  await page.route('**/voice/**', () => {});
+  await page.goto('/#/solo');
+  await page.getByRole('button', { name: /deal|start|play/i }).last().click();
+  await page.getByRole('button', { name: 'Read it to me' }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).spoken), { timeout: 15_000 }).toEqual(['Welcome to Twenty-Five. Here’s how it goes.']);
+});
+
+test('a won trick stays, with the reason, until you carry on; with bubbles off the game plays straight through', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 375, height: 635 } });
+  const page = await context.newPage();
+  await page.clock.install();
+  await solo(page, /^Twenty-Five/, 1);
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  const on = page.getByRole('button', { name: 'Carry on' });
+  const turn = async () => {
+    await page.clock.runFor(2000);
+    if (await page.getByRole('button', { name: 'Play again' }).isVisible()) {
+      await page.getByRole('button', { name: 'Play again' }).click();
+      await page.getByRole('button', { name: 'Deal me in' }).click();
+    } else if (!(await on.isVisible())) await act(page);
+  };
+  // Until a computer wins a trick and means to play on.
+  for (let i = 0; i < 200 && !(await on.isVisible()); i++) await turn();
+  await expect(on).toBeVisible();
+  const bubble = page.locator('.bubble.won');
+  const words = await bubble.innerText();
+  expect(words).toMatch(/won the trick with[^]*(trump|wins|diamond|trick)/);
+  await page.clock.runFor(60_000);
+  expect(await bubble.innerText()).toBe(words);
+  await axe(page, 'a won trick');
+  await on.click();
+  await page.clock.runFor(100);
+  await expect(on).toHaveCount(0);
+  // The trick shrinks to a small pile that stays in view while the next is played.
+  await expect(page.locator('.last-trick')).toContainText(/won$/);
+  await expect(page.locator('.last-trick .mini.won')).toHaveCount(1);
+  await page.screenshot({ path: `${SHOTS}/small-last-trick.png` });
+
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await page.getByRole('checkbox', { name: /^Speech bubbles/ }).uncheck();
+  await axe(page, 'menu');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.bubble')).toHaveCount(0);
+  let won = 0;
+  for (let i = 0; i < 60; i++) {
+    await turn();
+    await expect(on).toHaveCount(0);
+    await expect(page.locator('.bubble')).toHaveCount(0);
+    won += await page.locator('.trick .won').count();
+  }
+  // The winning card is still picked out, and the choice is remembered.
+  expect(won).toBeGreaterThan(0);
+  await page.reload();
+  await page.getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('checkbox', { name: /^Speech bubbles/ })).not.toBeChecked();
+  await context.close();
 });

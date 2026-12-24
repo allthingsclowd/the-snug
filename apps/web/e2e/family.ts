@@ -1,0 +1,116 @@
+/** Shared by the Go Fish and Old Maid browser tests. */
+import AxeBuilder from '@axe-core/playwright';
+import { expect } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
+
+export const SHOTS = 'test-results/screens';
+export const PHONES = { small: { width: 375, height: 635 }, large: { width: 440, height: 760 } };
+export type Phone = keyof typeof PHONES;
+
+/** Collects anything that doesn't fit: a page that scrolls, small text or buttons, cards cut off or too thin to tap. */
+export function fitter(page: Page) {
+  const seen = new Map<string, string>();
+  return {
+    seen,
+    async check(step: string) {
+      const wrong = await page.evaluate(() => {
+        const out: string[] = [];
+        const tall = document.documentElement.scrollHeight - window.innerHeight;
+        const wide = document.documentElement.scrollWidth - window.innerWidth;
+        if (tall > 1) out.push(`${tall}px too tall`);
+        if (wide > 1) out.push(`${wide}px too wide`);
+        const middle = document.querySelector('.middle')?.getBoundingClientRect();
+        // Measured by layout, not mid-animation: only once nothing is moving.
+        if (middle && !document.getAnimations().some((a) => a.playState === 'running')) {
+          for (const e of document.querySelectorAll('.middle .card, .middle figcaption, .middle p, .middle .fish-player')) {
+            const r = e.getBoundingClientRect();
+            if (r.top < middle.top - 6 || r.bottom > middle.bottom + 6 || r.left < 0 || r.right > window.innerWidth) out.push(`${e.className || e.tagName} sticks out of the felt by ${Math.round(Math.max(middle.top - r.top, r.bottom - middle.bottom))}`);
+          }
+        }
+        for (const e of document.querySelectorAll('.play button.card, .play button.kin-stack')) {
+          const w = (e as HTMLElement).offsetWidth;
+          if (w < 36) out.push(`a card only ${w}px wide`);
+        }
+        for (const e of document.querySelectorAll('.play .actions button')) if ((e as HTMLElement).offsetHeight < 44) out.push('a short button');
+        for (const e of document.querySelectorAll('.middle p, .middle figcaption, .middle .fish-player, .seat span, .actions button, .actions p')) {
+          if (e.textContent && !e.classList.contains('sr-only') && parseFloat(getComputedStyle(e).fontSize) < 13.9) out.push(`small text: ${e.textContent.slice(0, 20)}`);
+        }
+        return [...new Set(out)].join('; ');
+      });
+      if (wrong && !seen.has(step)) {
+        seen.set(step, wrong);
+        await page.screenshot({ path: `${SHOTS}/wrong-${step}.png` });
+      }
+    },
+  };
+}
+
+export async function axe(page: Page, label: string) {
+  // Two copies of Playwright's types are installed; the page is the same object.
+  const results = await new AxeBuilder({ page: page as never }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.map((v) => `${v.id}: ${v.nodes.length} × ${v.help}: ${v.nodes[0]?.html}`), `axe on ${label}`).toEqual([]);
+}
+
+/** A finished hand waits for a tap. */
+export async function carryOn(page: Page): Promise<boolean> {
+  const on = page.locator('.carry-on');
+  if (!(await on.isVisible())) return false;
+  await on.click();
+  return true;
+}
+
+/** Starts a game against computers from the "Just me" page. */
+export async function solo(page: Page, game: RegExp, computers: number) {
+  await page.goto('/#/solo');
+  await page.getByRole('radio', { name: game }).check({ force: true });
+  await page.getByRole('button', { name: String(computers), exact: true }).click();
+  await page.getByRole('button', { name: 'Deal me in' }).click();
+  await page.getByRole('button', { name: 'Skip', exact: true }).click();
+}
+
+/** Opens a solo game already under way, to see tables bigger than the "Just me" page offers. */
+export async function openSaved(page: Page, gameId: string, state: unknown, names: string[]) {
+  const saved = { setup: { gameId, computers: names.length - 1, level: 'gentle', tone: 'clean', options: {} }, state, seq: 5, names, minded: false };
+  await page.goto('/#/solo');
+  await page.evaluate(([game, id]) => {
+    localStorage.setItem('snug-solo-game', game!);
+    localStorage.setItem('snug-coached', JSON.stringify([id]));
+  }, [JSON.stringify(saved), gameId]);
+  await page.reload();
+  await page.getByRole('button', { name: 'Carry on' }).click();
+  await expect(page.locator('.play')).toBeVisible();
+}
+
+/** Two people in a group, each on their own phone, in a new game together. */
+export async function together(browser: Browser, request: APIRequestContext, button: RegExp, tile: RegExp): Promise<Page[]> {
+  const post = async (path: string, data: unknown) => {
+    const res = await request.post(path, { data, headers: { origin: new URL((await request.get('/test')).url()).origin } });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
+    return res.json();
+  };
+  const ids: string[] = [];
+  for (const [i, name] of ['Pat', 'Mary'].entries()) ids.push((await post('/test/api/people', { name, organiser: i === 0, timeZone: 'Europe/London' })).personId);
+  const group = `Family ${button.source.replace(/\W/g, '')}`;
+  await post('/test/api/groups', { personId: ids[0], name: group });
+  const state = await (await request.get('/test/api/state')).json();
+  const groupId = state.people.find((p: any) => p.personId === ids[0]).groups.find((g: any) => g.name === group).id;
+  await post('/test/api/join', { personId: ids[1], groupId });
+  const pages: Page[] = [];
+  for (const personId of ids) {
+    const { url } = await post('/test/api/tab', { personId });
+    const page = await (await browser.newContext({ viewport: PHONES.large })).newPage();
+    await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
+    await page.goto(url);
+    await page.waitForURL(/#\/(g\/|groups|$)/);
+    pages.push(page);
+  }
+  const [pat, mary] = pages as [Page, Page];
+  await pat.goto(`/#/g/${groupId}/new`);
+  await pat.getByRole('radio', { name: tile }).check({ force: true });
+  await pat.getByRole('checkbox', { name: 'Mary' }).check();
+  await pat.getByRole('button', { name: button }).click();
+  await expect(pat).toHaveURL(/#\/game\//);
+  await mary.goto(pat.url());
+  for (const page of pages) await page.getByRole('button', { name: 'Skip', exact: true }).click();
+  return pages;
+}

@@ -2,9 +2,9 @@
  * Games in a group. After each move the server loops: dealer due → deal; a computer's turn → think from that seat's
  * view, then play; stop when a person must act. Each step becomes a frame per seat: what that seat may see.
  */
-import { GAMES, IllegalMove, cryptoRng, gameById } from '@snug/engine';
+import { GAMES, IllegalMove, cryptoRng, gameById, gameName } from '@snug/engine';
 import type { BotLevel, Game, Rng, Seat } from '@snug/engine';
-import { banter, fact, hearsBanter, moments, tableTone } from '@snug/dealer';
+import { banter, hearsBanter, tableTone, wordsFor } from '@snug/dealer';
 import { dealerSays } from './chat.ts';
 import { HttpError, badRequest, notFound } from './errors.ts';
 import { DAY, FINISHED_LIFE, QUIET_LIVE, QUIET_SLOW, key } from './model.ts';
@@ -76,12 +76,11 @@ function seatOf(rec: GameRecord, memberId: string): Seat | null {
 
 /** The dealer line for a batch of steps, chosen once for the whole table. */
 function lineFor(game: Game, steps: Step[], group: GroupInfo, people: Profile[]): string | null {
-  const events = steps.flatMap((s) => s.events) as Parameters<typeof moments>[0];
+  const events = steps.flatMap((s) => s.events);
   const last = steps.at(-1);
   if (!last) return null;
-  const trumps = (game.view(last.state, null) as { trumps: Parameters<typeof moments>[1] }).trumps;
-  const tone = tableTone({ group: group.tone, kids: group.kids, people: people.map((p) => p.settings.tone) });
-  for (const moment of moments(events, trumps)) {
+  const tone = tableTone({ group: group.tone, kids: group.kids || wordsFor(game.id).clean === true, people: people.map((p) => p.settings.tone) });
+  for (const moment of wordsFor(game.id).moments?.(events, game.view(last.state, null)) ?? []) {
     const line = banter(moment, tone, rng);
     if (line) return line;
   }
@@ -94,7 +93,7 @@ function framesFor(game: Game, rec: GameRecord, steps: Step[], seat: Seat | null
     seq: s.seq,
     at: s.at,
     view: game.view(s.state, seat),
-    facts: (s.events as Parameters<typeof fact>[0][]).map((e) => fact(e, seat, names)).filter((f): f is string => f !== null),
+    facts: s.events.map((e) => wordsFor(game.id).fact(e, seat, names)).filter((f): f is string => f !== null),
     line: hears && i === steps.length - 1 ? line : null,
   }));
 }
@@ -104,7 +103,7 @@ function summaryOf(game: Game, rec: GameRecord, lastStep: Step | null): GameSumm
   const view = game.view(rec.state, null) as { winner: number | null; sides: Seat[][] };
   const names = namesOf(rec);
   const lastFact = lastStep
-    ? ([...lastStep.events].reverse() as Parameters<typeof fact>[0][]).map((e) => fact(e, null, names)).find((f) => f !== null) ?? null
+    ? [...lastStep.events].reverse().map((e) => wordsFor(game.id).fact(e, null, names)).find((f) => f !== null) ?? null
     : null;
   const winners = over && view.winner !== null ? (view.sides[view.winner] ?? []).map(names) : [];
   return {
@@ -112,7 +111,8 @@ function summaryOf(game: Game, rec: GameRecord, lastStep: Step | null): GameSumm
     seats: rec.seats.map((s) => ({ memberId: s.memberId, name: s.name, bot: s.bot !== null })),
     turn: game.toAct(rec.state).map((seat) => rec.seats[seat]).filter((s) => s && !s.bot && !s.minded && s.memberId).map((s) => s!.memberId!),
     over,
-    result: winners.length ? `${joinNames(winners)} won` : null,
+    // A game with a loser and no winner, such as Old Maid, ends on what the dealer said last.
+    result: winners.length ? `${joinNames(winners)} won` : over ? lastFact?.replace(/\.$/, '') ?? null : null,
     last: lastFact,
     updatedAt: rec.updatedAt,
   };
@@ -164,7 +164,7 @@ async function commit(ports: Ports, item: Item<GameRecord> | null, summaryItem: 
     }
     notifyGroup(ports, group, group.id);
   }
-  if (summary.over && !game.isOver(rec.state) && summary.result) await dealerSays(ports, group, `${game.name}: ${summary.result}.`);
+  if (summary.over && !game.isOver(rec.state) && summary.result) await dealerSays(ports, group, `${gameName(game, group.kids)}: ${summary.result}.`);
   await planNudges(ports, game, next, group, people);
   return { next, line, people };
 }
@@ -188,8 +188,10 @@ export async function startGame(ports: Ports, who: Who | null, groupId: string, 
     return { memberId: m.memberId, bot: null, name: m.name, minded: false, lastActed: now };
   });
   if (!seen.has(me.memberId) && seats.every((s) => s.bot)) throw badRequest('Pick at least one person');
+  // People play people. The computer fills in only for someone playing on their own.
+  if (seen.size >= 2 && seats.some((s) => s.bot)) throw badRequest('Computer players are for one person on their own');
   if (seats.length < game.players.min || seats.length > game.players.max) {
-    throw badRequest(`${game.name} needs ${game.players.min} to ${game.players.max} players`);
+    throw badRequest(`${gameName(game, group.body.kids)} needs ${game.players.min} to ${game.players.max} players`);
   }
   renameComputers(seats);
   const id = ports.ids.id();
@@ -238,7 +240,7 @@ async function tableFor(ports: Ports, game: Game, rec: GameRecord, group: GroupI
     .map((r) => ({
       seq: r.seq,
       at: r.at,
-      facts: (r.events as Parameters<typeof fact>[0][]).map((e) => fact(e, seat, names)).filter((f): f is string => f !== null),
+      facts: r.events.map((e) => wordsFor(game.id).fact(e, seat, names)).filter((f): f is string => f !== null),
       line: hears ? r.line : null,
     }))
     .filter((r) => r.facts.length || r.line);
@@ -246,7 +248,7 @@ async function tableFor(ports: Ports, game: Game, rec: GameRecord, group: GroupI
   const quietFor = now - rec.turnSince;
   const waitingOn = game.toAct(rec.state).filter((s) => !rec.seats[s]!.bot && !rec.seats[s]!.minded);
   return {
-    id: rec.id, groupId: group.id, gameId: rec.gameId, name: game.name, pace: rec.pace, seq: rec.seq,
+    id: rec.id, groupId: group.id, gameId: rec.gameId, name: gameName(game, group.kids), pace: rec.pace, seq: rec.seq,
     you: seat,
     seats: rec.seats.map((s, i) => ({
       name: s.name, bot: s.bot !== null, minded: s.minded, memberId: s.memberId,
@@ -288,7 +290,10 @@ export async function move(ports: Ports, who: Who | null, gameId: string, raw: u
   });
 }
 
-/** Ask the computer to mind a hand: your own at any time, or someone else's once they've been quiet a while. */
+/**
+ * Ask the computer to mind a hand: your own at any time, or, if you're at the table too, someone else's once they've
+ * been quiet a while.
+ */
 export async function mind(ports: Ports, who: Who | null, gameId: string, raw: unknown) {
   const target = (raw as { seat?: unknown } | null)?.seat;
   return retrying(async () => {
@@ -297,6 +302,7 @@ export async function mind(ports: Ports, who: Who | null, gameId: string, raw: u
     const info = rec.seats[target];
     if (info.bot || info.minded) return { ok: true };
     if (info.memberId !== me.memberId) {
+      if (seatOf(rec, me.memberId) === null) throw new HttpError(409, 'Only someone playing in this game can do that');
       const quiet = ports.clock.now() - rec.turnSince >= (rec.pace === 'live' ? QUIET_LIVE : QUIET_SLOW);
       if (!game.toAct(rec.state).includes(target) || !quiet) throw new HttpError(409, 'They may still be thinking. Give them a little longer.');
     }
@@ -358,15 +364,17 @@ async function planNudges(ports: Ports, game: Game, rec: GameRecord, group: Grou
     const s = rec.seats[seat]!;
     const p = s.memberId ? people.get(s.memberId) : undefined;
     if (!p || s.bot || s.minded || p.profile.settings.dial === 'quiet') continue;
-    await ports.reminders.at(`nudge:${rec.id}:${rec.seq}:1`, nextAwake(rec.turnSince + FIRST_NUDGE, p.profile.settings));
+    // One reminder per seat, so two people whose go it is each get theirs, at their own morning.
+    await ports.reminders.at(`nudge:${rec.id}:${rec.seq}:${seat}:1`, nextAwake(rec.turnSince + FIRST_NUDGE, p.profile.settings));
   }
   void group;
 }
 
-/** Called when a reminder falls due. Does nothing if the game has moved on since. */
+/** Called when a reminder falls due: `nudge:<game>:<seq>:<seat>:<count>`. Does nothing if the game has moved on since. */
 export async function wake(ports: Ports, reminderKey: string) {
-  const [kind, gameId, seqText, countText] = reminderKey.split(':');
-  if (kind !== 'nudge' || !gameId) return;
+  const [kind, gameId, seqText, seatText, countText] = reminderKey.split(':');
+  const seat = Number(seatText);
+  if (kind !== 'nudge' || !gameId || !Number.isInteger(seat)) return;
   const item = await ports.store.get<GameRecord>(key.game(gameId), 'STATE');
   if (!item || item.body.seq !== Number(seqText)) return;
   const rec = item.body;
@@ -375,16 +383,15 @@ export async function wake(ports: Ports, reminderKey: string) {
   const group = await body<GroupInfo>(ports.store, key.group(rec.groupId), 'INFO');
   if (!group) return;
   const count = Number(countText) || 1;
-  for (const seat of game.toAct(rec.state)) {
-    const s = rec.seats[seat]!;
-    const member = group.members.find((m) => m.memberId === s.memberId && m.status === 'active');
-    if (!member || s.bot || s.minded) continue;
-    const profile = await body<Profile>(ports.store, key.person(member.personId), 'PROFILE');
-    if (!profile || profile.settings.dial === 'quiet') continue;
-    ports.live.send(member.personId, { t: 'nudge', groupId: group.id, gameId, text: `Your go in ${game.name}, in ${group.name}.` });
-    // One more the next day, then leave them be. Nobody forfeits.
-    if (count < 2) await ports.reminders.at(`nudge:${gameId}:${rec.seq}:${count + 1}`, nextAwake(ports.clock.now() + DAY, profile.settings));
-  }
+  if (!game.toAct(rec.state).includes(seat)) return;
+  const s = rec.seats[seat]!;
+  const member = group.members.find((m) => m.memberId === s.memberId && m.status === 'active');
+  if (!member || s.bot || s.minded) return;
+  const profile = await body<Profile>(ports.store, key.person(member.personId), 'PROFILE');
+  if (!profile || profile.settings.dial === 'quiet') return;
+  ports.live.send(member.personId, { t: 'nudge', groupId: group.id, gameId, text: `Your go in ${gameName(game, group.kids)}, in ${group.name}.` });
+  // One more the next day, then leave them be. Nobody forfeits.
+  if (count < 2) await ports.reminders.at(`nudge:${gameId}:${rec.seq}:${seat}:${count + 1}`, nextAwake(ports.clock.now() + DAY, profile.settings));
 }
 
 /** The local hour of `time` in a time zone. */

@@ -21,8 +21,8 @@ export async function person(ports: Ports, name: string, opts: { owner?: boolean
     id: ports.ids.id(), name: cleanName(name), owner: !!opts.owner, canStartGroups: !!opts.owner,
     settings: { ...DEFAULT_SETTINGS, ...(opts.timeZone ? { timeZone: opts.timeZone } : {}) }, createdAt: now,
   };
-  const device: Device = { id: ports.ids.id(), personId: p.id, label: 'Test tab', pending: false, groups: 'all', lost: [], createdAt: now, lastSeen: now };
   const token = ports.ids.secret();
+  const device: Device = { id: ports.ids.id(), personId: p.id, label: 'Test tab', pending: false, groups: 'all', lost: [], createdAt: now, lastSeen: now, tokenHash: hash(token) };
   await new Batch()
     .put(null, key.person(p.id), 'PROFILE', p)
     .put(null, key.person(p.id), `DEVICE#${device.id}`, device)

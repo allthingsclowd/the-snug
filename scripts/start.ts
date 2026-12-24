@@ -42,7 +42,7 @@ function wifiAddress(): string {
   return 'localhost';
 }
 
-const server = await startLocal({ data: process.env.SNUG_DATA ?? join(root, 'data'), port, host: '0.0.0.0', web: dist, testPanel: true });
+const server = await startLocal({ data: process.env.SNUG_DATA ?? join(root, 'data'), port, host: '0.0.0.0', web: dist, voice: join(web, 'voice'), testPanel: true });
 const base = `http://${wifiAddress()}:${server.port}`;
 
 console.log('\nThe Snug is open.\n');
@@ -56,7 +56,7 @@ if (server.ownerSecret) {
   console.log(await QRCode.toString(base, { type: 'terminal', small: true }));
 }
 console.log(`Test panel (this Mac only): http://localhost:${server.port}/test`);
-console.log('Messages are not locked end to end yet. Plain Wi-Fi only: no microphone until HTTPS.\n');
+console.log('Messages are not locked end to end yet.\n');
 console.log('Press Ctrl+C to stop.');
 
 const stop = async () => {

@@ -41,3 +41,61 @@ jobs:
           name: screens
           path: test-results/
           retention-days: 14
+
+  # The public server, rehearsed on a throwaway Ubuntu machine with made-up certificates. No AWS account is involved.
+  server:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.x'
+          cache: npm
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.13.5
+          terraform_wrapper: false
+      - run: npm ci
+      - run: shellcheck scripts/deploy.sh infra/server/setup.sh
+      - run: terraform fmt -check -recursive
+        working-directory: infra
+      - run: terraform init -backend=false -input=false && terraform validate && terraform test
+        working-directory: infra
+      - name: Install it as deploy.sh would, twice
+        run: |
+          sudo touch /etc/the-snug.local-certs
+          for release in one two; do
+            scripts/deploy.sh bundle /tmp/snug.tgz
+            sudo mkdir -p /opt/the-snug/releases/$release
+            sudo tar -xzf /tmp/snug.tgz -C /opt/the-snug/releases/$release --no-same-owner
+            sudo bash /opt/the-snug/releases/$release/infra/server/setup.sh install $release https://cards.example
+          done
+      - name: Ask it things
+        run: |
+          ask() { curl -ksS --retry 10 --retry-all-errors --retry-delay 2 --resolve cards.example:443:127.0.0.1 "$@"; }
+          test "$(ask https://cards.example/healthz)" = '{"ok":true}'
+          ask -D - -o /dev/null https://cards.example/ | grep -i strict-transport-security
+          test "$(ask -o /dev/null -w '%{http_code}' https://cards.example/test)" = 404
+          sudo grep -q '^https://cards.example/#/join/' /var/lib/the-snug/owner-link
+          test "$(sudo stat -c '%a %U' /var/lib/the-snug/owner-link)" = '600 the-snug'
+          sudo systemctl start the-snug-backup.service
+          sudo ls -l /var/lib/the-snug/backups
+          systemctl is-active the-snug caddy the-snug-backup.timer
+          ! ss -Hltn | grep ':8080' | grep -v '127.0.0.1:8080'
+          systemd-analyze security the-snug.service --no-pager | tail -1
+          sudo unattended-upgrade --dry-run --debug 2>&1 | grep -i 'allowed origins'
+      - name: Go back to the version before
+        run: |
+          sudo bash /opt/the-snug/current/infra/server/setup.sh rollback
+          test "$(readlink -f /opt/the-snug/current)" = /opt/the-snug/releases/one
+      - if: failure()
+        run: sudo journalctl -u the-snug -u caddy -u the-snug-backup -n 100 --no-pager
+
+  # The container and the Helm chart, in a throwaway cluster. deploy/rehearse.sh is the same practice run as the tutorial's.
+  kubernetes:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: shellcheck deploy/rehearse.sh deploy/restore.sh
+      - run: helm lint --strict deploy/helm/the-snug -f deploy/helm/the-snug/my-values.example.yaml
+      - run: deploy/rehearse.sh

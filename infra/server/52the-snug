@@ -1,0 +1,7 @@
+// Security updates every day, Caddy's own releases with them, and a restart at 05:30 UTC when one needs it.
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+Unattended-Upgrade::Origins-Pattern { "origin=cloudsmith/caddy/stable"; };
+Unattended-Upgrade::Automatic-Reboot "true";
+Unattended-Upgrade::Automatic-Reboot-Time "05:30";
+Dpkg::Options { "--force-confdef"; "--force-confold"; };

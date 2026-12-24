@@ -83,6 +83,26 @@ const blackNote = (card: Card, others: Card[], suit: Suit): string => {
   return higherLost ? ` In black suits the lower numbers win: two beats three, right up to ten, the lowest.` : '';
 };
 
+/** The same in a few words, for the speech bubble: "In clubs and spades, the lower number wins." */
+export function whyTrickShort(trick: Trick, trumps: Suit): string {
+  const card = (trick.plays.find((p) => p.seat === trick.winner) ?? trick.plays[0]!).card;
+  const others = trick.plays.map((p) => p.card).filter((c) => c !== card);
+  const lower = 'In clubs and spades, the lower number wins.';
+  if (isTrump(card, trumps)) {
+    const beaten = others.filter((c) => isTrump(c, trumps));
+    const place = trumpPlace(card, trumps);
+    if (place) return `${capitalise(place)}.`;
+    if (!beaten.length) return 'Any trump beats the other suits.';
+    return blackNote(card, beaten, trumps) ? lower : 'It was the best trump played.';
+  }
+  const suit = suitOf(card);
+  const beaten = others.filter((c) => !isTrump(c, trumps) && suitOf(c) === suit);
+  if (!beaten.length) return `Nobody else played ${oneOf(suit)} or a trump.`;
+  if (blackNote(card, beaten, suit)) return lower;
+  if (suit === 'D' && beaten.some((c) => rankOf(c) === 'A')) return 'The ace of diamonds is the lowest diamond.';
+  return `The best ${oneOf(suit).replace(/^an? /, '')}, and no trumps played.`;
+}
+
 /** Why a finished trick went to who it did ("The jack of hearts won: it's the second-best trump."). */
 export function whyTrick(trick: Trick, trumps: Suit, names: Names): string {
   const won = trick.plays.find((p) => p.seat === trick.winner) ?? trick.plays[0]!;

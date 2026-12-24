@@ -1,5 +1,6 @@
 /** Hash routes, so an invite secret after the # never reaches a server log or a link preview. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Mark } from './ui/cards.tsx';
 import { ApiError, api, goLive, onLive } from './api.ts';
 import { GroupPage } from './screens/Group.tsx';
 import { GroupList } from './screens/Groups.tsx';
@@ -40,7 +41,9 @@ function TopBar({ title, back }: { title: string; back?: string }) {
   return (
     <header className="topbar">
       {back !== undefined && <a className="button quiet back" href={back} aria-label="Back">‹ Back</a>}
+      {back === undefined && <Mark />}
       <h1>{title}</h1>
+      <span id="bar-slot" />
     </header>
   );
 }
@@ -48,6 +51,7 @@ function TopBar({ title, back }: { title: string; back?: string }) {
 export function App() {
   const route = useHash();
   const [me, setMe] = useState<Me | null>(null);
+  const [gameGroup, setGameGroup] = useState<string | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nudge, setNudge] = useState<{ text: string; gameId: string } | null>(null);
@@ -132,7 +136,8 @@ export function App() {
     else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} />;
   } else if (section === 'game' && gameSource) {
     title = 'At the table';
-    body = <GameScreen source={gameSource} slower={slower} />;
+    back = gameGroup ? `#/g/${gameGroup}` : '#/';
+    body = <Table source={gameSource} slower={slower} onLoaded={(t) => setGameGroup(t.groupId ?? null)} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />;
   } else {
     const active = me.groups.filter((g) => !g.waiting);
     // Someone with one group goes straight into it.
@@ -157,16 +162,6 @@ export function App() {
         )}
         {body}
       </main>
-    </>
-  );
-}
-
-function GameScreen({ source, slower }: { source: ReturnType<typeof serverSource>; slower: boolean }) {
-  const [groupId, setGroupId] = useState<string | null>(null);
-  return (
-    <>
-      {groupId && <p><a href={`#/g/${groupId}`}>‹ Back to the group</a></p>}
-      <Table source={source} slower={slower} onLoaded={(t) => setGroupId(t.groupId ?? null)} onLeave={() => go(groupId ? `#/g/${groupId}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />
     </>
   );
 }

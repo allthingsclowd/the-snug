@@ -2,6 +2,8 @@
 import { describe, expect, it } from 'vitest';
 import { QUICK_REPLIES } from '@snug/messages';
 import { ownerInvite } from '../src/core/index.ts';
+import { key } from '../src/core/model.ts';
+import { hash } from '../src/core/people.ts';
 import { HOST, harness } from './harness.ts';
 
 describe('joining', () => {
@@ -17,6 +19,22 @@ describe('joining', () => {
     expect(me.body.owner).toBe(true);
     expect((await h.call(null, 'POST', `/api/invites/${secret}/sit`, {})).status).toBe(404);
     expect(await ownerInvite(h.ports)).toBeNull();
+  });
+
+  it('takes the owner’s name on the first-start link, and carries a new name into their groups', async () => {
+    const h = harness();
+    const secret = (await ownerInvite(h.ports))!;
+    const owner = (await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'Mac', name: '  Pat  ' })).setToken!;
+    expect((await h.call(owner, 'GET', '/api/me')).body.name).toBe('Pat');
+    const g = (await h.call(owner, 'POST', '/api/groups', { name: 'Family' })).body.id;
+    expect((await h.call(owner, 'GET', `/api/groups/${g}`)).body.members.map((m: any) => m.name)).toEqual(['Pat']);
+    expect((await h.call(owner, 'POST', '/api/me', { name: 'Patrick' })).status).toBe(200);
+    expect((await h.call(owner, 'GET', `/api/groups/${g}`)).body.members.map((m: any) => m.name)).toEqual(['Patrick']);
+
+    const other = harness();
+    const s2 = (await ownerInvite(other.ports))!;
+    const t2 = (await other.call(null, 'POST', `/api/invites/${s2}/sit`, { device: 'Mac' })).setToken!;
+    expect((await other.call(t2, 'GET', '/api/me')).body.name).toBe('Owner');
   });
 
   it('uses an invite up only on "Sit down", then waits for the organiser', async () => {
@@ -41,6 +59,33 @@ describe('joining', () => {
     expect((await h.call(mary, 'GET', `/api/groups/${g.id}`)).status).toBe(200);
   });
 
+  it('keeps one person when a signed-in phone opens a second group’s invite', async () => {
+    const h = harness();
+    const pat = await h.person('Pat', { owner: true });
+    const dave = await h.person('Dave', { owner: true });
+    const family = await h.group('Family', pat);
+    const bridge = await h.group('Bridge club', dave);
+    const first = await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Mary' });
+    const mary = (await h.call(null, 'POST', `/api/invites/${first.body.secret}/sit`, { device: 'iPhone' })).setToken!;
+    const waitingInFamily = (await h.call(pat.token, 'GET', `/api/groups/${family.id}`)).body.members.find((m: any) => m.status === 'waiting');
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${waitingInFamily.memberId}/approve`);
+
+    const second = await h.call(dave.token, 'POST', `/api/groups/${bridge.id}/invites`, { name: 'Mary B' });
+    const sit = await h.call(mary, 'POST', `/api/invites/${second.body.secret}/sit`, { device: 'iPhone' });
+    expect(sit.status).toBe(200);
+    expect(sit.body.waiting).toBe(true);
+    expect(sit.setToken).toBeUndefined(); // the same cookie carries on
+    const me = (await h.call(mary, 'GET', '/api/me')).body;
+    expect(me.groups.map((g: any) => [g.name, g.waiting]).sort()).toEqual([['Bridge club', true], ['Family', false]]);
+    expect(me.devices).toHaveLength(1);
+
+    const waitingInBridge = (await h.call(dave.token, 'GET', `/api/groups/${bridge.id}`)).body.members.find((m: any) => m.status === 'waiting');
+    expect(waitingInBridge.name).toBe('Mary B');
+    await h.call(dave.token, 'POST', `/api/groups/${bridge.id}/members/${waitingInBridge.memberId}/approve`);
+    expect((await h.call(mary, 'GET', `/api/groups/${bridge.id}`)).status).toBe(200);
+    expect((await h.call(mary, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+  });
+
   it('refuses invites that have run out', async () => {
     const h = harness();
     const pat = await h.person('Pat', { owner: true });
@@ -48,6 +93,11 @@ describe('joining', () => {
     const { body } = await h.call(pat.token, 'POST', `/api/groups/${g.id}/invites`, { name: 'Mary' });
     await h.skip(8 * 86_400_000);
     expect((await h.call(null, 'POST', `/api/invites/${body.secret}/sit`, {})).status).toBe(404);
+  });
+
+  it('treats a garbled sign-in cookie as signed out', async () => {
+    const h = harness();
+    expect((await h.call(null, 'GET', '/api/me', undefined, { cookie: 'snug=%E0' })).status).toBe(401);
   });
 
   it('lets nobody but the owner start a group', async () => {
@@ -65,7 +115,7 @@ describe('nobody uninvited', () => {
     const dave = await h.person('Dave');
     const family = await h.group('Family', pat, [mary]);
     const lads = await h.group('The Lads', pat, [dave]);
-    const game = await h.call(pat.token, 'POST', `/api/groups/${family.id}/games`, { gameId: 'twenty-five', seats: [family.members.Pat, family.members.Mary, 'gentle'], pace: 'slow' });
+    const game = await h.call(pat.token, 'POST', `/api/groups/${family.id}/games`, { gameId: 'twenty-five', seats: [family.members.Pat, family.members.Mary], pace: 'slow' });
     await h.call(mary.token, 'POST', `/api/groups/${family.id}/messages`, { text: 'Hello all' });
     return { h, pat, mary, dave, family, lads, gameId: game.body.id as string };
   }
@@ -132,7 +182,7 @@ describe('groups stay apart', () => {
     const b = await h.group('The Lads', pat, [dave]);
     const c = await h.group('Cousins', pat, [aoife]);
     for (const [g, other] of [[a, 'Mary'], [b, 'Dave'], [c, 'Aoife']] as const) {
-      await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members[other], 'sharp'], pace: 'live' });
+      await h.call(pat.token, 'POST', `/api/groups/${g.id}/games`, { gameId: 'forty-five', seats: [g.members.Pat, g.members[other]], pace: 'live' });
       await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: `Only for ${other}` });
     }
     const names = { Mary: mary, Dave: dave, Aoife: aoife };
@@ -187,6 +237,7 @@ describe('a new phone', () => {
     // Lost: cut off in one tap.
     await h.call(mary.token, 'POST', `/api/me/devices/${pending.id}/remove`);
     expect((await h.call(tablet, 'GET', '/api/me')).status).toBe(401);
+    expect(await h.ports.store.get(key.token(hash(tablet)), 'DEVICE')).toBeNull();
   });
 });
 
@@ -204,6 +255,10 @@ describe('chat', () => {
     const daves = await h.call(dave.token, 'GET', `/api/groups/${g.id}/messages?with=${g.members.Pat}`);
     expect(daves.body.messages).toEqual([]);
     expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { text: 'x'.repeat(1001) })).status).toBe(400);
+    expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}/read`, { with: g.members.Pat })).status).toBe(200);
+    for (const junk of ['x'.repeat(5000), g.members.Mary, 'nobody']) {
+      expect((await h.call(mary.token, 'POST', `/api/groups/${g.id}/read`, { with: junk })).status).toBe(404);
+    }
     expect((await h.call(pat.token, 'POST', `/api/groups/${g.id}/messages`, { quick: 'kettle' })).body.text).toBe(QUICK_REPLIES.find((q) => q.id === 'kettle')!.text);
   });
 });

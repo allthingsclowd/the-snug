@@ -1,0 +1,40 @@
+[Unit]
+Description=The Snug: tonight's copy of the database
+
+[Service]
+Type=oneshot
+ExecStart=/opt/node/bin/node --disable-warning=ExperimentalWarning scripts/backup.ts
+Nice=10
+User=the-snug
+Group=the-snug
+WorkingDirectory=/opt/the-snug/current
+EnvironmentFile=/etc/the-snug.env
+StateDirectory=the-snug
+StateDirectoryMode=0700
+UMask=0077
+
+# It may write to /var/lib/the-snug and nowhere else, and talk to this machine and nobody else.
+NoNewPrivileges=true
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+ProtectProc=invisible
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+IPAddressDeny=any
+IPAddressAllow=localhost
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @pkey
+SystemCallErrorNumber=EPERM
+# MemoryDenyWriteExecute is left off: Node compiles JavaScript into memory and will not start with it.

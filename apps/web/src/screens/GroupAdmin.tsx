@@ -1,7 +1,8 @@
 /** People in a group, starting a game, and the group's settings. */
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
-import { GAMES } from '@snug/engine';
+import { GAMES, gameName } from '@snug/engine';
+import { GamePicker } from '../ui/GamePicker.tsx';
 import { api } from '../api.ts';
 
 interface Member { memberId: string; name: string; status: string; organiser: boolean }
@@ -134,23 +135,15 @@ export function NewGame({ groupId, onStarted }: { groupId: string; onStarted: (i
   const people = data.members.filter((m) => m.status === 'active');
   const chosen = picked ?? [data.you.memberId];
   const game = GAMES.find((g) => g.id === gameId)!;
-  const total = chosen.length + computers.length;
+  const total = chosen.length + (chosen.length >= 2 ? 0 : computers.length);
   const ok = total >= game.players.min && total <= game.players.max;
 
   return (
     <form className="stack" style={{ maxWidth: '40rem', margin: '0 auto' }} onSubmit={(e) => {
       e.preventDefault();
-      api<{ id: string }>(`/api/groups/${groupId}/games`, { gameId, pace, seats: [...chosen, ...computers] }).then((r) => onStarted(r.id), (err) => setProblem(err.message));
+      api<{ id: string }>(`/api/groups/${groupId}/games`, { gameId, pace, seats: [...chosen, ...(chosen.length >= 2 ? [] : computers)] }).then((r) => onStarted(r.id), (err) => setProblem(err.message));
     }}>
-      <fieldset className="panel">
-        <legend>Which game?</legend>
-        {GAMES.map((g) => (
-          <label key={g.id} className="choice">
-            <input type="radio" name="game" checked={gameId === g.id} onChange={() => setGameId(g.id)} />
-            <span><strong>{g.name}</strong><br /><span className="muted">{g.blurb}</span></span>
-          </label>
-        ))}
-      </fieldset>
+      <GamePicker games={GAMES.filter((g) => g.players.max > 1)} value={gameId} kids={data.group.kids} onChange={setGameId} />
       <fieldset className="panel">
         <legend>Who’s playing?</legend>
         {people.map((m) => (
@@ -159,21 +152,27 @@ export function NewGame({ groupId, onStarted }: { groupId: string; onStarted: (i
             <span>{m.memberId === data.you.memberId ? `${m.name} (you)` : m.name}</span>
           </label>
         ))}
-        <p style={{ marginTop: '0.8rem' }}>Computer players: {computers.length === 0 ? 'none' : computers.map((c) => (c === 'sharp' ? 'sharp' : 'gentle')).join(', ')}</p>
-        <div className="row">
-          <button type="button" onClick={() => setComputers([...computers, 'gentle'])}>+ A gentle computer</button>
-          <button type="button" onClick={() => setComputers([...computers, 'sharp'])}>+ A sharp computer</button>
-          {computers.length > 0 && <button type="button" className="quiet" onClick={() => setComputers(computers.slice(0, -1))}>Take one away</button>}
-        </div>
+        {chosen.length >= 2 ? (
+          <p className="muted" style={{ marginTop: '0.8rem' }}>With two or more of you, it’s people only. The computer only minds a hand for someone who has stepped away.</p>
+        ) : (
+          <>
+            <p style={{ marginTop: '0.8rem' }}>Computer players: {computers.length === 0 ? 'none' : computers.map((c) => (c === 'sharp' ? 'sharp' : 'gentle')).join(', ')}</p>
+            <div className="row">
+              <button type="button" onClick={() => setComputers([...computers, 'gentle'])}>+ A gentle computer</button>
+              <button type="button" onClick={() => setComputers([...computers, 'sharp'])}>+ A sharp computer</button>
+              {computers.length > 0 && <button type="button" className="quiet" onClick={() => setComputers(computers.slice(0, -1))}>Take one away</button>}
+            </div>
+          </>
+        )}
       </fieldset>
       <fieldset className="panel">
         <legend>How fast?</legend>
         <label className="choice"><input type="radio" name="pace" checked={pace === 'live'} onChange={() => setPace('live')} /><span><strong>Now</strong>: everyone at the table together</span></label>
         <label className="choice"><input type="radio" name="pace" checked={pace === 'slow'} onChange={() => setPace('slow')} /><span><strong>Over a few days</strong>: play when it suits you. Reminders wait for your morning</span></label>
       </fieldset>
-      {!ok && <p className="note">{game.name} needs {game.players.min} to {game.players.max} players. You have {total}.</p>}
+      {!ok && <p className="note">{gameName(game, data.group.kids)} needs {game.players.min} to {game.players.max} players. You have {total}.</p>}
       {problem && <p className="error" role="alert">{problem}</p>}
-      <button className="primary wide" disabled={!ok}>Start {game.name} with {total} {total === 1 ? 'player' : 'players'}</button>
+      <button className="primary wide" disabled={!ok}>Start {gameName(game, data.group.kids)} with {total} {total === 1 ? 'player' : 'players'}</button>
     </form>
   );
 }
@@ -216,9 +215,9 @@ export function GroupSettings({ groupId }: { groupId: string }) {
         ))}
         <label className="choice"><input type="checkbox" checked={draft.kids} onChange={(e) => setDraft({ ...draft, kids: e.target.checked })} /><span><strong>Kids in the room</strong>: always clean, whatever else is chosen</span></label>
       </fieldset>
-      {GAMES.map((g) => (
+      {GAMES.filter((g) => g.players.max > 1).map((g) => (
         <details key={g.id} className="panel">
-          <summary><strong>House rules: {g.name}</strong></summary>
+          <summary><strong>House rules: {gameName(g, draft.kids)}</strong></summary>
           {g.options.map((o) => (
             <div key={o.id} style={{ marginTop: '0.8rem' }}>
               <label htmlFor={`${g.id}-${o.id}`}>{o.label}</label>

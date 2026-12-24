@@ -4,8 +4,7 @@ Private card rooms and messages for family and friends. No adverts, no tracking,
 
 Status: Stage 1. Twenty-Five, 45 and 110 play on one Mac, with phones joining over the Wi-Fi.
 
-> **Messages are not end-to-end encrypted yet.** That comes before anyone beyond the owner joins.
-> Plain Wi-Fi only for now: no microphone or HTTPS until a later stage.
+> **Messages are not end-to-end encrypted yet.** Whoever runs the server could read them. Tell the people you invite.
 
 ## Run it
 
@@ -20,6 +19,12 @@ The first time, it prints a one-time owner link: open it on your own phone and t
 
 The test panel at `http://localhost:8080/test` opens only on this Mac. It makes pretend people, opens a tab as
 each, skips time ahead and drops connections. Data lives in `data/`, which git ignores.
+
+## Play from anywhere
+
+[docs/run-your-own.md](docs/run-your-own.md) puts it on a small server with its own HTTPS address, for family elsewhere.
+[docs/kubernetes/tutorial.md](docs/kubernetes/tutorial.md) puts it on your own Kubernetes cluster instead, step by step, and
+[docs/kubernetes/architecture.md](docs/kubernetes/architecture.md) explains how the traffic and the DNS work.
 
 ## Play the computer
 

@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 8095;
+const PORT = Number(process.env.SNUG_E2E_PORT ?? 8095);
 
 export default defineConfig({
   testDir: 'apps/web/e2e',
@@ -12,7 +12,7 @@ export default defineConfig({
   use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: `npm run build --workspace=@snug/web && node apps/web/e2e/serve.ts ${PORT}`,
+    command: `${process.env.SNUG_E2E_BUILT ? '' : 'npm run build --workspace=@snug/web && '}node apps/web/e2e/serve.ts ${PORT}`,
     url: `http://localhost:${PORT}/test`,
     reuseExistingServer: false,
     timeout: 120_000,

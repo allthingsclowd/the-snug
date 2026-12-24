@@ -18,3 +18,15 @@ export const signedOut = (): HttpError => new HttpError(401, 'Please open your i
 export class Clash extends Error {
   override name = 'Clash';
 }
+
+/**
+ * One short log line: what was being done, the kind of error, and where. Never the message, which can quote what
+ * somebody typed, and never a stack trace. `SNUG_DEBUG=1` prints everything, for finding a fault on your own Mac.
+ */
+export function report(doing: string, error: unknown): void {
+  if (process.env.SNUG_DEBUG === '1') return console.error(doing, error);
+  const kind = error instanceof Error ? error.name : typeof error;
+  const code = (error as { code?: unknown } | null)?.code;
+  const at = error instanceof Error ? /([\w.-]+\.[cm]?[jt]s:\d+)(?::\d+)?\)?$/m.exec(error.stack ?? '')?.[1] : undefined;
+  console.error(`${doing}: ${kind}${typeof code === 'string' ? ` ${code}` : ''}${at ? ` at ${at}` : ''}`);
+}
