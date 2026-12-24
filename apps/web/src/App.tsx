@@ -1,6 +1,6 @@
 /** Hash routes, so an invite secret after the # never reaches a server log or a link preview. */
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Mark } from './ui/cards.tsx';
+import { BrandFooter, Mark } from './ui/Brand.tsx';
 import { ApiError, api, goLive, onLive } from './api.ts';
 import { GroupPage } from './screens/Group.tsx';
 import { GroupList } from './screens/Groups.tsx';
@@ -100,6 +100,7 @@ export function App() {
   }, [section, id]);
   const gameSource = useMemo(() => (section === 'game' && id ? serverSource(id) : null), [section, id]);
 
+  const atTable = section === 'game' || (section === 'solo' && id === 'play');
   let title = 'The Snug';
   let back: string | undefined;
   let body: React.ReactNode;
@@ -167,6 +168,7 @@ export function App() {
         )}
         {body}
       </main>
+      {!atTable && <BrandFooter />}
     </>
   );
 }

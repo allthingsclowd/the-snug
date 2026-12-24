@@ -1,7 +1,7 @@
 # Run The Snug for your family
 
-This puts The Snug at <https://cards.craicgpt.ie>, on one small server in Ireland. You need a Mac with Node 22.18 or
-newer, Terraform and the AWS command line, and an AWS login for the account that holds `craicgpt.ie`.
+This puts The Snug at <https://cards.example.com>, on one small server in Ireland. You need a Mac with Node 22.18 or
+newer, Terraform and the AWS command line, and an AWS login for the account that holds `example.com`.
 
 **Cost:** $7 a month plus VAT, and a few cents for snapshots. AWS emails you if it looks like passing $15.
 
@@ -19,11 +19,12 @@ minutes that it doesn't exist.
    aws sts get-caller-identity --query Account --output text
    ```
 
-2. **Say where the cost alarm goes.** Put your email address in place of the example:
+2. **Say what is yours:** your domain, which must already be a Route 53 zone, and where the cost alarm goes:
 
    ```sh
    cd ~/the-snug/infra
-   echo 'budget_email = "you@example.com"' > terraform.tfvars
+   cp -n terraform.tfvars.example terraform.tfvars
+   open -e terraform.tfvars
    ```
 
 3. **Make the server.** Read the plan before the last line: it should say 6 to add, 0 to change, 0 to destroy.
@@ -107,6 +108,6 @@ scripts/deploy.sh backup
 terraform -chdir=infra destroy
 ```
 
-It stops costing anything from then on. `craicgpt.ie` itself isn't touched.
+It stops costing anything from then on. `example.com` itself isn't touched.
 
 Why it is built this way: [infra/README.md](../infra/README.md).

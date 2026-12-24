@@ -5,13 +5,12 @@ variable "region" {
 }
 
 variable "zone" {
-  description = "The Route 53 zone that already exists. It is only read, never changed, apart from the one record added."
+  description = "Your domain: a Route 53 zone that already exists, such as example.com. It is only read, never changed, apart from the one record added."
   type        = string
-  default     = "craicgpt.ie"
 }
 
 variable "host" {
-  description = "The name in front of the zone: cards makes cards.craicgpt.ie."
+  description = "The name in front of the zone: cards makes cards.example.com."
   type        = string
   default     = "cards"
 }

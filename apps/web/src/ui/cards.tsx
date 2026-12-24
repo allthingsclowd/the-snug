@@ -112,18 +112,6 @@ export const GAME_ART: Record<string, [Card, Card, Card]> = {
 };
 
 /** The badge over the door: a heart on a card, in the gilded frame. */
-export function Mark() {
-  return (
-    <svg className="mark" viewBox="0 0 64 64" aria-hidden="true">
-      <defs>
-        <linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#fbe39a" /><stop offset=".5" stopColor="#e9bf4c" /><stop offset="1" stopColor="#9a6f14" /></linearGradient>
-      </defs>
-      <rect x="13" y="6" width="38" height="52" rx="6" fill="#fffaf0" stroke="url(#g)" strokeWidth="3" transform="rotate(-8 32 32)" />
-      <path transform="translate(19 18) scale(.26)" d={PATHS.H} fill="#9d1c32" />
-    </svg>
-  );
-}
-
 /** Seat colours: distinct, and dark enough for white letters. */
 const SEAT_COLOURS = ['#9d1c32', '#1f5f8b', '#7a4d0f', '#5b3a87', '#1e6b52', '#8a3b5c', '#3f5f1d', '#2f4a5f', '#8b4513', '#4b3b2b'];
 export const seatColour = (seat: number): string => SEAT_COLOURS[seat % SEAT_COLOURS.length]!;

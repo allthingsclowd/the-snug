@@ -22,7 +22,7 @@ flowchart TB
             disk[("Volume<br/>snug.sqlite")]
         end
     end
-    phone -. "1 where is cards.craicgpt.ie?" .-> r53
+    phone -. "1 where is cards.example.com?" .-> r53
     phone == "2 HTTPS" ==> router == "3" ==> edge == "4 HTTPS again" ==> lb == "5 HTTP" ==> pod --- disk
     svc -. "tells Traefik which pod" .-> lb
 ```
@@ -40,7 +40,7 @@ Mary, in another country, plays a card.
 
 | Hop | From → to | Protected by | What happens |
 |---|---|---|---|
-| 1 | Phone → public DNS | – | "Where is `cards.craicgpt.ie`?" → `203.0.113.10` |
+| 1 | Phone → public DNS | – | "Where is `cards.example.com`?" → `203.0.113.10` |
 | 2 | Phone → router | HTTPS | The router has one rule: anything on port 443 goes to the front door. Every other port is shut |
 | 3 | Router → front door | same HTTPS | The router rewrites the destination to `192.168.1.10` and passes the packets on, still sealed |
 | 4 | Front door → cluster | **new** HTTPS | The front door unseals the request, checks the name, and seals it again for the cluster |
@@ -60,14 +60,14 @@ A certificate proves a name. Each HTTPS hop needs its own.
 
 | | The public one | The one inside |
 |---|---|---|
-| Name on it | `cards.craicgpt.ie` | a home-network name, such as `snug.lab.example.com` |
+| Name on it | `cards.example.com` | a home-network name, such as `snug.lab.example.com` |
 | Shown by | the front door | the cluster's Traefik |
 | Checked by | every phone | the front door |
 | How it's proved | **TLS-ALPN-01**: Let's Encrypt calls the address on port 443 and the front door answers | **DNS-01**: cert-manager puts a code in public DNS and Let's Encrypt reads it |
 | Needs | DNS pointing home **first**, port 443 open | a key that may write DNS codes. Nothing has to be reachable |
 
 So the front door asks the cluster for a connection under one name (the *SNI*, on the outside of the envelope) while the
-request inside still says `Host: cards.craicgpt.ie`. The front door checks the first; the cluster's Traefik and the
+request inside still says `Host: cards.example.com`. The front door checks the first; the cluster's Traefik and the
 game check the second.
 
 ### Live moves: the WebSocket
@@ -154,17 +154,17 @@ DNS turns names into addresses. Three separate systems are involved, and most co
 sequenceDiagram
     participant P as Phone
     participant R as Phone company's resolver
-    participant IE as .ie servers
-    participant Z as craicgpt.ie zone (Route 53)
-    P->>R: cards.craicgpt.ie?
-    R->>IE: who looks after craicgpt.ie?
+    participant IE as .com servers
+    participant Z as example.com zone (Route 53)
+    P->>R: cards.example.com?
+    R->>IE: who looks after example.com?
     IE-->>R: these four Route 53 servers (NS records)
-    R->>Z: cards.craicgpt.ie?
+    R->>Z: cards.example.com?
     Z-->>R: A 203.0.113.10, keep for 300 seconds
     R-->>P: 203.0.113.10
 ```
 
-- One **A record** does the job: `cards.craicgpt.ie → the home's public address`. The website on `craicgpt.ie` is a
+- One **A record** does the job: `cards.example.com → the home's public address`. The website on `example.com` is a
   different record in the same zone and isn't touched.
 - The **TTL** is how long others may remember the answer. Five minutes means a move to another server takes five minutes
   to reach everyone.
@@ -191,7 +191,7 @@ the node's normal resolver. The Snug asks it nothing.
 
 At home, a phone on the Wi-Fi asks the same public DNS and gets the same public address: its own router's. The packet has
 to go out and turn straight back in, a *hairpin*. Some routers do that and some don't. If the game works on mobile data
-but not on your Wi-Fi, this is why. The cure is a DNS entry on the home router saying `cards.craicgpt.ie` is
+but not on your Wi-Fi, this is why. The cure is a DNS entry on the home router saying `cards.example.com` is
 `192.168.1.10`, the front door. The certificate still matches, because the name hasn't changed.
 
 The certificate for the inside hop uses DNS too, but only as a noticeboard: Let's Encrypt reads a code from a public TXT
@@ -218,8 +218,8 @@ Work inwards. The first one that fails is where to look.
 
 | Ask | If it fails |
 |---|---|
-| `dig +short cards.craicgpt.ie` | No address: the DNS record. An old address: wait for the TTL |
-| `curl -I https://cards.craicgpt.ie/` from mobile data | No connection: the router, or the front door VM. Certificate error: the front door's certificate |
+| `dig +short cards.example.com` | No address: the DNS record. An old address: wait for the TTL |
+| `curl -I https://cards.example.com/` from mobile data | No connection: the router, or the front door VM. Certificate error: the front door's certificate |
 | The same, but `502`, `503` or `504` | The front door is fine and can't reach a healthy cluster |
 | `404 page not found` in plain text | One of the Traefiks doesn't know the name: look at the route, then at `kubectl get ingress` |
 | `{"error":"Not here"}` | It reached the game, which was told a different address: check `host` in your values |

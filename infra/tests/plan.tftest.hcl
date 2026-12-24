@@ -2,6 +2,7 @@
 mock_provider "aws" {}
 
 variables {
+  zone         = "example.com"
   budget_email = "mary@example.com"
 }
 
@@ -19,8 +20,8 @@ run "opens_the_web_and_nothing_else" {
   }
 
   assert {
-    condition     = aws_route53_record.cards.name == "cards.craicgpt.ie" && aws_route53_record.cards.type == "A"
-    error_message = "The record must be cards.craicgpt.ie."
+    condition     = aws_route53_record.cards.name == "cards.example.com" && aws_route53_record.cards.type == "A"
+    error_message = "The record must be cards.example.com."
   }
 
   assert {

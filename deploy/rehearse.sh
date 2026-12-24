@@ -56,10 +56,12 @@ helm repo add traefik https://traefik.github.io/charts --force-update >/dev/null
 IMAGE=docker.io/traefik:$(helm show chart traefik/traefik --version "$TRAEFIK_CHART" | awk '$1 == "appVersion:" { print $2 }')
 docker pull -q "$IMAGE" >/dev/null
 docker save "$IMAGE" | docker exec -i "$CLUSTER-control-plane" ctr -n k8s.io images import - >/dev/null
-helm install traefik traefik/traefik --version "$TRAEFIK_CHART" -n traefik --create-namespace --wait --timeout 5m \
+helm install traefik traefik/traefik --version "$TRAEFIK_CHART" -n traefik --create-namespace \
   --set service.type=NodePort --set ports.websecure.nodePort=30443 \
   --set service.spec.externalTrafficPolicy=Local \
-  --set "ports.websecure.forwardedHeaders.trustedIPs={$OUTSIDE}" >/dev/null ||
+  --set "ports.websecure.forwardedHeaders.trustedIPs={$OUTSIDE}" >/dev/null
+# Kubernetes is asked whether it's up, here and below: Helm's own --wait has sat for five minutes beside a running pod.
+kubectl -n traefik rollout status deploy/traefik --timeout=5m >/dev/null ||
   { kubectl -n traefik get pods,events >&2; exit 1; }
 
 echo '4. The Snug'
@@ -72,9 +74,10 @@ kubectl -n the-snug create secret tls the-snug-tls --key "$TMP/key" --cert "$TMP
 cp "$TMP/crt" "$CERT"
 rm -rf "$TMP"
 install() {
-  helm upgrade --install snug deploy/helm/the-snug -n the-snug --wait --timeout 3m \
+  helm upgrade --install snug deploy/helm/the-snug -n the-snug \
     --set host="$HOST" --set ingress.tls.name="$INSIDE" --set image.repository=the-snug --set image.tag=rehearsal --set image.pullPolicy=Never \
     --set "trustedProxies={$PODS,$OUTSIDE}" --set 'ingress.annotations.traefik\.ingress\.kubernetes\.io/router\.entrypoints=websecure' "$@" >/dev/null
+  kubectl -n the-snug rollout status deploy/snug --timeout=3m >/dev/null || bad 'the game did not start'
 }
 install
 

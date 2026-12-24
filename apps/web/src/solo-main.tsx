@@ -1,6 +1,6 @@
 /** The stand-alone play-the-computer page: one file, no server. Later the public demo. */
 import { StrictMode, useEffect, useMemo, useState } from 'react';
-import { Mark } from './ui/cards.tsx';
+import { BrandFooter, Mark } from './ui/Brand.tsx';
 import { createRoot } from 'react-dom/client';
 import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
@@ -41,6 +41,7 @@ function Solo() {
         <span id="bar-slot" />
       </header>
       <main>{body}</main>
+      {section !== 'play' && <BrandFooter />}
     </>
   );
 }

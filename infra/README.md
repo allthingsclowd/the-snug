@@ -7,7 +7,7 @@ this page says what is here and why.
 |---|---|---|
 | Server | Ubuntu 24.04 LTS (`ubuntu_24_04`), 1 GB memory, 2 vCPUs, 40 GB disk, 2 TB transfer (`micro_3_0`) | $7 |
 | Address | A static IPv4 address | nothing while attached |
-| Name | One `A` record, `cards`, in the existing `craicgpt.ie` zone, which is read and otherwise left alone | nothing extra |
+| Name | One `A` record, `cards`, in the existing `example.com` zone, which is read and otherwise left alone | nothing extra |
 | Snapshots | One a day at 04:00 UTC, the last seven kept | $0.05 a GB stored: cents |
 | Alarm | An email if Lightsail reaches, or looks like reaching, $15 in a month | nothing |
 

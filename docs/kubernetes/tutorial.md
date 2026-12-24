@@ -1,7 +1,7 @@
 # Put The Snug on your own Kubernetes cluster
 
 You'll build the game into a container, practise in a throwaway cluster on your Mac, then run it on a Raspberry Pi with
-Helm and open it to the family at <https://cards.craicgpt.ie>. Each part says what to type, what you should see, and why.
+Helm and open it to the family at <https://cards.example.com>. Each part says what to type, what you should see, and why.
 
 The [architecture guide](architecture.md) has the pictures: how traffic flows and how DNS works.
 
@@ -188,7 +188,7 @@ A Pi can't reach into your Mac, so the image goes to a **registry**, a library o
 
    ```sh
    INSIDE=snug.lab.example.com; LB=192.168.1.20
-   curl --resolve $INSIDE:443:$LB -H 'Host: cards.craicgpt.ie' https://$INSIDE/healthz
+   curl --resolve $INSIDE:443:$LB -H 'Host: cards.example.com' https://$INSIDE/healthz
    ```
 
    `{"ok":true}` means everything inside the house works. There's no `-k`, so the certificate was checked too.
@@ -197,10 +197,10 @@ A Pi can't reach into your Mac, so the image goes to a **registry**, a library o
 
 In this order. Each step needs the one before.
 
-1. **DNS.** One A record: `cards.craicgpt.ie` → your home's public address, TTL 300. Check:
+1. **DNS.** One A record: `cards.example.com` → your home's public address, TTL 300. Check:
 
    ```sh
-   dig +short cards.craicgpt.ie
+   dig +short cards.example.com
    ```
 
 2. **The front door.** Add a route for the name: to the cluster's Traefik over HTTPS, checking for the inside name, with a
@@ -215,13 +215,13 @@ In this order. Each step needs the one before.
    # In its routes
    http:
      routers:
-       snug: {rule: "Host(`cards.craicgpt.ie`)", entryPoints: [websecure], service: snug, tls: {certResolver: own}}
+       snug: {rule: "Host(`cards.example.com`)", entryPoints: [websecure], service: snug, tls: {certResolver: own}}
      services:
        snug:
          loadBalancer:
            serversTransport: snug
            servers: [{url: "https://192.168.1.20"}]
-           healthCheck: {path: /healthz, hostname: cards.craicgpt.ie}
+           healthCheck: {path: /healthz, hostname: cards.example.com}
      serversTransports:
        snug: {serverName: snug.lab.example.com}
    ```
@@ -229,7 +229,7 @@ In this order. Each step needs the one before.
    DNS has to come first, because Let's Encrypt calls the name to check it's yours. If it fails, wait and read the log
    before trying again: five failures in an hour and it stops listening for a while.
 
-3. **Try it from outside.** Turn the Wi-Fi off on your phone and open <https://cards.craicgpt.ie>.
+3. **Try it from outside.** Turn the Wi-Fi off on your phone and open <https://cards.example.com>.
 
 ## Part 5. Sit down
 

@@ -1,1 +1,28 @@
-{ "name": "The Snug", "short_name": "The Snug", "start_url": "/", "display": "standalone", "background_color": "#1d3a2c", "theme_color": "#1d3a2c", "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml" }] }
+{
+  "name": "The Snug",
+  "short_name": "The Snug",
+  "description": "Private card rooms for family and friends.",
+  "id": "/",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#143528",
+  "theme_color": "#1d3a2c",
+  "icons": [
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
