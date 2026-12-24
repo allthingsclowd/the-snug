@@ -45,6 +45,57 @@ describe('starting a group', () => {
   });
 });
 
+describe('a phone that replaced a lost one', () => {
+  async function replaced() {
+    const s = await setup();
+    const { h, pat, mary } = s;
+    // Dave ends up in Bridge only, on a new phone.
+    const g = await h.group('Bridge', pat, [s.dave]);
+    const dave2 = (await h.call(pat.token, 'POST', `/api/groups/${g.id}/members/${g.members.Dave}/new-phone`)).body.secret;
+    const phone = (await h.call(null, 'POST', `/api/invites/${dave2}/sit`, { device: 'New phone' })).setToken!;
+    const [asked] = (await h.call(pat.token, 'GET', `/api/groups/${g.id}/phones`)).body;
+    expect((await h.call(phone, 'POST', '/api/groups', { name: 'Too soon' })).status).toBe(403);
+    await h.call(pat.token, 'POST', `/api/groups/${g.id}/members/${g.members.Dave}/phones/${asked.phone}/confirm`);
+    await h.call(mary.token, 'POST', `/api/groups/${s.cousins.id}/members/${s.cousins.members.Dave}/remove`);
+    return { ...s, phone, lost: s.dave.token };
+  }
+
+  it('can start a group, which the lost one can’t reach', async () => {
+    const { h, phone, lost } = await replaced();
+    expect((await h.call(phone, 'GET', '/api/me')).body.canStartGroups).toBe(true);
+    const made = await h.call(phone, 'POST', '/api/groups', { name: 'Mine' });
+    expect(made.status).toBe(200);
+    expect((await h.call(phone, 'GET', `/api/groups/${made.body.id}`)).body.you.organiser).toBe(true);
+    expect((await h.call(lost, 'GET', `/api/groups/${made.body.id}`)).status).toBe(404);
+  });
+
+  it('leaves the lost one unable to start any', async () => {
+    const { h, lost } = await replaced();
+    expect((await h.call(lost, 'GET', '/api/me')).body.canStartGroups).toBe(false);
+    expect((await h.call(lost, 'POST', '/api/groups', { name: 'Finders keepers' })).status).toBe(403);
+  });
+});
+
+describe('an organiser who has been put out', () => {
+  it('can’t get back in with a link they kept, or a phone already waiting', async () => {
+    const { h, pat, mary, dave, cousins } = await setup();
+    const at = `/api/groups/${cousins.id}`;
+    const newPhone = async () => (await h.call(mary.token, 'POST', `${at}/members/${cousins.members.Dave}/new-phone`)).body.secret;
+    const [kept, opened] = [await newPhone(), await newPhone()];
+    const join = (await h.call(mary.token, 'POST', `${at}/invites`, { name: 'Aoife', life: 'week' })).body.secret;
+    await h.call(null, 'POST', `/api/invites/${opened}/sit`, { device: 'Mary’s other phone' });
+    const [waiting] = (await h.call(mary.token, 'GET', `${at}/phones`)).body;
+    await h.call(pat.token, 'POST', `${at}/members/${cousins.members.Mary}/remove`);
+    for (const link of [kept, join]) {
+      expect((await h.call(null, 'GET', `/api/invites/${link}`)).status).toBe(404);
+      expect((await h.call(null, 'POST', `/api/invites/${link}/sit`, { device: 'x' })).status).toBe(404);
+    }
+    expect((await h.call(dave.token, 'GET', `${at}/phones`)).body).toEqual([]);
+    expect((await h.call(dave.token, 'POST', `${at}/members/${cousins.members.Dave}/phones/${waiting.phone}/confirm`)).status).toBe(404);
+    expect((await h.call(dave.token, 'GET', at)).status).toBe(200);
+  });
+});
+
 describe('the owner of The Snug', () => {
   it('sees who is in every group, and nothing they say or play', async () => {
     const { h, pat, mary, cousins } = await setup();
@@ -83,7 +134,11 @@ describe('the owner of The Snug', () => {
     const { h, pat, mary, cousins } = await setup();
     const { secret } = (await h.call(mary.token, 'POST', `/api/groups/${cousins.id}/invites`, { name: 'Aoife' })).body;
     await h.call(mary.token, 'POST', `/api/groups/${cousins.id}/messages`, { text: 'Anyone there?' });
-    for (const who of ['Dave', 'Mary']) expect((await h.call(pat.token, 'POST', `/api/groups/${cousins.id}/members/${cousins.members[who]}/remove`)).status).toBe(200);
+    const out = (who: string, body?: object) => h.call(pat.token, 'POST', `/api/groups/${cousins.id}/members/${cousins.members[who]}/remove`, body);
+    expect((await out('Dave')).status).toBe(200);
+    // Not by surprise: Pat may have been looking at a page from before Dave went.
+    expect((await out('Mary')).status).toBe(409);
+    expect((await out('Mary', { close: true })).status).toBe(200);
     expect((await h.call(pat.token, 'GET', '/api/all-groups')).body.map((g: any) => g.name)).toEqual(['Family']);
     expect((await h.call(null, 'GET', `/api/invites/${secret}`)).status).toBe(404);
     expect(await h.ports.store.query(key.group(cousins.id), '')).toEqual([]);
@@ -111,7 +166,7 @@ describe('the owner of The Snug', () => {
     expect((await h.call(phone, 'GET', '/api/all-groups')).status).toBe(404);
     expect((await h.call(phone, 'POST', `/api/groups/${cousins.id}/members/${cousins.members.Dave}/remove`)).status).toBe(403);
     expect((await h.call(phone, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/remove`)).status).toBe(404);
-    expect((await h.call(phone, 'GET', '/api/me')).body).toMatchObject({ owner: false, canStartGroups: false });
+    expect((await h.call(phone, 'GET', '/api/me')).body).toMatchObject({ owner: false });
   });
 
   it('is told of a first group like any other, from the first-start link', async () => {
