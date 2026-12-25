@@ -448,12 +448,12 @@ for (const [phone, viewport] of Object.entries({ 'a small iPhone in Safari': { w
 test('the computers play one card at a time, at a pace people can follow, from the very first card', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 440, height: 760 } });
   const page = await context.newPage();
-  // Note when each card lands on the table.
+  // Note when each card played lands on the table. The turned-up card lies there already.
   await page.addInitScript(() => {
     const w = window as unknown as { landed: { at: number; on: number }[] };
     w.landed = [];
     new MutationObserver((ms) => {
-      if (ms.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && n.matches('.trick figure') && !n.textContent?.includes('Turned up')))) w.landed.push({ at: performance.now(), on: document.querySelectorAll('.trick figure').length });
+      if (ms.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && n.matches('.trick figure:not(.turned-up)')))) w.landed.push({ at: performance.now(), on: document.querySelectorAll('.trick figure:not(.turned-up)').length });
     }).observe(document, { childList: true, subtree: true });
   });
   // Who leads is random: deal until the computers have at least two cards to play before you.
