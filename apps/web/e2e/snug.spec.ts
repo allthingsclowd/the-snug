@@ -177,6 +177,40 @@ for (const [rule, options] of [['you may keep the ace quiet', {}], ['you must ow
   });
 }
 
+test('the turned-up card stays in sight until it is too late to take it', async ({ page }) => {
+  // You dealt and hold the ace of trumps, the two of clubs is turned up, and Biddy has led the five.
+  const hands: Card[][] = [['AC', '4C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H']];
+  const state: spoilFive.State = { ...holdingTheAce(), dealer: 0, turnUp: '2C', hands, trick: [{ seat: 1, card: '5C' }] };
+  const hand = page.getByRole('region', { name: 'Your hand' });
+  const table = page.getByRole('group', { name: 'On the table' });
+  const turnedUp = table.getByRole('figure', { name: 'Turned up' }).getByRole('img', { name: '2 of clubs' });
+  const led = table.getByRole('figure', { name: 'Biddy' }).getByRole('img', { name: '5 of clubs' });
+
+  // Asked about it with a card already played, you can see both and tell which is which.
+  await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+  await expect(page.getByText('You have the ace. Take the two of clubs?')).toBeVisible();
+  await expect(led).toBeVisible();
+  await expect(turnedUp).toBeVisible();
+
+  // Once it's yours, it is in your hand and no longer on the table.
+  await page.getByRole('button', { name: 'Yes, take it' }).click();
+  await expect(turnedUp).toBeVisible();
+  await hand.getByRole('button', { name: '6 of hearts' }).click();
+  await page.getByRole('button', { name: 'Give up the six of hearts and take the two of clubs' }).click();
+  await expect(hand.getByRole('button', { name: '2 of clubs' })).toBeVisible();
+  await expect(turnedUp).toHaveCount(0);
+  await expect(led).toBeVisible();
+
+  // Left there, it stays until everyone has played.
+  await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(turnedUp).toBeVisible();
+  await hand.getByRole('button', { name: '4 of clubs' }).click();
+  await page.getByRole('button', { name: 'Play the four of clubs' }).click();
+  await expect(table.getByRole('img', { name: '4 of clubs' })).toBeVisible();
+  await expect(turnedUp).toHaveCount(0);
+});
+
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {
   const { people, groupId } = await setUp(request, ['Pat', 'Mary'], 'Slow coaches');
   const pat = await openAs(browser, request, people[0]!);
