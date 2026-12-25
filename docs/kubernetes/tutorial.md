@@ -247,7 +247,7 @@ Send it to your own phone, open it in Safari or Chrome and tap **Sit down**. The
 
 People in a group can talk while they play once its organiser ticks **Voice chat** in the group's settings. On the same Wi-Fi
 that's all it takes. Phones in different homes need a *STUN* server, which tells each one the address the internet sees it at.
-Name one in your values, as `my-values.example.yaml` does, and run the `helm upgrade` line again:
+If you want one, name it in `my-values.yaml` and run the `helm upgrade` line again:
 
 ```yaml
 voiceChat:

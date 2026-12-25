@@ -117,12 +117,15 @@ open ports. The Snug gives each phone a password for it that lasts twelve hours,
 ```sh
 turnserver -n --listening-ip=$IP --relay-ip=$IP --no-udp --no-tls --realm=snug \
   --use-auth-secret --static-auth-secret=$SECRET \
-  --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip=$IP --no-multicast-peers
+  --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip=$IP --no-multicast-peers --no-tcp-relay
 ```
 
-**Keep the last line.** Without it, anyone in a voice chat could use the relay to reach other machines on your network. With it
-the relay talks only to itself, and that's enough, because then both phones go through it. This is tried with the two browsers
-on one machine and the relay in a container; putting it behind the front door on port 443 isn't tried yet.
+**Keep the last line, and give the relay a container or a machine of its own.** Anyone in a voice chat has a password for the
+relay, and could ask it to pass on more than voices. The last line stops it reaching any address but its own, which is all two
+phones need when both go through it. Its own address is still open to them, so nothing else should be listening there.
+
+This is tried with two browsers on one machine and the relay in a container. Putting it behind the front door on port 443 isn't
+tried yet.
 
 ### Who is really calling?
 

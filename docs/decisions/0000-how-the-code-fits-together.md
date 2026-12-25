@@ -47,7 +47,9 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
   group. The others' phones hang up on whoever the server says has gone.
 - Each phone has a connection to each of the others, so eight people is the most. Of any two, the one that joined later makes
   the connection; if it breaks, the same phone makes a new one from nothing.
-- Every microphone starts off. Only a tap turns one on.
+- Every microphone starts off, and only a tap turns one on. It goes off by itself when The Snug is out of sight or the phone
+  takes it for a call. Back within a minute it comes on again; after that it takes another tap.
+- What the screen says about a microphone comes from the microphone. The server's word is for the others, and can be late.
 
 ## Secrets
 
