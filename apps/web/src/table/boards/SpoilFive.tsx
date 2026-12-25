@@ -85,7 +85,10 @@ function Hand({ view, yourGo, busy, send }: Props) {
   const bids = offers.filter((o) => o.t === 'bid' || o.t === 'take');
   const canPass = offers.some((o) => o.t === 'pass');
   const trumpsOffers = offers.flatMap((o) => (o.t === 'trumps' ? [o as { t: 'trumps'; suit: Suit }] : []));
-  const canKeep = offers.some((o) => o.t === 'keep');
+  /** The "you must say so" house rule: leaving the turned-up card has to be said, so there is no quiet "No". */
+  const mustSay = offers.some((o) => o.t === 'keep');
+  /** The ace itself is turned up, and yours to take because you dealt. */
+  const aceUp = view.turnUp !== null && rankOf(view.turnUp) === 'A';
   const chosen = selected[0];
 
   function tap(card: Card) {
@@ -147,10 +150,10 @@ function Hand({ view, yourGo, busy, send }: Props) {
 
         {yourGo && robs.length > 0 && view.turnUp && robAsked === 'ask' && (
           <div className="rob">
-            <p className="center">You have the ace. Take {the(view.turnUp)}?</p>
+            <p className="center">{aceUp ? `You turned up ${the(view.turnUp)}. Take it?` : `You have the ace. Take ${the(view.turnUp)}?`}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => { setRobAsked('pick'); setSelected([]); }}>Yes, take it</button>
-              <button type="button" onClick={() => setRobAsked('no')}>No</button>
+              {!mustSay && <button type="button" onClick={() => setRobAsked('no')}>No</button>}
             </div>
           </div>
         )}
@@ -160,11 +163,11 @@ function Hand({ view, yourGo, busy, send }: Props) {
             <button type="button" className="primary" disabled={!chosen || busy} onClick={() => chosen && send({ t: 'rob', discard: chosen })}>
               {chosen ? `Give up ${the(chosen)} and take ${the(view.turnUp)}` : 'Pick a card first'}
             </button>
-            <button type="button" onClick={() => { setRobAsked('no'); setSelected([]); }}>Don’t take it</button>
+            <button type="button" onClick={() => { setRobAsked(mustSay ? 'ask' : 'no'); setSelected([]); }}>Don’t take it</button>
           </>
         )}
-        {yourGo && canKeep && (
-          <button type="button" onClick={() => send({ t: 'keep' })}>I have the ace. Leave the turned-up card there</button>
+        {mustSay && !giving && (
+          <button type="button" onClick={() => send({ t: 'keep' })}>{aceUp ? 'Leave the ace there' : 'I have the ace. Leave the turned-up card there'}</button>
         )}
 
         {yourGo && playable.size > 0 && !giving && (
