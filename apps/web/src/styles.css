@@ -1014,6 +1014,17 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talk-mark.speaking, .talkers .speaking .talk-mark { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px var(--speaking-glow); animation: speaking 0.7s ease-in-out infinite alternate; }
 @keyframes speaking { to { box-shadow: 0 0 0 7px var(--speaking-glow); } }
 .play .talk-mark { position: absolute; top: -0.3rem; right: -0.15rem; z-index: 1; }
+/* At most tables it stands where the initial was, beside the score and never over it. */
+.play .seat .talk-mark { position: static; grid-area: 1 / 1; }
+.play .seat:has(.talk-mark) .avatar { display: none; }
+.play .seats .seat:has(.talk-mark) { grid-template-columns: auto auto; }
+.play .seats .seat:has(.talk-mark) .pts { grid-column: 2; position: relative; z-index: 1; }
+.play .seat:not(:has(.pts)) .talk-mark { grid-column: 1 / -1; justify-self: center; }
+/* Four figures of chips leave it less room, and so do the notes on people's foreheads. */
+.table:is([aria-label^='Pontoon'], [aria-label^='Texas']) .seat:has(.talk-mark) { gap: 0 0.1rem; }
+.table:is([aria-label^='Pontoon'], [aria-label^='Texas']) .seat:has(.talk-mark) .pts { font-size: max(14px, 0.8rem); }
+.table:is([aria-label^='Pontoon'], [aria-label^='Texas']) .talk-mark { width: 1.05rem; }
+.play li:has(.wai-note) .talk-mark { width: 1.1rem; top: -0.35rem; right: -0.2rem; }
 
 .talkers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .talkers li { display: flex; align-items: center; gap: 0.7rem; padding: 0.35rem 0.7rem; border-radius: 12px; background: #f4ead0; }
