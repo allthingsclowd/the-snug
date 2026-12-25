@@ -126,6 +126,11 @@ button:disabled { opacity: 0.55; cursor: not-allowed; }
 .error { background: #fde8e8; color: #6b0f1a; border-left: 6px solid var(--oxblood); padding: 0.6rem 0.8rem; border-radius: 10px; }
 .note { background: rgba(233, 191, 76, 0.16); border: 1px solid rgba(233, 191, 76, 0.5); border-left: 6px solid var(--gold); padding: 0.7rem 0.9rem; border-radius: 12px; }
 .panel .note { background: #fbf1d2; color: var(--ink); }
+.notices { display: grid; gap: 0.6rem; margin-bottom: 1rem; }
+.notices:empty { display: none; }
+/* At the table they lie over the top of it. Making room for them would push the cards off the screen. */
+#root:has(.play) .notices { position: relative; z-index: 9; height: 0; margin: 0; }
+#root:has(.play) .notices .note { background: linear-gradient(rgba(233, 191, 76, 0.16), rgba(233, 191, 76, 0.16)), var(--wall); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5); }
 
 label { display: block; font-weight: 700; margin-bottom: 0.3rem; }
 input, select, textarea {
@@ -996,7 +1001,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talk-count { position: absolute; top: -0.3rem; right: -0.3rem; min-width: 1.35rem; padding: 0 0.3rem; border-radius: 999px; background: var(--gold); color: #2a1a03; font-size: 0.8rem; line-height: 1.35rem; }
 .talk-button.on .talk-count { box-shadow: 0 0 0 2px var(--wall); }
 .talk-count.speaking, .talk-button.on .talk-count.speaking { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px var(--speaking-glow); }
-.talk-stopped { flex-wrap: nowrap; justify-content: space-between; margin-bottom: 0.6rem; }
+.talk-stopped { flex-wrap: nowrap; justify-content: space-between; }
 .talk-stopped button { flex: none; }
 .talk-card { justify-content: flex-start; gap: 0.9rem; margin-top: 0.6rem; border-radius: var(--radius); text-align: left; }
 .talk-card svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--gold-hi); }

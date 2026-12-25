@@ -37,7 +37,7 @@ function whoIsIn(people: Talker[], me: string | null = null): string {
  * up as one of them speaks.
  */
 export function TalkButton({ here, groupId, atTable, nameOf }: {
-  /** The group whose page or table this is. */
+  /** The group whose page or table this is. Null while that isn't known yet, or if it's nobody's. */
   here: string | null;
   /** The same, if it has voice chat. */
   groupId: string | null;
@@ -50,8 +50,8 @@ export function TalkButton({ here, groupId, atTable, nameOf }: {
     if (t.blocked) return <button type="button" className="talk-button on" aria-label="Hear the voice chat" onClick={hearEveryone}><Phone /></button>;
     const others = (t.talking[t.groupId]?.people ?? []).filter((p) => p.id !== t.id);
     const now = t.mic ? 'on' : 'off';
-    // Another group's table is no place to talk to this one by mistake, so there it opens the sheet, which says whose it is.
-    const itself = atTable && !t.listenOnly && (!here || here === t.groupId);
+    // Any other table is no place to talk to this group by mistake, so there it opens the sheet, which says whose it is.
+    const itself = atTable && !t.listenOnly && here === t.groupId;
     const count = others.length ? `, ${others.length} ${others.length === 1 ? 'other' : 'others'} in the voice chat` : '';
     return (
       <button

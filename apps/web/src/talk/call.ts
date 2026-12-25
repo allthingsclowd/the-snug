@@ -252,6 +252,8 @@ function closePeers(v: Visit): void {
  * changes can't arrive the wrong way round: one made while it's on its way is sent straight after.
  */
 async function beat(v: Visit): Promise<void> {
+  // After goodbye, "still here" would be taken for somebody new.
+  if (visit !== v) return;
   if (v.beating) {
     v.beatAgain = true;
     return;
