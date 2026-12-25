@@ -40,14 +40,19 @@ function LastTrick({ view, name }: Props) {
   );
 }
 
+/** The turned-up card lies left of the cards played, in sight for as long as somebody could still take it. */
+const turnedUp = (view: View): Card | null =>
+  view.phase !== 'over' && !view.tricks.length && (view.robber === null || !view.trick.length) ? view.turnUp : null;
+/** How many cards there are to see on the table. */
+const lying = (view: View): number => view.trick.length + (turnedUp(view) ? 1 : 0);
+
 function Middle(props: Props) {
   const { view, name } = props;
+  const up = turnedUp(view);
   return (
     <>
-    <div className={`trick${view.trick.length > 5 ? ' many' : ''}`} role="group" aria-label="On the table">
-      {view.trick.length === 0 && view.turnUp && view.phase !== 'over' && (
-        <figure><CardFace card={view.turnUp} /><figcaption>{view.robber !== null ? `${name(view.robber)} took it` : 'Turned up'}</figcaption></figure>
-      )}
+    <div className={`trick${lying(view) > 5 ? ' many' : ''}`} role="group" aria-label="On the table">
+      {up && <figure className="turned-up"><CardFace card={up} /><figcaption>{view.robber !== null ? `${name(view.robber)} took it` : 'Turned up'}</figcaption></figure>}
       {view.trick.length === 0 && !view.turnUp && view.auction && view.phase === 'kitty' && <CardBack />}
       {view.trick.map((p) => (
         <figure key={p.card} className={view.trickWinner === p.seat ? 'won' : undefined}>
@@ -187,12 +192,12 @@ export const spoilFiveBoard: Board<View, Move> = {
     const bid = view.seats[seat]?.bid ?? null;
     return bid === 'pass' ? 'passed' : bid !== null ? `bid ${bid}` : 'no bid';
   },
-  middleMin: (view) => (view.trick.length > 5 ? 'min(10.6rem, 25dvh)' : view.trick.length || view.turnUp ? 'min(7.1rem, 16dvh)' : view.tricks.length ? '2.1rem' : '0px'),
+  middleMin: (view) => (lying(view) > 5 ? 'min(10.6rem, 25dvh)' : lying(view) ? 'min(7.1rem, 16dvh)' : view.tricks.length ? '2.1rem' : '0px'),
   // When a trick is won, who won it is the news: the last card is there to see, and so are the scores.
   said: (facts) => facts.slice(Math.max(0, facts.findIndex((f) => / won the trick /.test(f)))).map((f) => f.replace(/ Scores: [^.]*\./, '')),
   tail: (view) => {
-    const n = view.trick.length;
-    if (!n || n > 5) return 0;
+    const n = lying(view);
+    if (!view.trick.length || n > 5) return 0;
     const about = view.trickWinner !== null ? view.trick.findIndex((p) => p.seat === view.trickWinner) : n - 1;
     return about - (n - 1) / 2;
   },

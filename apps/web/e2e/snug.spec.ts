@@ -209,6 +209,22 @@ test('the turned-up card stays in sight until it is too late to take it', async 
   await page.getByRole('button', { name: 'Play the four of clubs' }).click();
   await expect(table.getByRole('img', { name: '4 of clubs' })).toBeVisible();
   await expect(turnedUp).toHaveCount(0);
+
+  // With five at the table on a small phone, it still lies in one row with the four cards played.
+  await page.setViewportSize({ width: 375, height: 635 });
+  const five = spoilFive.twentyFive.start({ players: 5, options: {} }, seededRng(1)).state;
+  const trick: spoilFive.Play[] = [['5C', 1], ['KC', 2], ['3S', 3], ['QC', 4]].map(([card, seat]) => ({ card: card as Card, seat: seat as number }));
+  await openSaved(page, 'twenty-five', { ...five, dealer: 0, turn: 0, trumps: 'C', turnUp: '2C', trick, hands: [hands[0]!, ...five.hands.slice(1).map((h) => h.slice(1))] }, ['You', 'Biddy', 'Christopher', 'Nora', 'Tadhg']);
+  await expect(turnedUp).toBeVisible();
+  const { felt, cards } = await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.finish();
+    const lie = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: Math.round(r.top) }; };
+    return { felt: lie(document.querySelector('.table')!), cards: [...document.querySelectorAll('.trick figure')].map(lie) };
+  });
+  expect(cards).toHaveLength(5);
+  expect(new Set(cards.map((c) => c.top)).size, 'in one row').toBe(1);
+  for (const [i, c] of cards.entries()) expect(c.left, 'side by side').toBeGreaterThan(i ? cards[i - 1]!.right : felt.left);
+  expect(cards[4]!.right, 'on the felt').toBeLessThan(felt.right);
 });
 
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {
