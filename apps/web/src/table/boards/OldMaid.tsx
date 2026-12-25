@@ -4,6 +4,7 @@ import type React from 'react';
 import type { Card, oldMaid } from '@snug/engine';
 import { CardBack, CardFace } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
+import { look } from '../pace.ts';
 import { RankHand } from './RankHand.tsx';
 
 type View = oldMaid.View;
@@ -35,7 +36,7 @@ function Middle(props: Props) {
   const [ready, setReady] = useState<number | null>(null);
   useEffect(() => {
     if (!yourGo) return;
-    const t = setTimeout(() => setReady(view.goes), LOOK);
+    const t = setTimeout(() => setReady(view.goes), look(LOOK));
     return () => clearTimeout(t);
   }, [yourGo, view.goes]);
 

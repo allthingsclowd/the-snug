@@ -242,7 +242,8 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
   const mindable = source.solo ? [] : view.seats.filter((s) => data.seats[s.seat]?.canMind);
 
   return (
-    <div className="play" ref={play}>
+    // The step on show, for browser tests to wait for.
+    <div className="play" ref={play} data-step={seq}>
       {barSlot ? createPortal(barButtons, barSlot) : barButtons}
       <div className="rail">
       <section className="table" aria-label={`${data.name} table`}>
