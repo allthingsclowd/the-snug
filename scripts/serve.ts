@@ -9,6 +9,9 @@
  *   SNUG_LISTEN   the address to listen on (127.0.0.1, this machine only, if not set)
  *   SNUG_PROXIES  proxies on other machines to believe about who is calling, such as 10.244.0.0/16
  *   SNUG_WEB   the built app (apps/web/dist if not set)
+ *   SNUG_STUN  servers that help phones in a voice chat find each other, such as stun:stun.example:3478 (none if not set)
+ *   SNUG_RELAY, SNUG_RELAY_SECRET  a relay for phones that can't reach each other, such as turns:turn.example:443?transport=tcp,
+ *              and the secret it shares with this server
  *
  * Until somebody owns this server, each start writes a fresh one-time owner link to `owner-link` in the data folder,
  * readable by this server's own user and root. The link never goes to the log, which others may read.
@@ -19,6 +22,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { report } from '../apps/server/src/core/errors.ts';
 import { trustedProxies } from '../apps/server/src/local/guard.ts';
+import { iceServers } from '../apps/server/src/local/ice.ts';
 import { startLocal } from '../apps/server/src/local/server.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -55,7 +59,15 @@ try {
   refuse(`SNUG_PROXIES: ${(error as Error).message}`);
 }
 
-const server = await startLocal({ data, port, host, proxies, web, voice: join(root, 'apps/web/voice'), testPanel: false, publicUrl: site.origin });
+const list = (given = '') => given.split(',').map((x) => x.trim()).filter(Boolean);
+const connectHelp = { stun: list(process.env.SNUG_STUN), relay: list(process.env.SNUG_RELAY), relaySecret: process.env.SNUG_RELAY_SECRET };
+try {
+  iceServers(connectHelp);
+} catch (error) {
+  refuse(`SNUG_STUN or SNUG_RELAY: ${(error as Error).message}`);
+}
+
+const server = await startLocal({ data, port, host, proxies, web, voice: join(root, 'apps/web/voice'), testPanel: false, publicUrl: site.origin, connectHelp });
 
 const linkFile = join(data, 'owner-link');
 rmSync(linkFile, { force: true });

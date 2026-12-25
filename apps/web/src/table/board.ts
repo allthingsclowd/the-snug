@@ -29,7 +29,7 @@ export interface Board<V extends BaseView = any, M = any> {
   seatNote?: (view: V, seat: Seat) => string | null;
   /**
    * The middle draws the players itself, so the shell leaves out its row of them, and keeps the middle on show when the
-   * game is over. The middle must then list everyone, and say whose go it is.
+   * game is over. The middle must then list everyone, say whose go it is, and put a `TalkMark` on each of them.
    */
   ownPlayers?: boolean;
   /** The line under "Mary won." when the game is over. Default: the final scores. */

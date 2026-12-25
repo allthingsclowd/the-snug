@@ -85,6 +85,8 @@ export interface GroupInfo {
   tone: Tone;
   kids: boolean;
   houseRules: Record<string, Options>;
+  /** Voice chat is on. Missing until the organiser first says so, which means off. */
+  talk?: boolean;
   createdAt: number;
 }
 

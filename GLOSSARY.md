@@ -52,6 +52,8 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Reminders**: the dial setting that adds "it's your go"; no banter.
 - **Friendly**: the dial setting that adds the dealer's banter to the reminders.
 - **Chatty**: the dial setting where the dealer talks back; not built yet.
+- **Voice chat**: talking to each other while you play, from phone to phone; off until the group's organiser turns it on. `talk` in the code, because `voice` there is the coach's recordings.
+- **Relay**: a server that passes the sound of a voice chat on, still sealed, when two phones can't reach each other; optional, and run by whoever runs The Snug.
 
 ## Inside the code
 

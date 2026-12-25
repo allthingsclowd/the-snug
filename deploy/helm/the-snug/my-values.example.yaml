@@ -11,6 +11,11 @@ trustedProxies:
   - 10.244.0.0/16      # the cluster's pod network, where Traefik runs
   - 192.168.1.10/32    # a proxy in front of the cluster, if there is one
 
+# Voice chat works on your own network as it is. For phones in different homes, name a server that tells each one the address
+# the internet sees it at. This one is Cloudflare's, free, and it learns that address.
+# voiceChat:
+#   stun: ["stun:stun.cloudflare.com:3478"]
+
 ingress:
   annotations:
     traefik.ingress.kubernetes.io/router.entrypoints: websecure

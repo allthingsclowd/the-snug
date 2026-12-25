@@ -2,6 +2,7 @@
 import type React from 'react';
 import { cardName } from '@snug/engine';
 import type { chaseTheAce } from '@snug/engine';
+import { TalkMark } from '../../talk/Talk.tsx';
 import { CardBack, CardFace } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
 
@@ -39,6 +40,7 @@ function Middle({ view, data, name }: Props) {
           <li key={s.seat} className={[turn && 'turn', lost && !over && 'lost', s.out && 'out'].filter(Boolean).join(' ') || undefined} aria-current={turn ? 'true' : undefined}>
             {card ? <CardFace card={card} /> : s.cards ? <CardBack /> : <span className="ace-none" />}
             <span className="who" title={data.seats[s.seat]?.name}>{name(s.seat)}</span>
+            <TalkMark memberId={data.seats[s.seat]?.memberId} />
             <Lives left={s.lives} most={view.most} />
             <span>{note || '\u00a0'}</span>
           </li>

@@ -2,6 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { whoAmI } from '@snug/engine';
+import { TalkMark } from '../../talk/Talk.tsx';
 import { initial, seatColour } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
 
@@ -29,7 +30,7 @@ function Notes({ notes }: { notes: whoAmI.Note[] }) {
   );
 }
 
-function Middle({ view, name }: Props) {
+function Middle({ view, data, name }: Props) {
   const n = view.seats.length;
   const across = n <= 4 ? n : Math.ceil(n / 2);
   const you = view.you;
@@ -49,6 +50,7 @@ function Middle({ view, name }: Props) {
                   {hidden ? <><span aria-hidden="true">?</span><span className="sr-only">{mine ? 'Your name is hidden from you.' : 'Name hidden.'}</span></> : <span>{s.name}</span>}
                 </span>
               ) : <span className="wai-note wai-blank"><span className="sr-only">No name yet.</span></span>}
+              <TalkMark memberId={data.seats[s.seat]?.memberId} />
               <span className="wai-who">{how && <span className="wai-place">{how} </span>}<strong>{name(s.seat)}</strong></span>
               {turn && <span className="sr-only">Their go.</span>}
             </li>

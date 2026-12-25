@@ -159,3 +159,22 @@ test('someone at a table is told when its group closes', async ({ browser, reque
   await mary.getByRole('link', { name: 'Go to your groups' }).click();
   await expect(mary.getByRole('button', { name: '+ New group' })).toBeVisible();
 });
+
+test('going straight from one table to another starts afresh there', async ({ browser, request }) => {
+  const { pat, mary, groupId } = await twoPhones(browser, request, 'Two tables');
+  const start = async (tile: RegExp) => {
+    await pat.goto(`/#/g/${groupId}/new`);
+    await pat.getByRole('radio', { name: tile }).check({ force: true });
+    await pat.getByRole('checkbox', { name: 'Mary' }).check();
+    await pat.getByRole('button', { name: /^Start / }).click();
+    await expect(pat).toHaveURL(/#\/game\//);
+    return pat.url();
+  };
+  const tables = [await start(/^Go Fish/), await start(/^Old Maid/)];
+  // As "Go to the table" does, when it's her go at the other one. Each game new to her has its lesson.
+  for (const table of tables) {
+    await mary.goto(table);
+    await mary.getByRole('button', { name: 'Skip', exact: true }).click();
+    await expect(mary.getByRole('button', { name: 'Menu' })).toBeVisible();
+  }
+});

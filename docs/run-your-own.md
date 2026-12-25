@@ -62,6 +62,20 @@ minutes that it doesn't exist.
 
 Ring them while they do it the first time. If a link is lost or used up, make another.
 
+## Voice chat between homes
+
+People in a group can talk while they play once its organiser ticks **Voice chat** in the group's settings. On the same Wi-Fi
+that's all it takes. For phones in different homes, get a terminal on the server (`scripts/deploy.sh shell`) and name a server
+that helps them find each other. Cloudflare's is free and needs no account:
+
+```sh
+echo 'SNUG_STUN=stun:stun.cloudflare.com:3478' | sudo tee /etc/the-snug.own.env
+sudo systemctl restart the-snug
+```
+
+Updates keep it. What it learns, and what to do when two phones still can't connect:
+[Voice chat, phone to phone](kubernetes/architecture.md#voice-chat-phone-to-phone).
+
 ## Update it
 
 ```sh

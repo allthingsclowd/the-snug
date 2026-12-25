@@ -6,10 +6,12 @@ import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
-import { COOKIE, handle, liveSignIn, mayHear, ownerInvite, report, sameOrigin, tokenOf, wake } from '../core/index.ts';
+import { COOKIE, handle, liveSignIn, mayHear, ownerInvite, recheckTalk, report, sameOrigin, tokenOf, wake } from '../core/index.ts';
 import type { Ports } from '../core/index.ts';
 import { clientAddress as addressOf, overTls, publicGuard, trustedProxies } from './guard.ts';
 import { headersOf, json, readBody, urlOf } from './http.ts';
+import { iceServers } from './ice.ts';
+import type { ConnectHelp } from './ice.ts';
 import { localLive } from './live.ts';
 import type { SocketLimits } from './live.ts';
 import { localClock, localIds, localReminders } from './parts.ts';
@@ -30,6 +32,8 @@ export interface LocalOptions {
   proxies?: string;
   /** Folder of the coach's recordings. Missing is fine. */
   voice?: string | null;
+  /** What helps phones in a voice chat reach each other. */
+  connectHelp?: ConnectHelp;
   /** Changes to the live channel's limits, for tests. */
   sockets?: Partial<SocketLimits>;
 }
@@ -53,7 +57,7 @@ function securityHeaders(res: ServerResponse, live: string): void {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
   res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(self), geolocation=(), payment=(), usb=()');
 }
 
 export async function startLocal(opts: LocalOptions) {
@@ -81,7 +85,10 @@ export async function startLocal(opts: LocalOptions) {
     mayHear: (personId, deviceId, groupId) => mayHear(ports, personId, deviceId, groupId),
     ...(opts.sockets ? { limits: opts.sockets } : {}),
   });
-  ports = { store, clock, ids, reminders, live };
+  const connectHelp = iceServers(opts.connectHelp ?? {});
+  ports = { store, clock, ids, reminders, live, talking: new Map(), iceServers: () => connectHelp(clock.now()) };
+  const hangUps = setInterval(() => void recheckTalk(ports).catch((e) => report('checking who is in a voice chat', e)), 10_000);
+  hangUps.unref();
 
   const webRoot = opts.web && existsSync(join(opts.web, 'index.html')) ? resolve(opts.web) : null;
 
@@ -207,6 +214,7 @@ export async function startLocal(opts: LocalOptions) {
     ownerSecret: owner,
     async close() {
       reminders.stop();
+      clearInterval(hangUps);
       live.close();
       // Requests under way get a few seconds to finish.
       const hurry = setTimeout(() => server.closeAllConnections(), 3_000);

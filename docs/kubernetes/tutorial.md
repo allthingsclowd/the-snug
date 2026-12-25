@@ -243,6 +243,19 @@ kubectl -n the-snug exec deploy/snug -- cat /data/owner-link
 Send it to your own phone, open it in Safari or Chrome and tap **Sit down**. Then make a group and invite people from
 **People**. Each link works once, for four minutes or a week, and you let each person in.
 
+## Voice chat between homes
+
+People in a group can talk while they play once its organiser ticks **Voice chat** in the group's settings. On the same Wi-Fi
+that's all it takes. Phones in different homes need a *STUN* server, which tells each one the address the internet sees it at.
+If you want one, name it in `my-values.yaml` and run the `helm upgrade` line again:
+
+```yaml
+voiceChat:
+  stun: ["stun:stun.cloudflare.com:3478"]
+```
+
+Some mobile networks need a relay as well. [How it works, and what each of them learns](architecture.md#voice-chat-phone-to-phone).
+
 ## Living with it
 
 **A new version.** Build and push with a new tag, change `image.tag`, and run the same `helm upgrade` line. The game is

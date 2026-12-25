@@ -3,10 +3,11 @@ import { useEffect, useRef, useState } from 'react';
 import { MAX_TEXT, QUICK_REPLIES, lengthOf, segments } from '@snug/messages';
 import type { Message } from '@snug/messages';
 import { api, whyNoGroup, onLive } from '../api.ts';
+import { TalkCard } from '../talk/Talk.tsx';
 import { Awaiting } from './GroupAdmin.tsx';
 
 interface GroupData {
-  group: { id: string; name: string; tone: string; kids: boolean };
+  group: { id: string; name: string; tone: string; kids: boolean; talk: boolean };
   you: { memberId: string; organiser: boolean };
   members: { memberId: string; name: string; status: string; organiser: boolean }[];
   invites: { id: string; name: string; state: 'awaiting' | 'expired' | 'joined'; left: number }[];
@@ -50,6 +51,7 @@ export function GroupPage({ groupId, withMember, tick }: { groupId: string; with
           })}
         </ul>
         <a className="button primary wide" href={`#/g/${groupId}/new`}>Start a game</a>
+        {data.group.talk && <TalkCard groupId={groupId} />}
         {finished.length > 0 && (
           <details className="panel">
             <summary>Finished games</summary>
@@ -157,7 +159,7 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
         if (inThread) setMessages((list) => put(list, msg));
       }
       if (m.t === 'message-gone' && m.groupId === groupId) setMessages((list) => list.filter((x) => x.id !== m.id));
-      if (m.t === 'reconnected') void load();
+      if (m.t === 'ready') void load();
     });
     return () => {
       alive = false;

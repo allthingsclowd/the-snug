@@ -41,6 +41,8 @@ export function catchUp(frames: Frame[]): Frame[] {
 
 export interface SeatInfo {
   name: string;
+  /** The person in the seat, by their id in the group. Null for a computer, and missing when you play alone. */
+  memberId?: string | null;
   bot: boolean;
   minded: boolean;
   canMind?: boolean;

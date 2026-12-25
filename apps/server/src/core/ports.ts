@@ -52,7 +52,11 @@ export type LiveMessage =
   | { t: 'message'; groupId: string; message: unknown }
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
-  | { t: 'nudge'; groupId: string; gameId: string; text: string };
+  | { t: 'nudge'; groupId: string; gameId: string; text: string }
+  /** Who is in the group's voice chat. A later one has a higher `at`. */
+  | { t: 'talk'; groupId: string; at: number; people: PublicTalker[] }
+  /** From one phone in a voice chat to another, so that they can connect. */
+  | { t: 'signal'; groupId: string; from: string; to: string; signals: unknown[] };
 
 export interface Clock {
   now(): number;
@@ -71,10 +75,47 @@ export interface Reminders {
   cancel(key: string): Promise<void>;
 }
 
+/** One phone in a voice chat. */
+export interface Talker {
+  /** New each time a phone joins, so nothing meant for an earlier visit reaches this one. */
+  id: string;
+  personId: string;
+  memberId: string;
+  deviceId: string;
+  /** Its microphone is on. */
+  mic: boolean;
+  /** When it was last heard from. */
+  seen: number;
+}
+
+/** What the rest of the group sees of one. */
+export type PublicTalker = Pick<Talker, 'id' | 'memberId' | 'mic'> & { name: string };
+
+/** Who is in one group's voice chat. */
+export interface Talking {
+  /** When it last changed. Always later than the change before. */
+  at: number;
+  /** In the order they joined. */
+  people: Talker[];
+}
+
+/** Somewhere a phone may ask for help with reaching another, as browsers want it. */
+export interface IceServer {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
 export interface Ports {
   store: Store;
   live: Live;
   clock: Clock;
   ids: Ids;
   reminders: Reminders;
+  /**
+   * Who is in each group's voice chat at this moment, by group. The core changes it in place, and nothing about a voice
+   * chat is ever stored, so voice chat needs what `local` is: one process, always running, that everyone is connected to.
+   */
+  talking: Map<string, Talking>;
+  iceServers(): IceServer[];
 }

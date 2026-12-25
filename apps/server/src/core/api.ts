@@ -7,6 +7,7 @@ import * as chat from './chat.ts';
 import * as games from './games.ts';
 import * as groups from './groups.ts';
 import * as people from './people.ts';
+import * as talk from './talk.ts';
 import type { Who } from './people.ts';
 import type { Ports } from './ports.ts';
 
@@ -94,32 +95,39 @@ on('GET', '/api/me', async ({ ports, who }) => {
 on('POST', '/api/me', ({ ports, who, req }) => people.updateSettings(ports, who, req.body).then(() => ({ ok: true })));
 on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.linkDevice(ports, who) }));
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
-on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => ({ ok: true })));
+on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => talk.recheck(ports)).then(() => ({ ok: true })));
 
 // Groups
+
+/** For anything that may put someone out of a group, or stop its voice chat: the others' phones hang up on them at once. */
+const thenHangUp = (handler: Handler): Handler => async (ctx) => {
+  const out = await handler(ctx);
+  await talk.recheck(ctx.ports, ctx.p[0]!);
+  return out;
+};
 on('GET', '/api/all-groups', ({ ports, who }) => groups.allGroups(ports, who));
 on('POST', '/api/groups', ({ ports, who, req }) => groups.createGroup(ports, who, req.body));
 on('GET', '/api/groups/:id', ({ ports, who, p }) => groups.groupPage(ports, who, p[0]!));
-on('POST', '/api/groups/:id', ({ ports, who, req, p }) => groups.updateGroup(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id', thenHangUp(({ ports, who, req, p }) => groups.updateGroup(ports, who, p[0]!, req.body)));
 on('POST', '/api/groups/:id/kids', ({ ports, who, p }) => groups.kidsInRoom(ports, who, p[0]!));
 on('POST', '/api/groups/:id/invites', ({ ports, who, req, p }) => groups.inviteSomeone(ports, who, p[0]!, req.body));
 on('POST', '/api/groups/:id/invites/:id/cancel', ({ ports, who, p }) => groups.cancelInvite(ports, who, p[0]!, p[1]!));
 on('GET', '/api/groups/:id/phones', ({ ports, who, p }) => groups.waitingPhones(ports, who, p[0]!));
 on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.approveMember(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));
-on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', ({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!));
-on('POST', '/api/groups/:id/members/:id/remove', async ({ ports, who, req, p }) => {
+on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', thenHangUp(({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!)));
+on('POST', '/api/groups/:id/members/:id/remove', thenHangUp(async ({ ports, who, req, p }) => {
   const { asOwner } = await groups.requireInCharge(ports, who, p[0]!);
   await groups.removeMember(ports, p[0]!, p[1]!, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), { asOwner, close: (req.body as { close?: unknown } | null)?.close === true });
   return { ok: true };
-});
+}));
 on('POST', '/api/groups/:id/members/:id/organiser', ({ ports, who, p }) => groups.handOver(ports, who, p[0]!, p[1]!));
-on('POST', '/api/groups/:id/close', ({ ports, who, req, p }) => groups.closeForAll(ports, who, p[0]!, req.body));
-on('POST', '/api/groups/:id/leave', async ({ ports, who, p }) => {
+on('POST', '/api/groups/:id/close', thenHangUp(({ ports, who, req, p }) => groups.closeForAll(ports, who, p[0]!, req.body)));
+on('POST', '/api/groups/:id/leave', thenHangUp(async ({ ports, who, p }) => {
   const { me } = await people.requireMember(ports, who, p[0]!);
   await groups.removeMember(ports, p[0]!, me.memberId, (_person, memberId) => games.removedFromGroup(ports, p[0]!, memberId), { left: true });
   return { ok: true };
-});
+}));
 on('POST', '/api/groups/:id/mute', ({ ports, who, req, p }) => groups.setMuted(ports, who, p[0]!, (req.body as { muted?: unknown })?.muted !== false));
 
 // Chat
@@ -131,6 +139,12 @@ on('POST', '/api/groups/:id/read', ({ ports, who, req, p }) => {
   const w = (req.body as { with?: unknown } | null)?.with;
   return chat.markRead(ports, who, p[0]!, typeof w === 'string' ? w : null);
 });
+
+// Voice chat
+on('GET', '/api/groups/:id/talk', ({ ports, who, p }) => talk.whoIsIn(ports, who, p[0]!));
+on('POST', '/api/groups/:id/talk', ({ ports, who, req, p }) => talk.here(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id/talk/leave', ({ ports, who, req, p }) => talk.leave(ports, who, p[0]!, req.body));
+on('POST', '/api/groups/:id/talk/signal', ({ ports, who, req, p }) => talk.signal(ports, who, p[0]!, req.body));
 
 // Games
 on('POST', '/api/groups/:id/games', ({ ports, who, req, p }) => games.startGame(ports, who, p[0]!, req.body));

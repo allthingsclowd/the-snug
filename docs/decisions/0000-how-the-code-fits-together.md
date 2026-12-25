@@ -15,7 +15,7 @@ Nothing else in the project decides whether a move is allowed, and an AI model n
 | `packages/engine` | Cards, rules, scoring, computer players. Pure functions: no clock, network or storage | nothing |
 | `packages/dealer` | Turns game events into words: plain facts, and banter by tone. Who hears what | engine |
 | `packages/messages` | What a message is, quick replies, making links harmless | nothing |
-| `apps/server/src/core` | People, groups, invites, chat, games, reminders. Talks to the outside only through `ports.ts` | the packages |
+| `apps/server/src/core` | People, groups, invites, chat, games, reminders, who is in a voice chat. Talks to the outside only through `ports.ts` | the packages |
 | `apps/server/src/local` | The Mac version of those ports: SQLite, WebSocket, timers, web server, test panel | core |
 | `scripts/serve.ts`, `infra` | The same server at a public https address, behind Caddy or Traefik, without the test panel | `apps/server/src/local` |
 | `Dockerfile`, `deploy` | That server in a container, and the Helm chart, rehearsal and restore script for Kubernetes | `scripts/serve.ts` |
@@ -33,6 +33,23 @@ The AWS version (Stage 4) is a second set of ports beside `local`. The core must
 4. Each step becomes a **frame**: what one particular seat may see after that step. The phone plays frames back at a pace
    people can follow. The server never waits.
 5. State, log and group summary are saved together, only if nothing else changed them first.
+
+## Voice chat
+
+It is `talk` in the code, because `voice` there is the coach's recordings.
+
+- The sound goes from phone to phone (WebRTC), encrypted, and never reaches the server. The server knows who is in it and whose
+  microphone is on, and passes on what two phones need to tell each other to connect, unread.
+- All of that is in memory (`ports.talking`). Nothing about a voice chat is ever stored. So voice chat does need one thing of the
+  ports beside `local`: a single process, always running, that everyone is connected to. Ports made of short-lived ones would
+  have to keep who is in it somewhere they share.
+- A phone says "still here" every 20 seconds. After 90 without a word it's put out, and so, at once, is anyone who leaves the
+  group. The others' phones hang up on whoever the server says has gone.
+- Each phone has a connection to each of the others, so eight people is the most. Of any two, the one that joined later makes
+  the connection; if it breaks, the same phone makes a new one from nothing.
+- Every microphone starts off, and only a tap turns one on. It goes off by itself when The Snug is out of sight or the phone
+  takes it for a call. Back within a minute it comes on again; after that it takes another tap.
+- What the screen says about a microphone comes from the microphone. The server's word is for the others, and can be late.
 
 ## Secrets
 

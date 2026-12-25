@@ -12,6 +12,8 @@ import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
 import { serverSource, soloSource } from './table/source.ts';
 import type { TableSource } from './table/source.ts';
+import { TalkButton, TalkSheet, TalkStopped } from './talk/Talk.tsx';
+import { openSheet, useTalkGroup } from './talk/call.ts';
 
 export interface Me {
   name: string;
@@ -20,7 +22,7 @@ export interface Me {
   settings: { tone: string; dial: string; timeZone: string; quietFrom: number; quietUntil: number; slower: boolean };
   device: { id: string; pending: boolean; main: boolean };
   devices: { id: string; label: string; pending: boolean; main: boolean; you: boolean; lastSeen: number }[];
-  groups: { id: string; name: string; waiting: boolean; yourGo: boolean; live: boolean; unread: number; muted: boolean; games: { id: string; name: string; last: string | null; yourGo: boolean }[] }[];
+  groups: { id: string; name: string; waiting: boolean; yourGo: boolean; live: boolean; unread: number; muted: boolean; talk: boolean; games: { id: string; name: string; last: string | null; yourGo: boolean }[] }[];
 }
 
 function useHash(): string[] {
@@ -43,12 +45,13 @@ const goInstead = (path: string) => {
   window.dispatchEvent(new HashChangeEvent('hashchange'));
 };
 
-function TopBar({ title, back }: { title: string; back?: string }) {
+function TopBar({ title, back, children }: { title: string; back?: string; children?: React.ReactNode }) {
   return (
     <header className="topbar">
-      {back !== undefined && <a className="button quiet back" href={back} aria-label="Back">‹ Back</a>}
+      {back !== undefined && <a className="button quiet back" href={back} aria-label="Back">‹<span className="word">Back</span></a>}
       {back === undefined && <Mark />}
       <h1>{title}</h1>
+      {children}
       <span id="bar-slot" />
     </header>
   );
@@ -57,9 +60,8 @@ function TopBar({ title, back }: { title: string; back?: string }) {
 export function App() {
   const route = useHash();
   const [me, setMe] = useState<Me | null>(null);
-  const [gameGroup, setGameGroup] = useState<string | null>(null);
-  /** What's being played, for the top of the screen. Kept with its table, so the next table never shows the last one's name. */
-  const [playing, setPlaying] = useState<{ source: TableSource; name: string } | null>(null);
+  /** What's being played, and by which group. Kept with its table, so the next one never shows the last one's. */
+  const [playing, setPlaying] = useState<{ source: TableSource; name: string; groupId: string | null } | null>(null);
   const [signedOut, setSignedOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nudge, setNudge] = useState<{ text: string; gameId: string } | null>(null);
@@ -82,7 +84,7 @@ export function App() {
   }, [route[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => onLive((m) => {
-    if (m.t === 'changed' || m.t === 'reconnected') {
+    if (m.t === 'changed' || m.t === 'ready') {
       void loadMe();
       setTick((t) => t + 1);
     }
@@ -104,9 +106,19 @@ export function App() {
   const gameSource = useMemo(() => (section === 'game' && id ? serverSource(id) : null), [section, id]);
 
   const tableTitle = (source: TableSource) => (playing?.source === source ? playing.name : 'At the table');
-  const showName = (source: TableSource, name: string) => setPlaying((p) => (p?.source === source && p.name === name ? p : { source, name }));
+  const showTable = (source: TableSource, { name, groupId = null }: { name: string; groupId?: string | null }) =>
+    setPlaying((p) => (p?.source === source && p.name === name && p.groupId === groupId ? p : { source, name, groupId }));
+  const gameGroup = playing && playing.source === gameSource ? playing.groupId : null;
 
   const atTable = section === 'game' || (section === 'solo' && id === 'play');
+  /** The group whose page or table this is. */
+  const groupHere = section === 'g' ? id : section === 'game' ? gameGroup : null;
+  /** The same, if it has voice chat. */
+  const talkHere = me?.groups.find((g) => g.id === groupHere)?.talk ? groupHere! : null;
+  /** The voice chat you're in comes first, whichever group is on show. */
+  const talkGroup = useTalkGroup() ?? talkHere;
+  const onTalk = talkGroup ? () => openSheet(talkGroup) : undefined;
+  const nameOf = (groupId: string) => me?.groups.find((g) => g.id === groupId)?.name ?? 'your group';
   let title = 'The Snug';
   let back: string | undefined;
   let body: React.ReactNode;
@@ -126,7 +138,7 @@ export function App() {
     back = '#/';
     if (id === 'play' && soloTable) {
       title = tableTitle(soloTable);
-      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showName(soloTable, t.name)} onLeave={() => go('#/solo')} />;
+      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showTable(soloTable, t)} onLeave={() => go('#/solo')} onTalk={onTalk} />;
     } else body = <SoloSetup onStart={() => go('#/solo/play')} />;
   } else if (signedOut) {
     body = <Welcome />;
@@ -154,7 +166,7 @@ export function App() {
   } else if (section === 'game' && gameSource) {
     title = tableTitle(gameSource);
     back = gameGroup ? `#/g/${gameGroup}` : '#/';
-    body = <Table source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} />;
+    body = <Table key={id} source={gameSource} slower={slower} onLoaded={(t) => showTable(gameSource, t)} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} onTalk={onTalk} />;
   } else {
     const active = me.groups.filter((g) => !g.waiting);
     // Someone with one group goes straight into it.
@@ -166,20 +178,24 @@ export function App() {
 
   return (
     <>
-      <TopBar title={title} back={back} />
+      <TopBar title={title} back={back}><TalkButton here={groupHere ?? null} groupId={talkHere} atTable={atTable} nameOf={nameOf} /></TopBar>
       <main>
-        {nudge && (
-          <div className="note row" role="status" style={{ justifyContent: 'space-between', marginBottom: '1rem' }}>
-            <span>{nudge.text}</span>
-            <span className="row">
-              <a className="button primary" href={`#/game/${nudge.gameId}`} onClick={() => setNudge(null)}>Go to the table</a>
-              <button type="button" className="quiet" onClick={() => setNudge(null)}>Later</button>
-            </span>
-          </div>
-        )}
+        <div className="notices">
+          <TalkStopped />
+          {nudge && (
+            <div className="note row" role="status" style={{ justifyContent: 'space-between' }}>
+              <span>{nudge.text}</span>
+              <span className="row">
+                <a className="button primary" href={`#/game/${nudge.gameId}`} onClick={() => setNudge(null)}>Go to the table</a>
+                <button type="button" className="quiet" onClick={() => setNudge(null)}>Later</button>
+              </span>
+            </div>
+          )}
+        </div>
         {body}
       </main>
       {!atTable && <BrandFooter />}
+      <TalkSheet here={talkHere} nameOf={nameOf} />
     </>
   );
 }

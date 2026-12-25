@@ -8,7 +8,7 @@ import { api, whyNoGroup } from '../api.ts';
 
 interface Member { memberId: string; name: string; status: string; organiser: boolean }
 interface GroupData {
-  group: { id: string; name: string; tone: 'clean' | 'cheeky' | 'rude'; kids: boolean; houseRules: Record<string, Record<string, string>> };
+  group: { id: string; name: string; tone: 'clean' | 'cheeky' | 'rude'; kids: boolean; talk: boolean; houseRules: Record<string, Record<string, string>> };
   you: { memberId: string; organiser: boolean; canRemove: boolean };
   members: Member[];
   invites: { id: string; name: string; state: 'awaiting' | 'expired' | 'joined'; left: number }[];
@@ -345,7 +345,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
     <form className="stack" style={{ maxWidth: '44rem', margin: '0 auto' }} onSubmit={(e) => {
       e.preventDefault();
       setSaved(false);
-      api(`/api/groups/${groupId}`, { name: draft.name, tone: draft.tone, kids: draft.kids, houseRules: draft.houseRules }).then(() => { setSaved(true); void reload(); }, (err) => setProblem(err.message));
+      api(`/api/groups/${groupId}`, { name: draft.name, tone: draft.tone, kids: draft.kids, talk: draft.talk, houseRules: draft.houseRules }).then(() => { setSaved(true); void reload(); }, (err) => setProblem(err.message));
     }}>
       <div className="panel stack">
         <label htmlFor="gn">Group name</label>
@@ -360,6 +360,10 @@ export function GroupSettings({ groupId }: { groupId: string }) {
           </label>
         ))}
         <label className="choice"><input type="checkbox" checked={draft.kids} onChange={(e) => setDraft({ ...draft, kids: e.target.checked })} /><span><strong>Kids in the room</strong>: always clean, whatever else is chosen</span></label>
+      </fieldset>
+      <fieldset className="panel">
+        <legend>Talking to each other</legend>
+        <label className="choice"><input type="checkbox" checked={draft.talk} onChange={(e) => setDraft({ ...draft, talk: e.target.checked })} /><span><strong>Voice chat</strong>: people in this group can talk while they play, like a phone call. Nobody has to join it, and nothing is recorded. The voices go from phone to phone, so someone who knew how could find another person’s internet address.</span></label>
       </fieldset>
       {GAMES.filter((g) => g.players.max > 1).map((g) => (
         <details key={g.id} className="panel">
