@@ -260,8 +260,11 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .seat.turn { border-color: var(--gold); background: rgba(4, 25, 15, 0.75); box-shadow: 0 0 0 3px rgba(233, 191, 76, 0.45), 0 0 22px rgba(233, 191, 76, 0.45); }
 .seat .avatar, .trick .avatar { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--serif); font-size: 0.8rem; font-weight: 800; color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
 .seat .pts { font-size: 1rem; line-height: 1.2; color: var(--gold-hi); }
-/* Six at a table of tricks sit in one row on a phone. */
 @media (max-width: 699px) {
+  /* A score such as -45 or 105 needs the room, with five or more at a table of tricks. */
+  .table:has(.trick) .seats:has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
+  .table:has(.trick) .seats:has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+  /* Six of them sit in one row. */
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat { flex: 1 1 0; min-width: 0; padding-inline: 0; }
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) .avatar { display: none; }
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat:not(:has(.talk-mark)) .pts { grid-column: 1 / -1; text-align: center; }

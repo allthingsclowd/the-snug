@@ -108,7 +108,7 @@ export const oldMaidBoard: Board<View, oldMaid.Move> = {
   noScores: true,
   seatNote: (view, seat) => {
     const n = view.seats[seat]!.cards;
-    return n === 0 ? 'out, safe' : `${n} ${n === 1 ? 'card' : 'cards'}`;
+    return n === 0 ? 'safe' : `${n} ${n === 1 ? 'card' : 'cards'}`;
   },
   // Two rows of cards need more room than one.
   middleMin: (view) => ((view.fan?.count ?? 0) > 7 || (view.last.t === 'pairs' && view.last.pairs.length > 5) ? '8rem' : 'min(6rem, 14dvh)'),
