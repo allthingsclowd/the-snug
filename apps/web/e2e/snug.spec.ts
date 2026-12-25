@@ -137,43 +137,63 @@ function holdingTheAce(options: Record<string, string> = {}): spoilFive.State {
   return { ...state, dealer: 1, turn: 0, trumps: 'C', turnUp: '4C', hands };
 }
 
-for (const [rule, options] of [['you may keep the ace quiet', {}], ['you must own up to the ace', { ace: 'say' }]] as const) {
-  test(`the game goes on whether you take the turned-up card or not, when ${rule}`, async ({ page }) => {
+/** The ace of clubs is what you turned up yourself, and Biddy has led. */
+const turningUpTheAce = (options: Record<string, string> = {}): spoilFive.State => ({
+  ...holdingTheAce(options), dealer: 0, turnUp: 'AC', hands: [['KC', '2C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H']], trick: [{ seat: 1, card: '5C' }],
+});
+const say = { ace: 'say' };
+
+for (const { when, state, ask, take, leave, then } of [
+  { when: 'you hold the ace', state: holdingTheAce(), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No', then: 'ace of clubs' },
+  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'I have the ace. Leave the turned-up card there', then: 'ace of clubs' },
+  { when: 'you turned up the ace', state: turningUpTheAce(), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No', then: 'king of clubs' },
+  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'Leave the ace there', then: 'king of clubs' },
+]) {
+  test(`the game goes on whether you take the turned-up card or not, when ${when}`, async ({ page }) => {
     const hand = page.getByRole('region', { name: 'Your hand' });
-    const ask = page.getByText('You have the ace. Take the four of clubs?');
-    /** It's your lead: the ace can be picked and played, and the computer answers it. */
-    const leadsTheAce = async () => {
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    /** Every way through starts from the same question. */
+    const asked = async () => {
+      await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+      await expect(page.getByText(ask)).toBeVisible();
+      await expect(button('Yes, take it')).toBeVisible();
+      await expect(button(leave)).toBeVisible();
+      // One way to say no, not two.
+      if (leave !== 'No') await expect(button('No')).toHaveCount(0);
+    };
+    /** Your go goes on: a card can be picked and played, and one from each of you lies there. */
+    const playsOn = async (card: string) => {
+      await expect(page.getByText(ask)).toHaveCount(0);
       await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
-      await hand.getByRole('button', { name: 'ace of clubs' }).click();
-      await page.getByRole('button', { name: 'Play the ace of clubs' }).click();
+      await expect(hand.locator('button.card')).toHaveCount(5);
+      await hand.getByRole('button', { name: card }).click();
+      await page.getByRole('button', { name: /^Play the / }).click();
       await expect(hand.locator('button.card')).toHaveCount(4);
       await expect(page.getByRole('group', { name: 'On the table' }).locator('.card')).toHaveCount(2);
     };
 
-    // Yes: it takes a card's place, and you lead.
-    await openSaved(page, 'twenty-five', holdingTheAce(options), ['You', 'Biddy (computer)']);
-    await expect(ask).toBeVisible();
-    await page.getByRole('button', { name: 'Yes, take it' }).click();
-    await expect(page.getByRole('button', { name: 'Pick a card first' })).toBeDisabled();
+    await asked();
+    await button('Yes, take it').click();
+    await expect(button('Pick a card first')).toBeDisabled();
     await hand.getByRole('button', { name: '6 of hearts' }).click();
-    await page.getByRole('button', { name: 'Give up the six of hearts and take the four of clubs' }).click();
-    await expect(hand.getByRole('button', { name: '4 of clubs' })).toBeVisible();
+    await page.getByRole('button', { name: /^Give up the six of hearts and take the / }).click();
+    await expect(hand.getByRole('button', { name: take })).toBeVisible();
     await expect(hand.getByRole('button', { name: '6 of hearts' })).toHaveCount(0);
-    await leadsTheAce();
+    await playsOn(take);
 
-    // No, and yes but then no: the card stays where it is, and you lead.
-    for (const change of [false, true]) {
-      await openSaved(page, 'twenty-five', holdingTheAce(options), ['You', 'Biddy (computer)']);
-      if (change) {
-        await page.getByRole('button', { name: 'Yes, take it' }).click();
-        await hand.getByRole('button', { name: '6 of hearts' }).click();
-        await page.getByRole('button', { name: 'Don’t take it' }).click();
-      } else await page.getByRole('button', { name: 'No', exact: true }).click();
-      if (options.ace) await page.getByRole('button', { name: 'I have the ace. Leave the turned-up card there' }).click();
-      await expect(ask).toHaveCount(0);
-      await expect(hand.getByRole('button', { name: '6 of hearts' })).toBeVisible();
-      await leadsTheAce();
-    }
+    await asked();
+    await button(leave).click();
+    await expect(hand.getByRole('button', { name: '6 of hearts' })).toBeVisible();
+    await playsOn(then);
+
+    // Yes, then a change of mind. If you must answer, you are asked again; if not, it's your go.
+    await asked();
+    await button('Yes, take it').click();
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await expect(button(leave)).toHaveCount(0);
+    await button('Don’t take it').click();
+    if (leave !== 'No') await button(leave).click();
+    await playsOn(then);
   });
 }
 

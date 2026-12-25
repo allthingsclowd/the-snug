@@ -74,6 +74,10 @@ describe('whyNot: other reasons', () => {
     const s = midTrick(turnUpConfig(3, { sayAce: true }), ['2H 3H 4H 6H 7H', 'AS 9D QC 2C 3C', '8H'], { turnUp: '9S' });
     expect(whyNot(view(s, 1), '9D')).toMatch(/rob the turned-up card/);
   });
+  it('asks the dealer to answer first when the ace itself is turned up', () => {
+    const s = { ...midTrick(turnUpConfig(3, { sayAce: true }), ['2H 3H 4H 6H 7H', 'KS 9D QC 2C 3C', '8H'], { turnUp: 'AS' }), dealer: 1 };
+    expect(whyNot(view(s, 1), '9D')).toBe('You dealt and turned up the ace of trumps, so first say whether you will take it or leave it there.');
+  });
 });
 
 describe('whyTrick', () => {
