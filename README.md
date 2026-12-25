@@ -1,8 +1,8 @@
 <p align="center">
-  <a href="https://thegeekwiththepeak.com"><img src="docs/images/geek-with-the-peak.png" width="300" alt="The Geek with the Peak" /></a>
+  <a href="https://thegeekwiththepeak.com"><img src="docs/images/the-snug.jpg" alt="The Snug, by the Geek with the Peak: a lamp over a card table in a small pub room, with six mugs of tea, a hand of cards, and snow at the window" /></a>
 </p>
 
-<h1 align="center"><img src="apps/web/public/icon-192.png" width="56" alt="" /><br />The Snug</h1>
+<h1 align="center">The Snug</h1>
 
 <p align="center">
   <strong>Family card games, for families who aren't in the same room.</strong><br />
@@ -34,6 +34,14 @@ better than that.
 I could have written a stern letter. I built him a card room instead: his own family round the table, cards big enough to
 read, and nobody selling anything.
 
+<p align="center">
+  <img src="docs/images/trailer-adverts.jpg" width="31%" alt="Nine pop-up adverts in a heap, and the words: without closing nine adverts first" />
+  <img src="docs/images/trailer-tea.jpg" width="31%" alt="A hand in a red woolly sleeve holding up a mug: hold my tea" />
+  <img src="docs/images/trailer-dad.jpg" width="31%" alt="A laughing grandad in a paper crown, by the fire with his phone. Happy Christmas, Dad. His answer: your turn, son" /><br />
+  <sub>From the trailer, coming soon to a phone near you. The adverts are made up, but only just. The paintings are AI slop,
+  and the trailer owns up to it on every frame.</sub>
+</p>
+
 **Do your own folks a favour: next time you're home, have a look at their phones.** If they never grew up with computers,
 you may get a surprise. Put the kettle on, bin any app that none of you recognise, and let
 [Google's own clean-up steps](https://support.google.com/chrome/answer/2765944?hl=en-GB&co=GENIE.Platform%3DAndroid) do the
@@ -44,6 +52,12 @@ Happy Christmas, Dad. Your turn.
 ## The whole family, live, at one table
 
 Everyone plays on their own phone, from their own kitchen, at the same table at the same moment.
+
+<p align="center">
+  <img src="docs/images/trailer-kitchens.jpg" width="31%" alt="One game of Twenty-Five on five phones, from five different kitchens" />
+  <img src="docs/images/trailer-sea.jpg" width="31%" alt="A map with a card flying over the Irish Sea, from me to Dad: there's a whole sea between us" />
+  <img src="docs/images/trailer-voice.jpg" width="31%" alt="A voice chat with shouts of ha ha, my trick, and is that the kettle: so I can hear him enjoying it" />
+</p>
 
 - **Real people, not robots.** With two or more of you, it's people only. If somebody has to go, the computer can mind their
   cards till they're back. On your own, it'll give you a game.
@@ -100,6 +114,10 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
 - **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
 
 ## Fork it for your own folks
+
+<p align="center">
+  <img src="docs/images/trailer-fork.jpg" width="46%" alt="A fork held up in a blaze of heavenly light, with a sprout on the end: it's free" />
+</p>
 
 To start you need a Mac or Linux computer, a free [GitHub](https://github.com) account,
 [Git](https://git-scm.com/downloads) and [Node](https://nodejs.org) 22.18 or newer. You'll be playing on your own Wi-Fi in a
@@ -162,6 +180,10 @@ Copy it, rename it, take it apart to see how it works. The code is [MIT licensed
 - **Fixed something, or taught it your granny's favourite game?** Send a pull request. If it's your first ever, even better.
   Run `npm run check` before you send it.
 - **One thing won't change:** no adverts, no trackers and nothing to buy.
+
+<p align="center">
+  <img src="docs/images/trailer-puppy.jpg" width="46%" alt="A puppy in a red bow beside a laptop. The words 'a puppy' are crossed out, so it reads: AI is for life, not just for Christmas" />
+</p>
 
 ## Architecture
 
