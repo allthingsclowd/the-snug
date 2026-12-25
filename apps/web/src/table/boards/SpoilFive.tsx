@@ -1,5 +1,6 @@
 /** Twenty-Five, Forty-Five and One Hundred and Ten. */
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 import { isRed, rankOf, suitOf } from '@snug/engine';
 import type { Card, Suit, spoilFive } from '@snug/engine';
 import { whyNot, whyTrick, whyTrickShort } from '@snug/dealer';
@@ -46,7 +47,7 @@ function LastTrick({ view, name }: Props) {
  */
 const upOnTable = (view: View): Card | null =>
   view.phase !== 'over' && !view.tricks.length && !view.trick.some((p) => p.seat === view.robber) ? view.turnUp : null;
-/** With more players than this the cards lie over one another, each marked with its player's initial instead of a name. */
+/** With more players than this, there's no room on a phone for everyone's card with a name under it: see `.trick.many`. */
 const SIDE_BY_SIDE = 6;
 
 function Middle(props: Props) {
@@ -56,17 +57,26 @@ function Middle(props: Props) {
   // What the bubble talks about: the turned-up card, the winner's, or the last one played.
   const aboutUp = up !== null && facts.some((f) => / turned up\b/.test(f));
   const about = aboutUp ? null : view.trick.find((p) => p.seat === view.trickWinner) ?? view.trick.at(-1);
+  const taker = view.robber === null ? null : name(view.robber);
+  // How many cards may lie here at once. The turned-up one counts for more, as the words under it are wider than a card.
+  const most = view.seats.length + (view.turnUp && !view.tricks.length ? 1.5 : 0);
   return (
     <>
-    <div className={`trick${many ? ' many' : ''}`} role="group" aria-label="On the table">
-      {up && <figure className="turned-up" data-about={aboutUp || undefined}><CardFace card={up} /><figcaption>{view.robber !== null ? `${name(view.robber)} took it` : 'Turned up'}</figcaption></figure>}
+    <div className={`trick${many ? ' many' : ''}`} data-phase={view.phase} style={{ '--most': most } as CSSProperties} role="group" aria-label="On the table">
+      {up && (
+        <figure className="turned-up" data-about={aboutUp || undefined}>
+          <CardFace card={up} />
+          {/* Not whose it is now: a long name would leave no room for the cards. It's that player's go, and the bubble says. */}
+          <figcaption>{taker === null ? 'Turned up' : taker === 'You' ? 'You took it' : <>Taken<span className="sr-only"> by {taker}</span></>}</figcaption>
+        </figure>
+      )}
       {view.trick.length === 0 && !view.turnUp && view.auction && view.phase === 'kitty' && <CardBack />}
       {view.trick.map((p) => (
         <figure key={p.card} className={view.trickWinner === p.seat ? 'won' : undefined} data-about={p === about || undefined}>
           <CardFace card={p.card} />
           <figcaption>
             {many && <span className="avatar" aria-hidden="true" style={{ background: seatColour(p.seat) }}>{initial(name(p.seat))}</span>}
-            <span className={many ? 'sr-only' : undefined}>{name(p.seat)}</span>
+            <span className="who">{name(p.seat)}</span>
           </figcaption>
         </figure>
       ))}
@@ -201,8 +211,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
 export const spoilFiveBoard: Board<View, Move> = {
   Status, Middle, Hand, ranks: true,
   seatNote: (view, seat) => {
-    // With two rows of players there's only room for this while it's news.
-    if (!view.auction || (view.phase !== 'bid' && view.seats.length > SIDE_BY_SIDE)) return null;
+    if (!view.auction) return null;
     const bid = view.seats[seat]?.bid ?? null;
     return bid === 'pass' ? 'passed' : bid !== null ? `bid ${bid}` : 'no bid';
   },
