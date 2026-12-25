@@ -90,7 +90,7 @@ export function useTalkers(groupId: string | null): Talker[] {
     if (!groupId) return;
     const look = () => void api<Talking>(`/api/groups/${groupId}/talk`).then((now) => heardWho(groupId, now), () => undefined);
     look();
-    return onLive((m) => { if (m.t === 'reconnected') look(); });
+    return onLive((m) => { if (m.t === 'ready') look(); });
   }, [groupId]);
   return (groupId && talking[groupId]?.people) || [];
 }
@@ -293,7 +293,7 @@ async function stayAwake(v: Visit): Promise<void> {
 onLive((m) => {
   if (m.t === 'talk') heardWho(m.groupId, { at: m.at, people: m.people });
   if (m.t === 'signal' && visit?.id === m.to) for (const s of m.signals) visit.peers.get(m.from)?.receive(s);
-  if (m.t === 'reconnected' && visit?.id) void beat(visit);
+  if (m.t === 'ready' && visit?.id) void beat(visit);
 });
 
 if (typeof document !== 'undefined') {

@@ -85,7 +85,7 @@ export function App() {
   }, [route[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => onLive((m) => {
-    if (m.t === 'changed' || m.t === 'reconnected') {
+    if (m.t === 'changed' || m.t === 'ready') {
       void loadMe();
       setTick((t) => t + 1);
     }

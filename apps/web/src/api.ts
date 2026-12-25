@@ -64,7 +64,9 @@ export type LiveMessage =
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
   | { t: 'talk'; groupId: string; at: number; people: Talker[] }
   | { t: 'signal'; groupId: string; from: string; to: string; signals: any[] }
+  /** The live channel has just opened, for the first time or again. Nothing before this was heard, so look again. */
   | { t: 'ready' }
+  /** It had dropped. Comes just before that `ready`. */
   | { t: 'reconnected' };
 
 type Listener = (m: LiveMessage) => void;
@@ -85,7 +87,6 @@ function connect(): void {
   ws.onmessage = (e) => {
     const msg = JSON.parse(String(e.data)) as LiveMessage;
     if (msg.t === 'ready') {
-      // After a drop, anything missed is fetched again by whoever is listening.
       if (retry > 0) for (const l of listeners) l({ t: 'reconnected' });
       opened = true;
       retry = 0;

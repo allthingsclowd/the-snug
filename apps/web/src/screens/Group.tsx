@@ -159,7 +159,7 @@ function Chat({ data, withMember, nameOf }: { data: GroupData; withMember: strin
         if (inThread) setMessages((list) => put(list, msg));
       }
       if (m.t === 'message-gone' && m.groupId === groupId) setMessages((list) => list.filter((x) => x.id !== m.id));
-      if (m.t === 'reconnected') void load();
+      if (m.t === 'ready') void load();
     });
     return () => {
       alive = false;
