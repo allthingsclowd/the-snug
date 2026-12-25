@@ -5,6 +5,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { seededRng, spoilFive } from '@snug/engine';
+import type { Card } from '@snug/engine';
+import { openSaved } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -126,6 +129,53 @@ test('four people play a whole game of 25, one drops out and comes back', async 
   await pages[2]!.goto(`/#/g/${groupId}`);
   await expect(pages[2]!.locator('.msg.dealer').last()).toContainText(/Twenty-Five: .+ won\./);
 });
+
+/** A deal of Twenty-Five where you hold the ace of trumps and lead. The four of clubs is turned up. */
+function holdingTheAce(options: Record<string, string> = {}): spoilFive.State {
+  const { state } = spoilFive.twentyFive.start({ players: 2, options }, seededRng(1));
+  const hands: Card[][] = [['AC', '2C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H', '4D']];
+  return { ...state, dealer: 1, turn: 0, trumps: 'C', turnUp: '4C', hands };
+}
+
+for (const [rule, options] of [['you may keep the ace quiet', {}], ['you must own up to the ace', { ace: 'say' }]] as const) {
+  test(`the game goes on whether you take the turned-up card or not, when ${rule}`, async ({ page }) => {
+    const hand = page.getByRole('region', { name: 'Your hand' });
+    const ask = page.getByText('You have the ace. Take the four of clubs?');
+    /** It's your lead: the ace can be picked and played, and the computer answers it. */
+    const leadsTheAce = async () => {
+      await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+      await hand.getByRole('button', { name: 'ace of clubs' }).click();
+      await page.getByRole('button', { name: 'Play the ace of clubs' }).click();
+      await expect(hand.locator('button.card')).toHaveCount(4);
+      await expect(page.getByRole('group', { name: 'On the table' }).locator('.card')).toHaveCount(2);
+    };
+
+    // Yes: it takes a card's place, and you lead.
+    await openSaved(page, 'twenty-five', holdingTheAce(options), ['You', 'Biddy (computer)']);
+    await expect(ask).toBeVisible();
+    await page.getByRole('button', { name: 'Yes, take it' }).click();
+    await expect(page.getByRole('button', { name: 'Pick a card first' })).toBeDisabled();
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await page.getByRole('button', { name: 'Give up the six of hearts and take the four of clubs' }).click();
+    await expect(hand.getByRole('button', { name: '4 of clubs' })).toBeVisible();
+    await expect(hand.getByRole('button', { name: '6 of hearts' })).toHaveCount(0);
+    await leadsTheAce();
+
+    // No, and yes but then no: the card stays where it is, and you lead.
+    for (const change of [false, true]) {
+      await openSaved(page, 'twenty-five', holdingTheAce(options), ['You', 'Biddy (computer)']);
+      if (change) {
+        await page.getByRole('button', { name: 'Yes, take it' }).click();
+        await hand.getByRole('button', { name: '6 of hearts' }).click();
+        await page.getByRole('button', { name: 'Don’t take it' }).click();
+      } else await page.getByRole('button', { name: 'No', exact: true }).click();
+      if (options.ace) await page.getByRole('button', { name: 'I have the ace. Leave the turned-up card there' }).click();
+      await expect(ask).toHaveCount(0);
+      await expect(hand.getByRole('button', { name: '6 of hearts' })).toBeVisible();
+      await leadsTheAce();
+    }
+  });
+}
 
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {
   const { people, groupId } = await setUp(request, ['Pat', 'Mary'], 'Slow coaches');
