@@ -40,7 +40,8 @@ export interface Board<V extends BaseView = any, M = any> {
   noScores?: boolean | ((view: V) => boolean);
   /**
    * The middle of the felt. It fills whatever height is left and is a size container, so size cards with `cqh` and
-   * they shrink instead of making the page scroll. Put `data-about` on what the bubble talks about: its tail points there.
+   * they shrink instead of making the page scroll. The bubble's tail points at any `CardFace` it names. Put `data-about` on
+   * anything else it talks about, such as the pack.
    */
   Middle: ComponentType<BoardProps<V, M>>;
   /** The least height the middle needs, as CSS. Default 5rem. '0px' when there is nothing in it. */

@@ -18,7 +18,7 @@ function Status({ view, name }: Props) {
         <span className={`plaque${view.trumps === 'H' || view.trumps === 'D' ? ' red' : ''}`}><SuitIcon suit={view.trumps} className="suit" title="" /> {suitWords(view.trumps)} are trumps</span>
       ) : view.auction ? <span className="plaque">Bidding</span> : null}
       {view.high
-        ? <span className="chip-info">{name(view.high.seat)} bid {view.high.amount}</span>
+        ? <span className="chip-info high"><span className="who">{name(view.high.seat)}</span> <span>bid {view.high.amount}</span></span>
         : <span className="chip-info">First to {view.target}</span>}
     </>
   );
@@ -51,12 +51,9 @@ const upOnTable = (view: View): Card | null =>
 const SIDE_BY_SIDE = 6;
 
 function Middle(props: Props) {
-  const { view, name, facts } = props;
+  const { view, name } = props;
   const up = upOnTable(view);
   const many = view.seats.length > SIDE_BY_SIDE;
-  // What the bubble talks about: the turned-up card, the winner's, or the last one played.
-  const aboutUp = up !== null && facts.some((f) => / turned up\b/.test(f));
-  const about = aboutUp ? null : view.trick.find((p) => p.seat === view.trickWinner) ?? view.trick.at(-1);
   const taker = view.robber === null ? null : name(view.robber);
   // How many cards may lie here at once. The turned-up one counts for more, as the words under it are wider than a card.
   const most = view.seats.length + (view.turnUp && !view.tricks.length ? 1.5 : 0);
@@ -64,7 +61,7 @@ function Middle(props: Props) {
     <>
     <div className={`trick${many ? ' many' : ''}`} data-phase={view.phase} style={{ '--most': most } as CSSProperties} role="group" aria-label="On the table">
       {up && (
-        <figure className="turned-up" data-about={aboutUp || undefined}>
+        <figure className="turned-up">
           <CardFace card={up} />
           {/* Not whose it is now: a long name would leave no room for the cards. It's that player's go, and the bubble says. */}
           <figcaption>{taker === null ? 'Turned up' : taker === 'You' ? 'You took it' : <>Taken<span className="sr-only"> by {taker}</span></>}</figcaption>
@@ -72,7 +69,7 @@ function Middle(props: Props) {
       )}
       {view.trick.length === 0 && !view.turnUp && view.auction && view.phase === 'kitty' && <CardBack />}
       {view.trick.map((p) => (
-        <figure key={p.card} className={view.trickWinner === p.seat ? 'won' : undefined} data-about={p === about || undefined}>
+        <figure key={p.card} className={view.trickWinner === p.seat ? 'won' : undefined}>
           <CardFace card={p.card} />
           <figcaption>
             {many && <span className="avatar" aria-hidden="true" style={{ background: seatColour(p.seat) }}>{initial(name(p.seat))}</span>}
@@ -110,6 +107,8 @@ function Hand({ view, yourGo, busy, send }: Props) {
   /** The ace itself is turned up. It's the dealer's to take, so only the dealer is ever asked. */
   const aceUp = view.turnUp !== null && rankOf(view.turnUp) === 'A';
   const chosen = selected[0];
+  /** You're being asked about the turned-up card. Until that's answered, a card you pick is what you'd play instead. */
+  const asking = yourGo && robs.length > 0 && robAsked === 'ask';
 
   function tap(card: Card) {
     setShowWhy(false);
@@ -168,20 +167,22 @@ function Hand({ view, yourGo, busy, send }: Props) {
           </>
         )}
 
-        {yourGo && robs.length > 0 && view.turnUp && robAsked === 'ask' && (
+        {asking && view.turnUp && (
           <div className="rob">
             <p className="center">{aceUp ? `You turned up ${the(view.turnUp)}. Take it?` : `You have the ace. Take ${the(view.turnUp)}?`}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => { setRobAsked('pick'); setSelected([]); }}>Yes, take it</button>
               {mustSay
                 ? <button type="button" disabled={busy} onClick={() => send({ t: 'keep' })}>{aceUp ? 'No, leave it there' : 'No, and say I have the ace'}</button>
-                : <button type="button" onClick={() => setRobAsked('no')}>No</button>}
+                : chosen && playable.has(chosen)
+                  ? <button type="button" disabled={busy} onClick={() => send({ t: 'play', card: chosen })}>No, play {the(chosen)}</button>
+                  : <button type="button" onClick={() => setRobAsked('no')}>No</button>}
             </div>
           </div>
         )}
         {giving && view.turnUp && (
           <div className="rob">
-            <p className="center">Pick a card to give up for {the(view.turnUp)}.</p>
+            <p className="center">Which card will you give up?</p>
             <div className="row">
               <button type="button" className="primary" disabled={!chosen || busy} onClick={() => chosen && send({ t: 'rob', discard: chosen })}>{chosen ? `Give up ${the(chosen)}` : 'Pick a card first'}</button>
               {/* If you must answer, that is still to do. */}
@@ -190,7 +191,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
           </div>
         )}
 
-        {yourGo && playable.size > 0 && !giving && (
+        {yourGo && playable.size > 0 && !giving && !asking && (
           chosen ? (
             playable.has(chosen) ? (
               <button type="button" className="primary" disabled={busy} onClick={() => send({ t: 'play', card: chosen })}>Play {the(chosen)}</button>
@@ -199,7 +200,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
                 ? <p className="why" role="status">{whyNot(view, chosen) ?? 'It can’t be played just now.'}</p>
                 : <button type="button" onClick={() => setShowWhy(true)}>You can’t play {the(chosen)} now. Why not?</button>
             )
-          ) : robs.length > 0 && robAsked === 'ask' ? null : (
+          ) : (
             <p className="center prompt">Your turn. Pick a card.</p>
           )
         )}

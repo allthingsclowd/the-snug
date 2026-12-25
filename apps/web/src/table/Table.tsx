@@ -2,13 +2,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type React from 'react';
-import type { Seat } from '@snug/engine';
+import { fullDeck } from '@snug/engine';
+import type { Card, Seat } from '@snug/engine';
 import { ApiError } from '../api.ts';
 import { Coach } from '../coach/Coach.tsx';
 import { QuickGuide } from '../coach/Guide.tsx';
 import { shouldCoach } from '../coach/speech.ts';
 import { TalkMark } from '../talk/Talk.tsx';
-import { initial, seatColour } from '../ui/cards.tsx';
+import { initial, Named, seatColour, the } from '../ui/cards.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { bubblesOn, setBubblesOn } from './bubbles.ts';
 import { hold } from './pace.ts';
@@ -24,7 +25,12 @@ const short = (name: string) => name.replace(' (computer)', '');
 const beatOf = (board: Board | undefined, view: BaseView): Beat => (board?.dealOver?.(view) ? 'deal-over' : board?.won?.(view) ? 'won' : 'step');
 const holdFor = (board: Board | undefined, view: BaseView, slower: boolean): number => board?.holdMs?.(view) ?? hold(beatOf(board, view), slower);
 
-/** Points the bubble's tail at whatever the board marked with `data-about`, or else at the middle. */
+const PACK = fullDeck();
+/** The cards named by the first thing said that names any: "The last card: the ten of clubs." */
+const cardsIn = (said: string[]): ReadonlySet<Card> =>
+  new Set(said.map((s) => PACK.filter((c) => s.toLowerCase().includes(the(c)))).find((cards) => cards.length));
+
+/** Points the bubble's tail at the cards it names, at whatever else the board marked with `data-about`, or at the middle. */
 function point(play: HTMLElement): void {
   const bubble = play.querySelector<HTMLElement>('.bubble');
   if (!bubble) return;
@@ -35,19 +41,38 @@ function point(play: HTMLElement): void {
   bubble.style.setProperty('--off', `${Math.round(off)}px`);
 }
 
+/** The narrowest a card on the table should be, in pixels, for its number and suit to be read. */
+const READABLE = 30;
+/** The most the middle of the felt can give up. A page further than this from fitting has large text, where scrolling is right. */
+const GIVE = 48;
+
 /**
  * Now and then a long sentence or a crowded table is a few pixels too tall for a small phone. The middle of the felt
- * then gives up exactly that much, and its cards shrink to suit, so nobody ever has to scroll.
+ * then gives up exactly that much, and its cards shrink to suit, so nobody ever has to scroll. If that leaves them too
+ * small to read, other things make room, for as long as it helps: your own cards first, then the last trick.
  */
 function useFit(play: React.RefObject<HTMLDivElement | null>): void {
   useLayoutEffect(() => {
     const el = play.current;
     if (!el) return;
-    const fit = () => {
+    /** Lays the table out this tightly, and says how wide its narrowest card then is, up to wide enough. 0 if it doesn't fit. */
+    const lay = (tight: number): number => {
+      el.dataset.tight = String(tight);
       el.style.setProperty('--squeeze', '0px');
       const over = document.documentElement.scrollHeight - window.innerHeight;
-      // More than this is not a squeeze but large text, where scrolling is right.
-      if (over > 0 && over <= 48) el.style.setProperty('--squeeze', `${over}px`);
+      if (over > GIVE) return 0;
+      if (over > 0) el.style.setProperty('--squeeze', `${over}px`);
+      const widths = [...el.querySelectorAll<HTMLElement>('.middle .card')].map((c) => c.offsetWidth).filter((w) => w > 0);
+      return Math.min(READABLE, ...widths);
+    };
+    const fit = () => {
+      let best = 0;
+      let widest = lay(best);
+      for (let tight = 1; tight <= 2 && widest < READABLE; tight++) {
+        const width = lay(tight);
+        if (width > widest) { best = tight; widest = width; }
+      }
+      if (el.dataset.tight !== String(best)) lay(best);
       point(el);
     };
     fit();
@@ -109,9 +134,12 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
     try {
       const t = await source.load();
       onLoaded?.(t);
-      setData(t);
+      // A light look may find nothing new, but what you came back to is still there to read.
+      setData((d) => (d && !t.recent.length ? { ...t, recent: d.recent } : t));
       setError(null);
       if (full || (t.seq > newest.current)) {
+        // The table has moved on without you: the last words here are about cards that have gone.
+        if (t.seq !== shownSeq.current) setFacts([]);
         setView(t.view);
         setSeq(t.seq);
         setQueue([]);
@@ -195,7 +223,10 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
         setView(res.table.view);
         setSeq(res.table.seq);
         newest.current = Math.max(newest.current, res.table.seq);
-      } else enqueue(res.frames);
+      } else {
+        setData((d) => d && { ...d, recent: [] });
+        enqueue(res.frames);
+      }
     } catch (e) {
       setError((e as Error).message);
       void reload(true);
@@ -230,6 +261,8 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
   const said = board.said?.(facts, view) ?? facts;
   const reason = board.reason?.(view);
   const plain = board.needsWords || board.dealOver?.(view);
+  /** The end of a hand has a lot to say, so "Why?" is under it then, and otherwise beside what was said. */
+  const askWhy = why && !reason;
 
   const barSlot = document.getElementById('bar-slot');
   const barButtons = (
@@ -249,7 +282,6 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
       <section className="table" aria-label={`${data.name} table`}>
         <div className="status-line">
           {board.Status && <board.Status {...props} />}
-          {data.recent.length > 0 && <button type="button" className="since" onClick={() => setSheet('since')}>Since your last go</button>}
         </div>
 
         {!board.ownPlayers && !board.noSeats && <ul className="seats" aria-label="Players" style={{ '--across': Math.min(5, view.seats.length) } as React.CSSProperties}>
@@ -258,10 +290,11 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
             const label = s.seat === you?.seat ? 'You' : info.name;
             const note = board.seatNote?.(view, s.seat);
             const turn = view.turn === s.seat;
+            const points = (view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0);
             return (
               <li key={s.seat} className={`seat${turn ? ' turn' : ''}`} aria-current={turn ? 'true' : undefined}>
                 <span className="avatar" aria-hidden="true" style={{ background: seatColour(s.seat) }}>{initial(label)}</span>
-                {!noScores && <span className="pts"><strong>{(view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0)}</strong><span className="sr-only"> points</span></span>}
+                {!noScores && <span className={`pts${String(points).length > 3 ? ' long' : ''}`}><strong>{points}</strong><span className="sr-only"> points</span></span>}
                 <span className="nm" title={label}>{short(label)}</span>
                 <TalkMark memberId={info.memberId} />
                 {note && <span className="info">{note}</span>}
@@ -272,15 +305,18 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
           })}
         </ul>}
 
-        {(!ended || board.ownPlayers) && <div className="middle" style={{ '--least': board.middleMin?.(view) } as React.CSSProperties}><board.Middle {...props} /></div>}
+        {(!ended || board.ownPlayers) && <div className="middle" style={{ '--least': board.middleMin?.(view) } as React.CSSProperties}><Named value={cardsIn(said)}><board.Middle {...props} /></Named></div>}
 
         {!ended && !board.noBubble && <div className="fact-row">
+          {/* You've just come back, and nothing has been said yet. After that it's in the menu. */}
+          {said.length === 0 && data.recent.length > 0 && <button type="button" className="since" onClick={() => setSheet('since')}>Since your last go</button>}
           <div className="bubble-spot" aria-live="polite">
             {said.length > 0 && !bubbles && <p className={plain ? 'said-plain' : 'sr-only'}>{said.join(' ').replaceAll(' (computer)', '')}</p>}
             {said.length > 0 && bubbles && (
               <div key={shownSeq.current} className={`bubble${board.won?.(view) ? ' won' : ''}`}>
                 <div>{said.map((f) => <p key={f} className={/ won the trick /.test(f) ? 'win' : undefined}>{f.replaceAll(' (computer)', '')}</p>)}{reason && <p>{reason}</p>}</div>
-                {why && !reason && <button type="button" className="why-button" onClick={() => setSheet('why')}>Why?</button>}
+                {/* Not for the blink between tapping on from a finished hand and the next one: it would squash the words. */}
+                {askWhy && !waiting && passed !== seq && <button type="button" className="why-button" onClick={() => setSheet('why')}>Why?</button>}
               </div>
             )}
           </div>
@@ -310,6 +346,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
             {error && <p className="error" role="alert">{error}</p>}
             {waiting && (
               <div className="row carry">
+                {askWhy && <button type="button" onClick={() => setSheet('why')}>Why?</button>}
                 <button type="button" className="primary carry-on" onClick={() => { holdUntil.current = 0; setPassed(seq); }}>Carry on</button>
               </div>
             )}
@@ -317,7 +354,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
               <button type="button" onClick={() => setSheet('why')}>Why?</button>
             ) : view.turn !== null && view.turn !== you.seat ? (
               <p className="center prompt">{data.seats[view.turn]?.bot ? `${short(names(view.turn))} is thinking…` : `Waiting for ${names(view.turn)}…`}</p>
-            ) : (
+            ) : !view.seats[you.seat]?.out && (
               <p className="center prompt">…</p>
             ))}
             {mindable.map((s) => (
@@ -353,6 +390,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
             {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each hand</span></label>}
             <button type="button" onClick={() => { setSheet(null); setCoaching(true); }}>Hear the rules again</button>
             <button type="button" onClick={() => setSheet('guide')}>Quick guide</button>
+            {data.recent.length > 0 && <button type="button" onClick={() => setSheet('since')}>Since your last go</button>}
             {onTalk && <button type="button" onClick={() => { setSheet(null); onTalk(); }}>Voice chat</button>}
             {you && !me?.minded && view.phase !== 'over' && !source.solo && (
               <button type="button" onClick={() => { setSheet(null); source.mind(you.seat).then(() => reload(false), (e) => setError(e.message)); }}>Let the computer mind my hand</button>

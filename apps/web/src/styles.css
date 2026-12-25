@@ -248,6 +248,10 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .chip-info { background: rgba(0, 0, 0, 0.28); border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.82rem; }
 
 .since { min-height: 44px; padding: 0.2rem 0.8rem; font-size: 0.85rem; }
+.since + .bubble-spot { flex: none; padding: 0; }
+/* Who bid what is one line: a long name is cut short, never the bid. */
+.chip-info.high { flex: 1 1 6.5rem; min-width: 0; max-width: max-content; display: flex; gap: 0.3em; white-space: nowrap; }
+.chip-info.high .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Players: small tiles, up to five across, so ten people still fit. */
 .seats { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
@@ -264,6 +268,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
   /* A score such as -45 or 105 needs the room, with five or more at a table of tricks. */
   .table:has(.trick) .seats:has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
   .table:has(.trick) .seats:has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+  .seats:has(> :nth-child(5)) .pts.long { font-size: 0.85rem; }
   /* Six of them sit in one row. */
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat { flex: 1 1 0; min-width: 0; padding-inline: 0; }
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) .avatar { display: none; }
@@ -280,8 +285,10 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 @media (min-width: 700px) { .play .table { --tw: min(6rem, 12dvh); } }
 /* The cards on the table shrink to the height that is left, so the game never outgrows the screen. */
 .middle { flex: 1; container-type: size; min-height: max(0px, calc(var(--least, 5rem) - var(--squeeze, 0px))); display: flex; flex-direction: column; }
-.play .trick { --cw: min(var(--tw), calc((100cqh - 1.9rem - var(--spot, 0rem)) / 1.42)); }
+.play .trick { --cw: min(var(--tw), calc((100cqh - 1.6rem - var(--spot, 0rem)) / 1.42)); }
 .play .trick .card { --w: var(--cw); }
+/* The cards left over from the deal are only for show, so they go when there's no room for them. */
+@container (max-height: 4rem) { .play .trick > .card.back { display: none; } }
 .trick .avatar { display: none; }
 /* The cards lie in one row, and only the longest names are cut. With very large text they take the rows they need. */
 @container (min-width: 14rem) {
@@ -303,7 +310,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 }
 /* On a phone, more than six lie over one another's edges, as many as ten of them, and an initial stands in for the name. */
 @container (min-width: 14rem) and (max-width: 29.99rem) {
-  .play .trick.many { gap: 0; --cw: min(3.4rem, 13vw, calc((100cqh - 2.3rem - var(--spot, 0rem)) / 1.42)); }
+  .play .trick.many { gap: 0; --cw: min(3.4rem, 13vw, calc((100cqh - 1.75rem - var(--spot, 0rem)) / 1.42)); }
   .play .trick.many figure:not(.turned-up) { flex: 0 1 calc(var(--cw) + 0.5rem); min-width: 0; }
   .play .trick.many figure:last-child:not(.turned-up) { flex-shrink: 0; }
   .play .trick.many .won { position: relative; z-index: 1; }
@@ -321,6 +328,13 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
   .play .trick:not(.many):has(> :nth-child(6)) { column-gap: 0.25rem; }
 }
 .trick:has(+ .last-spot) { --spot: 2.2rem; }
+/* When the cards on the table would be too small to read, your own give up a little, and then the last trick goes: see useFit. */
+.play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand .card { --w: max(44px, 8.5dvh); }
+.play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand.many .card { --w: max(44px, 7.5dvh); }
+.play:is([data-tight='1'], [data-tight='2']) .maid-you .kin-hand { --tall: 14dvh; }
+.play[data-tight='2']:has(.trick) .hand .card { --w: max(44px, 7.5dvh); }
+.play[data-tight='2'] .trick { --spot: 0rem; }
+.play[data-tight='2'] .last-spot { display: none; }
 .carry { flex-wrap: nowrap; }
 .carry .carry-on { flex: 1; }
 /* The last trick, small, under the one being played. */
@@ -632,6 +646,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .play .shed-rows.rows-2 .card { --w: var(--rw); }
 .shed-rows.rows-2 .shed-hand + .shed-hand { position: relative; margin-top: calc(var(--rw) * -0.42); }
 .shed-hand .shed-stack { position: relative; display: block; }
+.shed-hand .shed-stack > .card { display: block; }
 .shed-hand .shed-pick, .shed-hand .shed-pick:hover { display: block; position: relative; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 8px; transition: transform 0.14s; }
 .shed-hand .shed-pick .card { display: block; }
 .shed-hand .several .shed-pick .card { box-shadow: 3px -3px 0 -1px #fffaf0, 3px -3px 0 0 #a8986c, 0 3px 0 rgba(0, 0, 0, 0.18), 0 6px 14px rgba(0, 0, 0, 0.35); }

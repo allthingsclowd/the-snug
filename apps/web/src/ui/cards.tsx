@@ -1,4 +1,5 @@
 /** Cards and suits, drawn as SVG: phones turn the ♥ character into an emoji. */
+import { createContext, useContext } from 'react';
 import { cardName, isRed, rankOf, suitName, suitOf } from '@snug/engine';
 import type { Card, Suit } from '@snug/engine';
 
@@ -52,9 +53,13 @@ function Face({ card }: { card: Card }) {
   );
 }
 
+/** The cards the speech bubble names. Wherever one of them lies on the table, the bubble's tail points at it. */
+export const Named = createContext<ReadonlySet<Card>>(new Set());
+
 export function CardFace({ card, small }: { card: Card; small?: boolean }) {
+  const named = useContext(Named).has(card) || undefined;
   return (
-    <span className={`card${isRed(suitOf(card)) ? ' red' : ''}${small ? ' small' : ''}`} role="img" aria-label={spoken(card)}>
+    <span className={`card${isRed(suitOf(card)) ? ' red' : ''}${small ? ' small' : ''}`} role="img" aria-label={spoken(card)} data-about={named}>
       <Face card={card} />
     </span>
   );
