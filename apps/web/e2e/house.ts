@@ -7,9 +7,11 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { gameById, seededRng } from '@snug/engine';
 import type { Game, Options, Rng } from '@snug/engine';
 import { wordsFor } from '@snug/dealer';
-import { PHONES } from './family.ts';
+import { lookOn, PHONES } from './family.ts';
+import type { Spoken } from './family.ts';
 
-const NAMES = ['Pat', 'Mary', 'Dave', 'Aoife', 'Biddy', 'Seamus', 'Nora', 'Tadhg', 'Peig', 'Fionn'];
+/** You, then somebody with a long name, who is at every table. */
+const NAMES = ['Pat', 'Christopher', 'Mary', 'Dave', 'Aoife', 'Biddy', 'Seamus', 'Nora', 'Tadhg', 'Peig'];
 
 export interface Setup {
   gameId: string;
@@ -32,6 +34,8 @@ export class House {
   /** Every move the screen asked for, and those the rules did not allow. */
   sent: any[] = [];
   refused: unknown[] = [];
+  /** What everyone else has done since your last move, for somebody coming back to a game. */
+  recent: { seq: number; at: number; facts: string[]; line: null }[] = [];
 
   constructor(setup: Setup) {
     this.setup = setup;
@@ -58,6 +62,7 @@ export class House {
       this.state = step.state;
       frames.push({ seq: ++this.seq, view: this.view, facts: facts(step.events), line: null });
     }
+    this.recent = frames.slice(events.length ? 1 : 0).filter((f) => f.facts.length).map(({ seq, facts }) => ({ seq, at: 0, facts, line: null }));
     return frames;
   }
 
@@ -68,23 +73,25 @@ export class House {
     return this.goOn(step.events);
   }
 
-  table() {
+  /** As the server tells it, with what has happened since the step this phone last showed. */
+  table(since = 0) {
     return {
       id: this.id, groupId: undefined, gameId: this.game.id, name: this.game.name, pace: 'live', seq: this.seq, you: 0,
       seats: this.names.map((name, i) => ({ name, bot: false, minded: false, memberId: `m${i}` })),
-      view: this.view, recent: [], over: this.over,
+      view: this.view, recent: this.recent.filter((r) => r.seq > since), over: this.over,
     };
   }
 
   /** Its own address, so that opening one table after another always moves the page. */
   readonly id = `house-${++opened}`;
 
-  /** Opens this table on someone's phone. */
+  /** Opens this table on someone's phone, as they come back to it: they last looked before the others played. */
   async open(page: Page) {
+    await page.evaluate((id) => localStorage.setItem(`snug-seen-${id}`, '0'), this.id);
     await page.unroute('**/api/games/**');
     await page.route('**/api/games/**', async (route) => {
       const request = route.request();
-      if (request.method() === 'GET') return route.fulfill({ json: this.table() });
+      if (request.method() === 'GET') return route.fulfill({ json: this.table(Number(new URL(request.url()).searchParams.get('since'))) });
       const { seq, move } = request.postDataJSON() as { seq: number; move: unknown };
       // As on the server, a second tap or one on an old screen changes nothing.
       if (seq !== this.seq) return route.fulfill({ json: { stale: true, frames: [], table: this.table() } });
@@ -102,7 +109,7 @@ export class House {
     await this.shown(page);
   }
 
-  /** Waits until everything that has happened is on the screen, reading past the end of a deal. */
+  /** Waits until everything that has happened is on the screen. */
   async shown(page: Page) {
     const play = page.locator('.play');
     const carryOn = page.locator('.carry-on');
@@ -113,8 +120,8 @@ export class House {
   }
 }
 
-/** Somebody signed in on a small phone, who has heard the rules of every game and needs no time to read. */
-export async function someone(browser: Browser, request: APIRequestContext): Promise<Page> {
+/** Somebody signed in on a small phone, who has heard the rules of every game and needs no time to read. Every screen they get is looked at. */
+export async function someone(browser: Browser, request: APIRequestContext, pack: Spoken[] = []): Promise<Page> {
   const home = new URL((await request.get('/test')).url()).origin;
   const post = async (path: string, data: unknown) => {
     const res = await request.post(path, { data, headers: { origin: home } });
@@ -128,6 +135,7 @@ export async function someone(browser: Browser, request: APIRequestContext): Pro
     (window as { snugNoWait?: boolean }).snugNoWait = true;
     localStorage.setItem('snug-coach', 'never');
   });
+  await lookOn(page, pack);
   await page.goto(url);
   await page.waitForURL(/#\/(g\/|groups|$)/);
   return page;

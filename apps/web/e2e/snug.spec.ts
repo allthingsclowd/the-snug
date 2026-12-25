@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { openSaved, overTheEdge, pointsAt, settle } from './family.ts';
+import { openSaved, overTheEdge, PHONES, pointsAt, settle } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -345,6 +345,17 @@ test('at One Hundred and Ten a tablet goes on showing what everyone bid, however
   await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
   await expect(page.locator('.seat').filter({ hasText: 'Biddy' })).toContainText('bid 15');
   await expect(page.locator('.seat .info').first()).toBeVisible();
+});
+
+test('a score such as -145 fits its tile on a small phone, however many play', async ({ page }) => {
+  await page.setViewportSize(PHONES.small);
+  const names = ['You', ...['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve'].map((n) => `${n} (computer)`)];
+  for (const players of [2, 5, 6, 7, 9]) {
+    const { state } = spoilFive.oneHundredAndTen.start({ players, options: {} }, seededRng(1));
+    await openSaved(page, 'one-hundred-and-ten', { ...state, scores: state.scores.map(() => -145) }, names.slice(0, players));
+    await expect(page.locator('.seat').getByText('-145')).toHaveCount(players);
+    expect(await overTheEdge(page), `${players} players`).toEqual([]);
+  }
 });
 
 test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {

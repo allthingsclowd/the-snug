@@ -17,7 +17,7 @@ export interface Choice {
 
 const the = (card: Card) => `the ${cardName(card)}`;
 /** The first words of a card's button: "5 of hearts", "king of spades". */
-const spoken = (card: Card) => (/^\d/.test(rankOf(card)) ? `${rankOf(card)} of ${suitName(suitOf(card))}` : cardName(card));
+export const spoken = (card: Card) => (/^\d/.test(rankOf(card)) ? `${rankOf(card)} of ${suitName(suitOf(card))}` : cardName(card));
 const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const NUMBER = ['no', 'one', 'two', 'three', 'four'];
 
@@ -52,7 +52,7 @@ const trickGame: Choices = (view, rng) => {
         const play = async (on: Screen) => { await on.pick(m.card); await on.press(`Play ${the(m.card)}`); };
         if (!robs) return [{ what: 'play a card', move: m, tap: play }];
         return [
-          { what: 'play without a word about the turned-up card', move: m, tap: play },
+          { what: 'say no to the turned-up card by playing another', move: m, tap: async (on) => { await on.pick(m.card); await on.press(`No, play ${the(m.card)}`); } },
           { what: 'say no to the turned-up card, then play', move: m, tap: async (on) => { await on.press('No'); await play(on); } },
           { what: 'say yes, think better of it, then play', move: m, tap: async (on) => { await on.press('Yes, take it', 'Don’t take it'); await play(on); } },
         ];

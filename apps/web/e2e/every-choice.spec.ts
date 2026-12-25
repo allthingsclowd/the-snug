@@ -5,11 +5,12 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { GAMES, gameById, rankOf, readOptions, seededRng, suitOf } from '@snug/engine';
+import { cardName, GAMES, gameById, rankOf, RANKS, readOptions, seededRng, SUITS, suitOf } from '@snug/engine';
 import type { Card, Rng } from '@snug/engine';
-import { CHOICES, Screen } from './choices.ts';
+import { CHOICES, Screen, spoken } from './choices.ts';
 import type { Choice } from './choices.ts';
-import { overTheEdge, settle } from './family.ts';
+import { looks } from './family.ts';
+import type { Look, Spoken } from './family.ts';
 import { House, someone } from './house.ts';
 import type { Setup } from './house.ts';
 
@@ -171,35 +172,42 @@ function enough(all: Stretch[]): Stretch[] {
   return out;
 }
 
-/** Nobody should ever have to scroll to play. Notes where the page is bigger than the phone, and what is over the edge of the table. */
-async function fits(page: Page, off: Map<string, string>, when: string) {
-  await settle(page);
-  const [tall, wide] = await page.evaluate(() => {
-    // The one exception: seven or more at the table, asked about the turned-up card, and a card of your own picked as well.
-    const asked = document.querySelector('.trick.many') && document.querySelector('.rob') && document.querySelector('.hand [aria-pressed="true"]');
-    const { scrollHeight, scrollWidth } = document.documentElement;
-    return [asked ? 0 : scrollHeight - innerHeight, scrollWidth - innerWidth] as const;
-  });
-  const beyond = await overTheEdge(page);
-  if (tall > 1 || wide > 1 || beyond.length) off.set(when, `${tall}px too tall, ${wide}px too wide, over the edge: ${beyond.join(', ') || 'nothing'}`);
+/** Every card, as the bubble says it and as a screen reader does. */
+const PACK: Spoken[] = RANKS.flatMap((rank) => SUITS.map((suit) => `${rank}${suit}` as Card)).map((card) => ({ says: `the ${cardName(card)}`, label: spoken(card) }));
+/** The narrowest a card on the table may be, in pixels: any smaller and it can't be read. */
+const SPECK = 24;
+
+/** Nobody should ever have to scroll to play, peer at a card, or wonder which one the bubble means. */
+const faults = ({ tall, wide, narrowest, beyond, says, tail, named }: Look): string[] => [
+  tall > 1 && `${tall}px too tall`,
+  wide > 1 && `${wide}px too wide`,
+  narrowest < SPECK && `a card on the table is ${narrowest}px wide`,
+  beyond.length > 0 && `over the edge: ${beyond.join(', ')}`,
+  named && (tail < named[0] || tail > named[1]) && `the tail is somewhere else: “${says}”`,
+].filter((s) => typeof s === 'string');
+/** Notes what was wrong with any screen shown since this was last asked. */
+async function noteFaults(page: Page, wrong: Set<string>, when: string) {
+  for (const fault of (await looks(page)).flatMap(faults)) wrong.add(`${when}: ${fault}`);
 }
 
 for (const { id, name } of GAMES) {
   test(`${name}: every choice can be made under every house rule, and the game goes on`, async ({ browser, request }) => {
     const plan = enough(stretches(id));
-    const page = await someone(browser, request);
+    const page = await someone(browser, request, PACK);
     page.setDefaultTimeout(6000);
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     const on = new Screen(page);
-    const off = new Map<string, string>();
+    const wrong = new Set<string>();
 
     for (const { setup, from } of plan) {
       const house = new House(setup);
       const rng = seededRng(setup.seed);
       for (let i = 0; i < from; i++) house.play(next(house, rng).move);
       await house.open(page);
-      for (let i = 0; i < STRETCH && !house.over; i++) {
+      await noteFaults(page, wrong, `${setup.players} players, on opening it`);
+      // One go more than counts, as a choice that leaves nothing to press next is only found by trying to go on.
+      for (let i = 0; i <= STRETCH && !house.over; i++) {
         const choice = next(house, rng);
         await test.step(`${JSON.stringify(setup.options)}, ${setup.players} players: ${choice.what}, ${JSON.stringify(choice.move)}`, async () => {
           house.sent = [];
@@ -207,13 +215,13 @@ for (const { id, name } of GAMES) {
           await expect.poll(() => house.sent.length, { message: 'the move is made', intervals: [5, 10, 20, 50] }).toBe(1);
           if (!choice.accepts?.(house.sent[0])) expect(house.sent[0]).toEqual(choice.move);
           await house.shown(page);
-          await fits(page, off, `${setup.players} players, after ${choice.what}`);
+          await noteFaults(page, wrong, `${setup.players} players, after ${choice.what}`);
         });
       }
       await expect(page.locator('.play .error')).toHaveCount(0);
     }
     expect(problems).toEqual([]);
-    expect(Object.fromEntries(off), 'what doesn’t fit on a small phone').toEqual({});
+    expect([...wrong], 'what looks wrong on a small phone').toEqual([]);
     expect(new Set(plan.flatMap((s) => s.kinds)).size, [...new Set(plan.flatMap((s) => s.kinds))].join('\n')).toBe(KINDS[id]);
     // Every setting was played, and not only asked for: one that isn't allowed at a table gives way to the usual one.
     expect([...new Set(plan.flatMap((s) => inForce(s.setup)))]).toEqual(expect.arrayContaining(gameById(id).options.flatMap((o) => o.choices.map((c) => rule(o.id, c.value)))));
@@ -239,12 +247,12 @@ const pressable = (page: Page) => page.evaluate(() => {
 
 for (const { id, name } of GAMES) {
   test(`${name}: whatever you press, there is always a way on`, async ({ browser, request }) => {
-    const page = await someone(browser, request);
+    const page = await someone(browser, request, PACK);
     page.setDefaultTimeout(6000);
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     const rng = seededRng(SEED);
-    const off = new Map<string, string>();
+    const wrong = new Set<string>();
 
     for (const table of tables(id)) {
       const house = new House({ ...table, seed: 500 + rng.below(500) });
@@ -253,6 +261,7 @@ for (const { id, name } of GAMES) {
       let moves = 0;
       for (let i = 0; i < PRESSES && !house.over; i++) {
         await house.shown(page);
+        await noteFaults(page, wrong, `${table.players} players, after ${pressed.slice(-3).join(' → ')}`);
         const before = house.sent.length;
         const can = await pressable(page);
         const stuck = `${JSON.stringify(house.setup)}\npressed: ${pressed.slice(-12).join(' → ')}\nto press now: ${can.map((b) => b.name).join(', ')}`;
@@ -268,14 +277,13 @@ for (const { id, name } of GAMES) {
         // Now and then twice in quick succession, by habit.
         await page.locator(`[data-press="${one.n}"]`).click({ position: one.at, clickCount: rng.below(8) ? 1 : 2, force: true });
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
-        await fits(page, off, `${table.players} players, after ${pressed.slice(-3).join(' → ')}`);
         if (house.sent.length > before) moves = i;
         expect(i - moves, `nothing came of the last ${PATIENCE} presses: ${stuck}`).toBeLessThan(PATIENCE);
       }
       expect(house.refused, `refused, after ${pressed.slice(-6).join(' → ')}`).toEqual([]);
     }
     expect(problems).toEqual([]);
-    expect(Object.fromEntries(off), 'what doesn’t fit on a small phone').toEqual({});
+    expect([...wrong], 'what looks wrong on a small phone').toEqual([]);
     await page.context().close();
   });
 }
