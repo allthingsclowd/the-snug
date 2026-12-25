@@ -4,6 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { clipName, coachLines, wordDuring } from './clips.ts';
+import { Pictures } from './Guide.tsx';
+import { PICTURES } from './pictures.ts';
 import { canSpeak, coachSpeaks, markCoached, setCoachSpeaks, setCoachWhen, voice, wordAt, words } from './speech.ts';
 
 export function Coach({ gameId, name, onDone }: { gameId: string; name?: string; onDone: () => void }) {
@@ -109,19 +111,19 @@ export function Coach({ gameId, name, onDone }: { gameId: string; name?: string;
         <p className="now">
           {words(steps[step]!).map((w, j) => <span key={j} className={j === word ? 'said' : j < word ? 'heard' : undefined}>{w.text} </span>)}
         </p>
+        {/* The first line is the welcome, which has no picture. */}
+        <Pictures rows={PICTURES[gameId]?.[step - 1] ?? []} />
       </div>
       <div className="coach-controls">
-        {aloud && (speaking
-          ? <button type="button" className="wide" onClick={pause}>Pause</button>
-          : <button type="button" className="wide" onClick={() => say(step)}>Read it to me</button>)}
         <button type="button" onClick={() => go(Math.max(0, step - 1))} disabled={step === 0}>Back</button>
         {step + 1 < steps.length
           ? <button type="button" className="primary" onClick={() => go(step + 1)}>Next</button>
           : <button type="button" className="primary" onClick={() => finish()}>Got it, let’s play</button>}
-      </div>
-      <div className="coach-options">
+        {aloud && (speaking
+          ? <button type="button" onClick={pause}>Pause</button>
+          : <button type="button" onClick={() => say(step)}>Read it to me</button>)}
+        <button type="button" className={aloud ? 'quiet' : 'quiet wide'} onClick={() => finish()}>Skip</button>
         <label className="choice"><input type="checkbox" checked={aloud} onChange={(e) => { setAloud(e.target.checked); setCoachSpeaks(e.target.checked); if (!e.target.checked) pause(); }} /><span>Speak out loud</span></label>
-        <button type="button" className="quiet" onClick={() => finish()}>Skip</button>
         <button type="button" className="quiet" onClick={() => finish(true)}>Don’t coach me again</button>
       </div>
     </section>
