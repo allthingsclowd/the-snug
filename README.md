@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://thegeekwiththepeak.com"><img src="docs/images/the-snug.jpg" alt="The Snug, by the Geek with the Peak: a lamp over a card table in a small pub room, with six mugs of tea, a hand of cards, and snow at the window" /></a>
+  <a href="https://thegeekwiththepeak.com"><img src="docs/images/the-snug.jpg" alt="The Snug, by the Geek with the Peak, beside a card table in a small pub room: a lamp, six mugs of tea, a hand of cards, and snow at the window. Visit thegeekwiththepeak.com" /></a>
 </p>
 
 <h1 align="center">The Snug</h1>
@@ -38,8 +38,8 @@ read, and nobody selling anything.
   <img src="docs/images/trailer-adverts.jpg" width="31%" alt="Nine pop-up adverts in a heap, and the words: without closing nine adverts first" />
   <img src="docs/images/trailer-tea.jpg" width="31%" alt="A hand in a red woolly sleeve holding up a mug: hold my tea" />
   <img src="docs/images/trailer-dad.jpg" width="31%" alt="A laughing grandad in a paper crown, by the fire with his phone. Happy Christmas, Dad. His answer: your turn, son" /><br />
-  <sub>From the trailer, coming soon to a phone near you. The adverts are made up, but only just. The paintings are AI slop,
-  and the trailer owns up to it on every frame.</sub>
+  <sub>From the trailer, coming soon to a phone near you. The adverts are made up, but only just. Every painting on this page
+  is AI slop, the one at the top included. The trailer owns up to it on every frame.</sub>
 </p>
 
 **Do your own folks a favour: next time you're home, have a look at their phones.** If they never grew up with computers,
@@ -116,7 +116,7 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
 ## Fork it for your own folks
 
 <p align="center">
-  <img src="docs/images/trailer-fork.jpg" width="46%" alt="A fork held up in a blaze of heavenly light, with a sprout on the end: it's free" />
+  <img src="docs/images/trailer-fork.jpg" width="46%" alt="A fork in a blaze of heavenly light, with a sprout on the end: it's free" />
 </p>
 
 To start you need a Mac or Linux computer, a free [GitHub](https://github.com) account,
@@ -180,10 +180,6 @@ Copy it, rename it, take it apart to see how it works. The code is [MIT licensed
 - **Fixed something, or taught it your granny's favourite game?** Send a pull request. If it's your first ever, even better.
   Run `npm run check` before you send it.
 - **One thing won't change:** no adverts, no trackers and nothing to buy.
-
-<p align="center">
-  <img src="docs/images/trailer-puppy.jpg" width="46%" alt="A puppy in a red bow beside a laptop. The words 'a puppy' are crossed out, so it reads: AI is for life, not just for Christmas" />
-</p>
 
 ## Architecture
 
@@ -385,5 +381,9 @@ which has the house rules for people and agents alike. Found a hole? See [SECURI
 
 The code and the docs are under the [MIT licence](LICENSE): use them, change them, share them. **The Geek with the Peak name, logo,
 cap and icon are not included.** Swap in your own, as [the forking guide](docs/make-it-your-own.md) shows.
+
+<p align="center">
+  <img src="docs/images/trailer-puppy.jpg" width="46%" alt="A puppy in a red bow beside a laptop. The words 'a puppy' are crossed out, so it reads: AI is for life, not just for Christmas" />
+</p>
 
 <p align="center"><sub>Dealt by <a href="https://thegeekwiththepeak.com">Geek with the Peak</a> ♠</sub></p>
