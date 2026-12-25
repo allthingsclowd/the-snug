@@ -51,6 +51,8 @@ interface Visit {
   groupId: string;
   id: string | null;
   microphone: MediaStreamTrack | null;
+  /** The phone has been asked for it, and hasn't answered yet. */
+  asking: Promise<void> | null;
   iceServers: RTCIceServer[];
   peers: Map<string, Peer>;
   heardAt: Map<string, number>;
@@ -97,7 +99,7 @@ export const openSheet = (groupId: string): void => show({ sheet: groupId });
 export const closeSheet = (): void => show({ sheet: null, problem: null });
 
 /** Turned off to start with: nobody is heard until they mean to be. If there's none, or it's refused, this phone only listens. */
-async function askForMicrophone(v: Visit): Promise<void> {
+async function openMicrophone(v: Visit): Promise<void> {
   let track: MediaStreamTrack | undefined;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
@@ -118,11 +120,14 @@ async function askForMicrophone(v: Visit): Promise<void> {
   for (const peer of v.peers.values()) peer.speakWith(track);
 }
 
+/** A second tap waits for the answer to the first. Two microphones would be one too many to turn off. */
+const askForMicrophone = (v: Visit): Promise<void> => (v.asking ??= openMicrophone(v).finally(() => { v.asking = null; }));
+
 /** Must follow a tap: phones ask about the microphone, and let sound play, only then. */
 export async function join(groupId: string): Promise<void> {
   leave();
   const v: Visit = {
-    groupId, id: null, microphone: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
+    groupId, id: null, microphone: null, asking: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
     posting: false, beating: false, beatAgain: false, tickedAt: Date.now(), timers: [], awake: null,
   };
   visit = v;
