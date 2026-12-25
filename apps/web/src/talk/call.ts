@@ -215,11 +215,20 @@ async function beat(v: Visit): Promise<void> {
   if (v.beatAgain && visit === v) await beat(v);
 }
 
-/** Word of who is in a group's voice chat. An answer that was overtaken by a later one changes nothing. */
+/**
+ * Word of who is in a group's voice chat. An answer that was overtaken by a later one changes nothing. But a server that has
+ * started again may have an earlier clock, so an answer that knows this phone beats one that doesn't.
+ */
 function heardWho(groupId: string, now: Talking): void {
-  if (now.at >= (talk.talking[groupId]?.at ?? 0)) show({ talking: { ...talk.talking, [groupId]: now } });
-  if (visit?.groupId === groupId && visit.id !== null) connectAll(visit, talk.talking[groupId]!.people);
+  const before = talk.talking[groupId];
+  const v = visit?.groupId === groupId && visit.id !== null ? visit : null;
+  const knowsMe = ({ people }: Talking) => people.some((p) => p.id === v?.id);
+  if (!before || now.at >= before.at || (knowsMe(now) && !knowsMe(before))) show({ talking: { ...talk.talking, [groupId]: now } });
+  if (v) connectAll(v, talk.talking[groupId]!.people);
 }
+
+/** After a drop, whatever the server says next is news, even if its clock has gone back. */
+const forgetWhen = () => show({ talking: Object.fromEntries(Object.entries(talk.talking).map(([id, t]) => [id, { ...t, at: 0 }])) });
 
 /** Gives everyone else in it a connection of their own, and hangs up on whoever has gone. */
 function connectAll(v: Visit, people: Talker[]): void {
@@ -291,6 +300,7 @@ async function stayAwake(v: Visit): Promise<void> {
 }
 
 onLive((m) => {
+  if (m.t === 'reconnected') forgetWhen();
   if (m.t === 'talk') heardWho(m.groupId, { at: m.at, people: m.people });
   if (m.t === 'signal' && visit?.id === m.to) for (const s of m.signals) visit.peers.get(m.from)?.receive(s);
   if (m.t === 'ready' && visit?.id) void beat(visit);
