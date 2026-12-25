@@ -4,17 +4,12 @@ Everything between forking The Snug and your own family sitting down at it. Allo
 
 ## 1. Get it running on your computer
 
-You need Node 22.18 or newer.
+Follow steps 1 to 3 of [Fork it for your own folks](../README.md#fork-it-for-your-own-folks). Then see that all is well: this
+should finish with no failures.
 
 ```sh
-git clone https://github.com/YOUR-GITHUB-NAME/the-snug.git
-cd the-snug
-npm ci
 npm run check
-npm start
 ```
-
-`npm run check` should finish with no failures. `npm start` prints a link for phones on your Wi-Fi, and a one-time owner link.
 
 ## 2. Put your own name over the door
 
@@ -67,7 +62,7 @@ image private** if the voice is a real person's.
 | | Kubernetes | One AWS server |
 |---|---|---|
 | Good if | you have a cluster at home, or want to learn | you want it working by teatime |
-| You need | a cluster with Traefik, cert-manager and storage; port 443 open to it | an AWS account with your domain in Route 53 |
+| You need | a cluster with Traefik, cert-manager and storage; port 443 open to it | a Mac, Terraform, and an AWS account with your domain in Route 53 |
 | Costs | your electricity | about $7 a month plus VAT |
 | Follow | [the tutorial](kubernetes/tutorial.md) | [Run it for your family](run-your-own.md) |
 
@@ -90,12 +85,4 @@ GitHub runs four checks on each pull request: types and tests on two versions of
 set-up and the Kubernetes rehearsal. None needs a secret, so they work in a fork, once you switch on **Actions** there. Pushes
 are checked only on the branch named at the top of `.github/workflows/ci.yml`: change it if yours has another name.
 
-To take in later changes:
-
-```sh
-git remote add upstream https://github.com/allthingsclowd/the-snug.git
-git fetch upstream
-git merge upstream/HEAD
-```
-
-If the last line fails, run `git remote set-head upstream --auto` first.
+To take in later changes, follow [step 7](../README.md#fork-it-for-your-own-folks) of the README.

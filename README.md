@@ -5,56 +5,163 @@
 <h1 align="center"><img src="apps/web/public/icon-192.png" width="56" alt="" /><br />The Snug</h1>
 
 <p align="center">
-  <strong>A private card room for family and friends, running on a shelf of Raspberry Pis.</strong><br />
-  No adverts. No tracking. No strangers. Nothing to buy.
+  <strong>Family card games, for families who aren't in the same room.</strong><br />
+  Live, online, up to ten at a table. No adverts. No tracking. No strangers. Nothing to buy.
 </p>
 
 <p align="center">
-  <img src="docs/images/screen-table.png" width="230" alt="Twenty-Five being played on a phone" />
-  <img src="docs/images/screen-games.png" width="230" alt="Choosing one of the games" />
-  <img src="docs/images/screen-invite.png" width="230" alt="An invite, with a countdown" />
+  <img src="docs/images/screen-family.png" width="31%" alt="Five people at one table of Twenty-Five, each on their own phone" />
+  <img src="docs/images/screen-guide.png" width="31%" alt="The quick guide to Texas Hold'em, with winning hands drawn in cards" />
+  <img src="docs/images/screen-voice.png" width="31%" alt="Five people in a voice chat, one of them talking" />
 </p>
 
 A snug is the small room in an Irish pub where you could play cards in peace. This one lets a family in two countries
 sit at the same table, with a dealer who has opinions.
 
+**Jump to:** [The whole family](#the-whole-family-live-at-one-table) · [Fork it](#fork-it-for-your-own-folks) ·
+[Everyone's welcome](#everyones-welcome) · [Architecture](#architecture) · [Kubernetes](#how-it-runs-on-kubernetes) ·
+[All the docs](#all-the-docs)
+
+## A Christmas present for my dad
+
+My dad is 85 and lives in Ireland. I'm in the UK, and this is how we keep in touch.
+
+His phone wasn't helping. It's an Android, and it had collected spyware and pop-ups the way a good coat collects dog hair.
+You know the sort of thing: a "free" card game with nine adverts, a torch that wants your contacts, a miracle cure for your
+knees. None of it was his fault. Somebody gets paid each time a trusting person taps the big green button, and we can do
+better than that.
+
+I could have written a stern letter. I built him a card room instead: his own family round the table, cards big enough to
+read, and nobody selling anything.
+
+**Do your own folks a favour: next time you're home, have a look at their phones.** If they never grew up with computers,
+you may get a surprise. Put the kettle on, bin any app that none of you recognise, and let
+[Google's own clean-up steps](https://support.google.com/chrome/answer/2765944?hl=en-GB&co=GENIE.Platform%3DAndroid) do the
+rest. Then deal them in.
+
+Happy Christmas, Dad. Your turn.
+
+## The whole family, live, at one table
+
+Everyone plays on their own phone, from their own kitchen, at the same table at the same moment.
+
+- **Real people, not robots.** With two or more of you, it's people only. If somebody has to go, the computer can mind their
+  cards till they're back. On your own, it'll give you a game.
+- **Voice chat, if you want it,** for up to eight. Talk while you play, like a phone call, and hear the groans. It's off until
+  the organiser turns it on, every microphone starts off, and nothing is recorded: the sound goes from phone to phone, not
+  through the server. Between one home and another, it needs
+  [a setting switched on](docs/kubernetes/architecture.md#voice-chat-phone-to-phone).
+- **Tonight, or all week.** Play live, or let a game run over a few days: it waits, and shows whose go it is.
+- **Your own rules.** Every family plays it differently, so each group picks its house rules, game by game.
+- **No strangers.** You invite each person by name. A link works once, for four minutes or a week, and you still let them in
+  yourself. There's no sign-up page and nobody to find you.
+- **No peeking.** Your cards never go to anyone else's phone, however clever the nephew.
+
+| Fourteen games | At the table |
+|---|---|
+| **Twenty-Five**, **Forty-Five** | 2 to 10 |
+| **One Hundred and Ten** | 2 to 9 |
+| **Texas Hold'em** (chips, never money), **Chase the Ace**, **Old Maid**, **Who Am I?** | 2 to 8 |
+| **Pontoon** | 2 to 7 |
+| **Rummy**, **Switch**, **Go Fish** | 2 to 6 |
+| **Shithead** | 2 to 5 |
+| **Gin Rummy** | 2 |
+| **Solitaire** | You and your thoughts |
+
+<p align="center">
+  <img src="docs/images/screen-games.png" width="31%" alt="Choosing one of the games" />
+  <img src="docs/images/screen-invite.png" width="31%" alt="An invite, with a countdown" />
+</p>
+
 > [!IMPORTANT]
 > Messages are encrypted on their way to the server, but **not end to end**. Whoever runs the server could read them.
 > Tell the people you invite.
 
-**Jump to:** [Try it](#try-it-in-two-minutes) · [Architecture](#architecture) · [Kubernetes](#how-it-runs-on-kubernetes) ·
-[Running it](#looking-after-it) · [Fork it](#make-it-your-own) · [All the docs](#all-the-docs)
+### Forgotten the rules? It draws you pictures
 
-## What you get
+<p align="center">
+  <img src="docs/images/guide-twenty-five.png" width="31%" alt="The quick guide to Twenty-Five: clubs are trumps, best card first, with the ones you're holding ringed in gold" />
+  <img src="docs/images/guide-switch.png" width="31%" alt="The quick guide to Switch: what an ace, two, eight and jack do" />
+  <img src="docs/images/guide-rummy.png" width="31%" alt="The quick guide to Rummy: a set, a run, and what cards count against you" />
+</p>
 
-- **Fourteen games:** Twenty-Five, Forty-Five, One Hundred and Ten, Gin Rummy, Rummy, Shithead, Switch, Pontoon, Texas
-  Hold'em (chips, never money), Chase the Ace, Go Fish, Old Maid, Who Am I? and Solitaire.
-- **Real people or the computer.** With two or more people it's people only. On your own, the computer plays.
-- **Live or over a few days,** with reminders that wait for each player's own morning.
-- **Invites by name.** A link works once, for four minutes or a week, and the organiser still lets each person in.
-- **Groups of their own.** Anyone who's been let in can start a group and invite people to it. Whoever runs the server can see
-  who's in each group, remove anyone and close any group, but can't read the chat of groups they're not in.
-  An organiser can hand their group to someone else, or close it.
-- **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
-- **Voice chat, if a group wants it.** Talk while you play, like a phone call. It's off until the organiser turns it on, every
-  microphone starts off, and nothing is recorded: the sound goes from phone to phone, not through the server.
-- **A coach** who explains each game aloud, with pictures of the cards, and a **"Why?"** button for a refused card or a lost trick.
 - **A quick guide** behind the **?** button in every game: winning hands, special cards, and in the Twenty-Five family what
   beats what with this deal's trumps. It opens over the table, so nobody loses their place.
-- **Made for older eyes:** big cards, big buttons, plain words, one screen with no scrolling in play.
+- **A coach** who explains each game aloud before the first deal, with the cards to match.
+- **A "Why?" button** for a refused card or a lost trick. It has settled worse arguments.
+- **Made for older eyes:** big cards, big buttons, plain words, and no scrolling in play, bar the very fullest tables.
 
-## Try it in two minutes
+### Groups and chat
 
-You need [Node](https://nodejs.org) 22.18 or newer.
+- **Groups of their own.** Anyone who's been let in can start a group and invite people to it. An organiser can hand their
+  group to someone else, or close it.
+- **Somebody in charge.** Whoever runs the server can see who's in each group, remove anyone and close any group. The app
+  doesn't show them the chat of groups they're not in.
+- **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
 
-```sh
-npm ci
-npm start
-```
+## Fork it for your own folks
 
-It prints a link and a QR code for phones on the same Wi-Fi. The first time, it also prints a **one-time owner link**: open
-it on your own phone and tap **Sit down**. The page at `http://localhost:8080/test` makes pretend players, so you can try a
-full table alone. It opens on this computer only.
+To start you need a Mac or Linux computer, a free [GitHub](https://github.com) account,
+[Git](https://git-scm.com/downloads) and [Node](https://nodejs.org) 22.18 or newer. You'll be playing on your own Wi-Fi in a
+few minutes. Allow an evening to put it where the whole family can reach it. Nobody has tried it on Windows yet: if you get it
+going there, tell us how.
+
+1. **Fork it.** Press **Fork** at the top of this page, then **Create fork**. That copy is yours, and nothing you do to it
+   can hurt this one.
+
+2. **Bring it home.** In a terminal, with your own GitHub name in the first line:
+
+   ```sh
+   git clone https://github.com/YOUR-GITHUB-NAME/the-snug.git
+   cd the-snug
+   npm ci
+   npm start
+   ```
+
+3. **Sit down.** It prints a link and a QR code. The first time, that's a **one-time owner link**: open it on your own phone,
+   on the same Wi-Fi, and tap **Sit down**. Nobody else about? `http://localhost:8080/test`, on that computer only, makes
+   pretend players, so you can try a full table alone.
+
+4. **Put your own name over the door.** [The guide](docs/make-it-your-own.md#2-put-your-own-name-over-the-door) shows where
+   your name, logo and colours go. Then send your changes up to your fork:
+
+   ```sh
+   git add -A
+   git commit -m "Our own name over the door"
+   git push
+   ```
+
+   The first time, you may have to [sign Git in to GitHub](https://docs.github.com/en/get-started/git-basics/set-up-git).
+
+5. **Give it a home the family can reach:** [your own Kubernetes cluster](docs/kubernetes/tutorial.md), for the price of the
+   electricity, or [one small AWS server](docs/run-your-own.md), for about $7 a month plus VAT.
+   [Which would suit you, and what each one needs](docs/make-it-your-own.md#5-put-it-somewhere).
+
+6. **Deal them in.** Make a group and invite each person by name. For anyone who takes a while to find their glasses, and
+   that's most of us, choose the link that lasts a week.
+
+7. **Keep it fresh.** To take in what's new here later, send up your own changes first, as in step 4. Then run these. The
+   first line is only needed once:
+
+   ```sh
+   git remote add upstream https://github.com/allthingsclowd/the-snug.git
+   git fetch upstream
+   git merge upstream/grazzer
+   ```
+
+**[Make it your own](docs/make-it-your-own.md)** has the rest: icons, the coach's voice, what each kind of server needs, and
+what to check before you invite anyone.
+
+## Everyone's welcome
+
+Copy it, rename it, take it apart to see how it works. The code is [MIT licensed](LICENSE), so you needn't ask.
+
+- **Something broken?** [Open an issue](https://github.com/allthingsclowd/the-snug/issues/new).
+- **Is your family's rule missing?** Look in the group's house rules first. If it isn't there, open an issue and tell us how
+  it goes.
+- **Fixed something, or taught it your granny's favourite game?** Send a pull request. If it's your first ever, even better.
+  Run `npm run check` before you send it.
+- **One thing won't change:** no adverts, no trackers and nothing to buy.
 
 ## Architecture
 
@@ -199,6 +306,8 @@ helm upgrade snug deploy/helm/the-snug -n the-snug -f deploy/helm/the-snug/my-va
 kubectl -n the-snug rollout status deploy/snug
 ```
 
+Your own settings live in `my-values.yaml`, copied from `my-values.example.yaml` beside it. Git ignores it.
+
 The game is away for up to half a minute, and everyone's app reconnects by itself. First time? The
 [tutorial](docs/kubernetes/tutorial.md) goes from nothing to a working card room, starting with a practice cluster on your
 own computer.
@@ -218,18 +327,7 @@ own computer.
 The nightly copies sit on the same disk as the database. They undo a mistake, not a dead disk, so
 [bring one somewhere else](docs/kubernetes/tutorial.md#living-with-it) now and then.
 
-No cluster? [Run it on one small AWS server](docs/run-your-own.md) instead, for about $7 a month.
-
-## Make it your own
-
-**[Fork it, step by step](docs/make-it-your-own.md)** covers your name and icon, your address, the coach's voice and going
-live. In short:
-
-1. Fork, `npm ci`, `npm run check`, `npm start`.
-2. Put your own name and pictures in `apps/web/src/ui/Brand.tsx` and `apps/web/brand/`, then run
-   `node scripts/make-icons.ts`.
-3. Copy `deploy/helm/the-snug/my-values.example.yaml` to `my-values.yaml` and fill it in. Git ignores it.
-4. Follow the [Kubernetes tutorial](docs/kubernetes/tutorial.md), or [the AWS one](docs/run-your-own.md).
+No cluster? [Run it on one small AWS server](docs/run-your-own.md) instead.
 
 ## Working on it
 
