@@ -67,13 +67,15 @@ function Hand({ view, yourGo, busy, send }: Props) {
   const [selected, setSelected] = useState<Card[]>([]);
   const [robAsked, setRobAsked] = useState<'ask' | 'pick' | 'no'>('ask');
   const [showWhy, setShowWhy] = useState(false);
-  // A new deal clears the picks and asks about robbing afresh; so does a card leaving your hand.
+  // A new deal asks about robbing afresh. Any change to your cards clears the picks: robbing swaps one, so counting them isn't enough.
   useEffect(() => { setRobAsked('ask'); }, [view.dealNo]);
-  useEffect(() => { setSelected([]); setShowWhy(false); }, [view.dealNo, you.hand.length]);
+  useEffect(() => { setSelected([]); setShowWhy(false); }, [view.dealNo, you.hand.join()]);
 
   const offers = yourGo ? you.moves : [];
   const playable = new Set(offers.flatMap((o) => (o.t === 'play' ? [o.card] : [])));
   const robs = offers.filter((o) => o.t === 'rob');
+  /** Choosing the card to give up. Over once robbing isn't on offer, so it can never hide the way to play on. */
+  const giving = robs.length > 0 && robAsked === 'pick';
   const throwOffer = offers.find((o) => o.t === 'throw');
   const bids = offers.filter((o) => o.t === 'bid' || o.t === 'take');
   const canPass = offers.some((o) => o.t === 'pass');
@@ -96,7 +98,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
             key={card}
             card={card}
             selected={selected.includes(card)}
-            dim={yourGo && playable.size > 0 && !playable.has(card) && robAsked !== 'pick' && !throwOffer}
+            dim={yourGo && playable.size > 0 && !playable.has(card) && !giving && !throwOffer}
             onClick={() => tap(card)}
           />
         ))}
@@ -147,20 +149,20 @@ function Hand({ view, yourGo, busy, send }: Props) {
             </div>
           </div>
         )}
-        {yourGo && robs.length > 0 && view.turnUp && robAsked === 'pick' && (
+        {giving && view.turnUp && (
           <>
             <p className="center">Pick a card to give up for {the(view.turnUp)}.</p>
             <button type="button" className="primary" disabled={!chosen || busy} onClick={() => chosen && send({ t: 'rob', discard: chosen })}>
               {chosen ? `Give up ${the(chosen)} and take ${the(view.turnUp)}` : 'Pick a card first'}
             </button>
-            <button type="button" onClick={() => setRobAsked('no')}>Don’t take it</button>
+            <button type="button" onClick={() => { setRobAsked('no'); setSelected([]); }}>Don’t take it</button>
           </>
         )}
         {yourGo && canKeep && (
           <button type="button" onClick={() => send({ t: 'keep' })}>I have the ace. Leave the turned-up card there</button>
         )}
 
-        {yourGo && playable.size > 0 && robAsked !== 'pick' && (
+        {yourGo && playable.size > 0 && !giving && (
           chosen ? (
             playable.has(chosen) ? (
               <button type="button" className="primary" disabled={busy} onClick={() => send({ t: 'play', card: chosen })}>Play {the(chosen)}</button>
