@@ -57,6 +57,10 @@ interface Visit {
   microphone: MediaStreamTrack | null;
   /** The phone has been asked for it, and hasn't answered yet. */
   asking: Promise<void> | null;
+  /**
+   * Only while it's on. An iPhone that takes the microphone for a call never gives the sound back to a page that goes on
+   * listening to it.
+   */
   meter: Meter | null;
   /** When the phone took it back for a while, if it was on. */
   pausedAt: number | null;
@@ -126,7 +130,6 @@ async function openMicrophone(v: Visit): Promise<void> {
   track.enabled = false;
   if (visit !== v) return track.stop();
   v.microphone = track;
-  v.meter = meterOf(track, LOUD);
   // The phone may take it back, for good or for a while.
   track.onended = () => {
     closeMicrophone(v);
@@ -139,11 +142,19 @@ async function openMicrophone(v: Visit): Promise<void> {
 
 function closeMicrophone(v: Visit): void {
   if (!v.microphone) return;
+  listenTo(v, false);
   v.microphone.onended = v.microphone.onmute = v.microphone.onunmute = null;
   v.microphone.stop();
   v.microphone = null;
+}
+
+/** Lets the microphone be heard, by the others and by this phone's own meter, or by nobody. */
+function listenTo(v: Visit, on: boolean): void {
   v.meter?.stop();
   v.meter = null;
+  if (!v.microphone) return;
+  v.microphone.enabled = on;
+  if (on) v.meter = meterOf(v.microphone, LOUD);
 }
 
 /** A second tap waits for the answer to the first. Two microphones would be one too many to turn off. */
@@ -184,7 +195,7 @@ async function turnMic(v: Visit, on: boolean): Promise<void> {
   if (on && !v.microphone) await askForMicrophone(v);
   if (visit !== v) return;
   const mic = on && usable(v);
-  if (v.microphone) v.microphone.enabled = mic;
+  listenTo(v, mic);
   show({ mic, listenOnly: !v.microphone });
   void beat(v);
 }
