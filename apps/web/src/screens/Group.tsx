@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { MAX_TEXT, QUICK_REPLIES, lengthOf, segments } from '@snug/messages';
 import type { Message } from '@snug/messages';
-import { api, onLive } from '../api.ts';
+import { api, whyNoGroup, onLive } from '../api.ts';
 import { Awaiting } from './GroupAdmin.tsx';
 
 interface GroupData {
@@ -17,7 +17,7 @@ export function GroupPage({ groupId, withMember, tick }: { groupId: string; with
   const [data, setData] = useState<GroupData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () => api<GroupData>(`/api/groups/${groupId}`).then(setData, (e) => setError(e.message));
+  const load = () => api<GroupData>(`/api/groups/${groupId}`).then(setData, (e) => setError(whyNoGroup(e)));
   useEffect(() => void load(), [groupId, tick]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) return <p className="error" role="alert">{error}</p>;

@@ -13,6 +13,8 @@ import { Batch, body, retrying } from './repo.ts';
 /** Anyone who has been let into a group may start their own. Someone put out of every group may not. */
 export async function mayStartGroups(ports: Ports, who: Who): Promise<boolean> {
   if (isOwner(who)) return true;
+  const { lastGroup } = who.person;
+  if (lastGroup && deviceReaches(who.device, lastGroup)) return true;
   for (const ms of await ports.store.query<Membership>(key.person(who.person.id), 'GROUP#')) {
     // A lost phone reaches none of its owner's groups, so it can't start one in their name.
     if (!deviceReaches(who.device, ms.body.groupId)) continue;
@@ -275,18 +277,26 @@ export async function allGroups(ports: Ports, who: Who | null) {
   return out.sort((a, b) => a.name.localeCompare(b.name));
 }
 
-/** The organiser may put people out of their group, and whoever runs The Snug may put anyone out of any. */
-export async function mayRemove(ports: Ports, who: Who | null, groupId: string): Promise<{ asOwner: boolean }> {
+/** Who may put people out of a group, or close it: its organiser, and whoever runs The Snug, for any group. */
+export async function requireInCharge(ports: Ports, who: Who | null, groupId: string): Promise<{ asOwner: boolean }> {
   if (isOwner(needWho(who))) return { asOwner: true };
   await requireOrganiser(ports, who, groupId);
   return { asOwner: false };
 }
 
+/** Remembers the last group someone was in, or with no group, forgets it. */
+async function noteLastGroup(ports: Ports, batch: Batch, personId: string, groupId?: string): Promise<void> {
+  const profile = await ports.store.get<Profile>(key.person(personId), 'PROFILE');
+  if (!profile || profile.body.lastGroup === groupId) return;
+  const { lastGroup: _last, ...rest } = profile.body;
+  batch.put(profile, profile.pk, profile.sk, groupId ? { ...rest, lastGroup: groupId } : rest);
+}
+
 /**
- * Ends a group nobody is left in, with its links, group chat and games. Private messages stay in the store, as they do when
+ * Ends a group and takes everyone out of it, with its links, group chat and games. Private messages stay in the store, as they do when
  * anyone is removed: they're kept by member id, so nobody can reach them again.
  */
-async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
+async function endGroup(ports: Ports, item: Item<GroupInfo>, putOut?: string): Promise<void> {
   const { id, members } = item.body;
   const batch = new Batch().remove(item);
   const listed = await ports.store.get(key.groups, `GROUP#${id}`);
@@ -294,24 +304,31 @@ async function closeGroup(ports: Ports, item: Item<GroupInfo>): Promise<void> {
   for (const m of members) {
     const membership = await ports.store.get<Membership>(key.person(m.personId), `GROUP#${id}`);
     if (membership) batch.remove(membership);
+    if (m.status === 'active' && m.personId !== putOut) await noteLastGroup(ports, batch, m.personId, id);
   }
+  if (putOut) await noteLastGroup(ports, batch, putOut);
   await batch.commit(ports.store);
   // The group is gone already. What it leaves behind can't be reached, so this part need not be all or nothing.
   for (const invite of await ports.store.query<InviteRecord>(key.group(id), 'INVITE#')) await dropInvite(ports, id, invite.body.id);
-  for (const row of await ports.store.query<GameSummary>(key.group(id), '')) {
-    const game = row.sk.startsWith('GAME#') ? await ports.store.get(key.game(row.body.id), 'STATE') : null;
-    const rest = new Batch().remove(row);
-    if (game) rest.remove(game);
-    await ports.store.write(rest.puts, rest.deletes);
+  // Someone may still be playing as it closes, so look again until nothing is left, a few times at most.
+  for (let look = 0; look < 5; look++) {
+    const rows = await ports.store.query<GameSummary>(key.group(id), '');
+    if (!rows.length) break;
+    for (const row of rows) {
+      const game = row.sk.startsWith('GAME#') ? await ports.store.get(key.game(row.body.id), 'STATE') : null;
+      const rest = new Batch().remove(row);
+      if (game) rest.remove(game);
+      await ports.store.write(rest.puts, rest.deletes);
+    }
   }
 }
 
 /**
  * Takes someone out of a group. Their seats go to the computer. Only whoever runs The Snug may take the organiser out
  * (`asOwner`): the group then passes to whoever has been in it longest, or closes if nobody is left.
- * They must have meant to `close` it, since that can't be undone.
+ * They must have meant to `close` it, since that can't be undone. `left` says they went by themselves.
  */
-export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>, { asOwner, close }: { asOwner: boolean; close: boolean } = { asOwner: false, close: false }) {
+export async function removeMember(ports: Ports, groupId: string, memberId: string, onRemoved: (personId: string, memberId: string) => Promise<void>, { asOwner = false, close = false, left = false }: { asOwner?: boolean; close?: boolean; left?: boolean } = {}) {
   const { before, removed } = await retrying(async () => {
     const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
     if (!item) throw notFound();
@@ -323,7 +340,7 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
       const [heir] = item.body.members.filter((m) => m.status === 'active' && m.memberId !== memberId).sort((a, b) => a.joinedAt - b.joinedAt);
       if (!heir) {
         if (!close) throw new HttpError(409, 'Nobody else is in the group now, so this would close it. Have another look first.');
-        await closeGroup(ports, item);
+        await endGroup(ports, item, removed.personId);
         return { before: item.body, removed };
       }
       organiser = heir.personId;
@@ -331,6 +348,7 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
     const membership = await ports.store.get<Membership>(key.person(removed.personId), `GROUP#${groupId}`);
     const batch = new Batch().put(item, item.pk, item.sk, { ...item.body, organiser, members: item.body.members.filter((m) => m.memberId !== memberId) });
     if (membership) batch.remove(membership);
+    await noteLastGroup(ports, batch, removed.personId, left ? groupId : undefined);
     // Groups from before the list was kept are found by who is in them, so list this one before anyone leaves it.
     if (!(await ports.store.get(key.groups, `GROUP#${groupId}`))) batch.put(null, key.groups, `GROUP#${groupId}`, { id: groupId });
     await batch.commit(ports.store);
@@ -339,6 +357,44 @@ export async function removeMember(ports: Ports, groupId: string, memberId: stri
   await onRemoved(removed.personId, removed.memberId);
   notifyGroup(ports, before, groupId);
   ports.live.send(removed.personId, { t: 'changed', groupId: null });
+}
+
+/**
+ * Makes someone else in the group its organiser. Links the last one made stop working: a "new phone" link they kept would
+ * let them back in as somebody else.
+ */
+export async function handOver(ports: Ports, who: Who | null, groupId: string, memberId: string) {
+  const next = await retrying(async () => {
+    const { group, me } = await requireOrganiser(ports, who, groupId);
+    const heir = group.body.members.find((m) => m.memberId === memberId && m.status === 'active' && m.personId !== me.personId);
+    if (!heir) throw notFound();
+    const next = { ...group.body, organiser: heir.personId };
+    await new Batch().put(group, group.pk, group.sk, next).commit(ports.store);
+    return next;
+  });
+  for (const i of await ports.store.query<InviteRecord>(key.group(groupId), 'INVITE#')) {
+    if (i.body.joined) continue;
+    // The new organiser may have made one already.
+    const invite = await body<InviteBody>(ports.store, key.invite(i.body.hash), 'INVITE');
+    if (invite?.createdBy !== next.organiser) await dropInvite(ports, groupId, i.body.id);
+  }
+  notifyGroup(ports, next, groupId);
+  return { ok: true };
+}
+
+/** Closes a group for everyone in it. It can't be undone, so the page has to say it was meant. */
+export async function closeForAll(ports: Ports, who: Who | null, groupId: string, raw: unknown) {
+  if ((raw as { close?: unknown } | null)?.close !== true) throw badRequest('Say that you mean to close it');
+  const closed = await retrying(async () => {
+    const item = await ports.store.get<GroupInfo>(key.group(groupId), 'INFO');
+    // Checked after reading the group, each time round: if its organiser has changed since, the write is refused.
+    await requireInCharge(ports, who, groupId);
+    if (!item) throw notFound();
+    await endGroup(ports, item);
+    return item.body;
+  });
+  notifyGroup(ports, closed, null);
+  return { ok: true };
 }
 
 export async function setMuted(ports: Ports, who: Who | null, groupId: string, muted: boolean) {

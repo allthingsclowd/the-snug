@@ -3,6 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom';
 import type React from 'react';
 import type { Seat } from '@snug/engine';
+import { ApiError } from '../api.ts';
 import { Coach } from '../coach/Coach.tsx';
 import { shouldCoach } from '../coach/speech.ts';
 import { initial, seatColour } from '../ui/cards.tsx';
@@ -61,6 +62,8 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
   const [line, setLine] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The game can't be reached any more: its group closed, or you were put out of it. */
+  const [gone, setGone] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [sheet, setSheet] = useState<'menu' | 'since' | 'why' | null>(null);
   const [coaching, setCoaching] = useState<boolean | null>(null);
@@ -103,7 +106,8 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
         if (t.opening) enqueue(t.opening);
       }
     } catch (e) {
-      setError((e as Error).message);
+      if (e instanceof ApiError && e.status === 404) setGone(true);
+      else setError((e as Error).message);
     }
   }, [source]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -147,6 +151,14 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
     if (coaching === null && data && view && view.you && view.phase !== 'over') setCoaching(shouldCoach(data.gameId));
   }, [coaching, data, view]);
 
+  if (gone) {
+    return (
+      <div className="panel stack">
+        <p role="status">This game isn’t here any more. Its group has closed, or you’re no longer in it.</p>
+        <a className="button primary" href="#/groups">Go to your groups</a>
+      </div>
+    );
+  }
   if (error && !view) return <div className="error" role="alert">{error}</div>;
   if (!data || !view) return <p>Dealing…</p>;
 

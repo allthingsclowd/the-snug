@@ -36,6 +36,11 @@ export interface Profile {
   name: string;
   /** Runs The Snug: made by the first-start link. See `isOwner` for when that counts. */
   owner: boolean;
+  /**
+   * The last group they left, or that closed around them. Someone who was let in once may still start a group, on a phone
+   * that reached this one. Being put out clears it.
+   */
+  lastGroup?: string;
   settings: Settings;
   createdAt: number;
 }
