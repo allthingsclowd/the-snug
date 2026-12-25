@@ -75,9 +75,9 @@ async function phones(browser: Browser, request: APIRequestContext, group: strin
     await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
     all.push({ name: names[i]!, page, token, memberId });
   }
-  const deal = async (gameId: string, eachLesson?: (page: Page) => Promise<void>) => {
-    const { id } = await post(`/api/groups/${groupId}/games`, { gameId, pace: 'live', seats: all.map((p) => p.memberId) }, all[0]!.token);
-    for (const { page } of all) {
+  const deal = async (gameId: string, eachLesson?: (page: Page) => Promise<void>, seated = all) => {
+    const { id } = await post(`/api/groups/${groupId}/games`, { gameId, pace: 'live', seats: seated.map((p) => p.memberId) }, all[0]!.token);
+    for (const { page } of seated) {
       await page.goto(`/#/game/${id}`);
       await eachLesson?.(page);
       await page.getByRole('button', { name: 'Skip', exact: true }).click();
@@ -178,12 +178,12 @@ test('people hear each other only while a microphone is on, and it carries on fr
   await pat.page.screenshot({ path: `${SHOTS}/voice-table.png` });
 
   // One tap at the table turns a microphone off and on.
-  await mary.page.getByRole('button', { name: 'Microphone on. Turn it off' }).click();
+  await mary.page.getByRole('button', { name: /^Microphone on.*Turn it off$/ }).click();
   await expect(seat).toContainText('in the voice chat, microphone off');
   await expect(seat.locator('.talk-mark')).not.toHaveClass(/speaking/);
   // What was already on its way, then silence.
   await expect.poll(() => arriving(pat.page)).toBeLessThan(SILENCE);
-  await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
+  await mary.page.getByRole('button', { name: /^Microphone off.*Turn it on$/ }).click();
   await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
 
   // The menu leads to the rest. Leaving turns the microphone off for good.
@@ -223,7 +223,7 @@ test('it’s off until the organiser turns it on, and stops when they turn it of
   await expect(mary.page.getByRole('button', { name: 'Voice chat' })).toBeVisible();
   await join(mary);
   await close(mary.page);
-  await expect(mary.page.getByRole('button', { name: 'Microphone off. Turn it on' })).toBeVisible();
+  await expect(mary.page.getByRole('button', { name: /^Microphone off.*Turn it on$/ })).toBeVisible();
 
   await pat.page.goto(`/#/g/${groupId}`);
   await turn();
@@ -327,6 +327,43 @@ test('a microphone is shown as it is, even when word of it is lost', async ({ br
   await expect.poll(async () => (await (await mary.page.request.get(`/api/groups/${mary.page.url().split('/').at(-1)}/talk`, { headers: { authorization: `Bearer ${mary.token}` } })).json()).people.find((p: any) => p.name === 'Mary').mic, { timeout: 6000 }).toBe(true);
 });
 
+test('the table says who can hear you, wherever they are', async ({ browser, request }) => {
+  const { all, post, deal } = await phones(browser, request, 'Family', { names: ['Pat', 'Mary', 'Dave'] });
+  const [pat, mary, dave] = all as [Phone, Phone, Phone];
+  for (const phone of all) await join(phone);
+  for (const { page } of [pat, mary]) await close(page);
+  await deal('twenty-five', undefined, [pat, mary]);
+  // Dave isn't at the table. Only the number on the button shows that he can hear them, and lights up when he speaks.
+  const mic = pat.page.getByRole('button', { name: /^Microphone off, 2 others/ });
+  await expect(mic.locator('.talk-count')).toHaveText('2');
+  await expect(mic.locator('.talk-count')).not.toHaveClass(/speaking/);
+  await dave.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(mic.locator('.talk-count')).toHaveClass(/speaking/);
+  await expect(pat.page.locator('.talk-mark.speaking')).toHaveCount(0);
+  await dave.page.getByRole('button', { name: 'Turn my microphone off' }).click();
+  await expect(mic.locator('.talk-count')).not.toHaveClass(/speaking/);
+  // Your own place lights up too, so you can see that it hears you.
+  await mic.click();
+  const own = pat.page.locator('.seat').filter({ hasText: 'You' }).locator('.talk-mark');
+  await expect(own).toHaveClass(/speaking/);
+  await pat.page.screenshot({ path: `${SHOTS}/voice-own.png` });
+
+  // At another group's table the button doesn't touch the microphone the Family can hear. It says whose voice chat this is.
+  const { id: cousins } = await post('/api/groups', { name: 'Cousins' }, pat.token);
+  await post(`/api/groups/${cousins}`, { talk: true }, pat.token);
+  const { members } = await (await request.get(`/api/groups/${cousins}`, { headers: { authorization: `Bearer ${pat.token}` } })).json();
+  const { id } = await post(`/api/groups/${cousins}/games`, { gameId: 'twenty-five', pace: 'live', seats: [members[0].memberId, 'gentle'] }, pat.token);
+  await pat.page.goto(`/#/game/${id}`);
+  await pat.page.getByRole('button', { name: 'Voice chat with Family, microphone on' }).click();
+  await expect(pat.page.getByRole('dialog', { name: 'Voice chat: Family' })).toBeVisible();
+  await expect(row(pat.page, 'You')).toContainText('microphone on');
+  await axe(pat.page, 'one group’s voice chat at another’s table');
+  await pat.page.screenshot({ path: `${SHOTS}/voice-elsewhere.png` });
+  await sheet(pat.page).getByRole('button', { name: 'Join “Cousins” instead' }).click();
+  await expect(pat.page.getByRole('dialog', { name: 'Voice chat: Cousins' }).getByRole('button', { name: 'Leave the voice chat' })).toBeVisible();
+  await expect(row(dave.page, 'Pat')).toHaveCount(0);
+});
+
 test('someone put out of the group is hung up on at once', async ({ browser, request }) => {
   const { all, groupId, post } = await phones(browser, request, 'Front door');
   const [pat, mary] = all as [Phone, Phone];
@@ -338,6 +375,61 @@ test('someone put out of the group is hung up on at once', async ({ browser, req
   for (const { page } of all) await expect.poll(() => page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
   expect(await mics(mary.page)).toEqual(['ended']);
   await expect(row(pat.page, 'Mary')).toHaveCount(0);
+});
+
+test('when it stops by itself, the phone says why, and is hung up on at once', async ({ browser, request }) => {
+  const { all, groupId, post, deal } = await phones(browser, request, 'Two phones');
+  const [pat, mary] = all as [Phone, Phone];
+  /** Another phone of Mary's, let in from her first. */
+  const another = async () => {
+    const { secret } = await post('/api/me/devices', {}, mary.token);
+    const page = await (await browser.newContext({ viewport: PHONES.small, permissions: ['microphone'] })).newPage();
+    await page.addInitScript(watch);
+    await page.goto(`/#/link/${secret}`);
+    await page.getByRole('button', { name: 'Sit down' }).click();
+    const { devices } = await (await request.get('/api/me', { headers: { authorization: `Bearer ${mary.token}` } })).json();
+    const { id } = devices.find((d: any) => d.pending);
+    await post(`/api/me/devices/${id}/approve`, {}, mary.token);
+    await expect(page.getByRole('button', { name: /^Voice chat/ })).toBeVisible();
+    return { page, id };
+  };
+  for (const phone of all) await join(phone);
+  for (const { page } of all) await close(page);
+  await deal('twenty-five');
+  await mary.page.getByRole('button', { name: /^Microphone off/ }).click();
+
+  // Joining on a second phone takes it away from the first, which is at the table.
+  const second = await another();
+  await join({ ...mary, page: second.page });
+  const note = mary.page.getByRole('alert').filter({ hasText: 'The voice chat has stopped here' });
+  await expect(note).toContainText('You’ve joined it on another phone');
+  expect(await mics(mary.page)).toEqual(['ended']);
+  expect(await fits(mary.page, 'the table, with the reason')).toBeLessThanOrEqual(1);
+  await axe(mary.page, 'the reason');
+  await mary.page.screenshot({ path: `${SHOTS}/voice-stopped.png` });
+  // It stays until it has been read, from page to page.
+  await mary.page.goto(`/#/g/${groupId}`);
+  await expect(note).toBeVisible();
+  await note.getByRole('button', { name: 'OK' }).click();
+  await expect(note).toHaveCount(0);
+
+  // A phone that is signed out from another one stops at once.
+  await second.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await post(`/api/me/devices/${second.id}/remove`, {}, mary.token);
+  await expect.poll(() => mics(second.page), { timeout: 4000 }).toEqual(['ended']);
+  await expect(second.page.getByLabel('Your invite link')).toBeVisible();
+
+  // So does one whose place in the group has gone to a new phone.
+  await join(mary);
+  const { secret } = await post(`/api/groups/${groupId}/members/${mary.memberId}/new-phone`, {}, pat.token);
+  await post(`/api/invites/${secret}/sit`, { device: 'New phone' });
+  const [asked] = await (await request.get(`/api/groups/${groupId}/phones`, { headers: { authorization: `Bearer ${pat.token}` } })).json();
+  await post(`/api/groups/${groupId}/members/${mary.memberId}/phones/${asked.phone}/confirm`, {}, pat.token);
+  await expect.poll(async () => (await mics(mary.page)).at(-1), { timeout: 4000 }).toBe('ended');
+
+  // And when the organiser turns voice chat off, whoever was in it is told.
+  await post(`/api/groups/${groupId}`, { talk: false }, pat.token);
+  await expect(pat.page.getByRole('alert')).toContainText('Voice chat is off in this group');
 });
 
 test('introductions that never arrive are made again', async ({ browser, request }) => {
@@ -395,7 +487,7 @@ test('it fits at the table on a small phone, whichever way the game shows its pl
   for (const phone of [pat, mary]) await join(phone);
   await axe(pat.page, 'the sheet at the table');
   for (const { page } of [pat, mary]) await close(page);
-  await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
+  await mary.page.getByRole('button', { name: /^Microphone off.*Turn it on$/ }).click();
   for (const game of ['one-hundred-and-ten', 'chase-the-ace', 'who-am-i', 'go-fish']) {
     if (game !== 'one-hundred-and-ten') await deal(game);
     const voices = pat.page.locator('.play .talk-mark');
