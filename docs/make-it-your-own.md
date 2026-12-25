@@ -93,9 +93,7 @@ are checked only on the branch named at the top of `.github/workflows/ci.yml`: c
 To take in later changes:
 
 ```sh
-git remote add upstream https://github.com/allthingsclowd/the-snug.git
+git remote add upstream https://github.com/allthingsclowd/the-snug.git   # once
 git fetch upstream
-git merge upstream/HEAD
+git merge upstream/grazzer
 ```
-
-If the last line fails, run `git remote set-head upstream --auto` first.
