@@ -113,6 +113,12 @@ async function arriving(page: Page): Promise<number> {
   return (await heard(page)) - before;
 }
 const SILENCE = 1e-6;
+const mics = (page: Page) => page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState));
+/** The app goes out of sight, as when the phone is locked or another app is opened, and comes back. */
+const putAway = (page: Page, away: boolean) => page.evaluate((state) => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  document.dispatchEvent(new Event('visibilitychange'));
+}, away ? 'hidden' : 'visible');
 const fits = async (page: Page, what: string) => {
   const over = await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.documentElement.scrollHeight - window.innerHeight]);
   expect(over[0], `${what}: too wide`).toBeLessThanOrEqual(1);
@@ -185,7 +191,7 @@ test('people hear each other only while a microphone is on, and it carries on fr
   await mary.page.getByRole('button', { name: 'Voice chat' }).click();
   await sheet(mary.page).getByRole('button', { name: 'Leave the voice chat' }).click();
   await expect(sheet(mary.page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
-  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  expect(await mics(mary.page)).toEqual(['ended']);
   await expect(seat.locator('.talk-mark')).toHaveCount(0);
   await expect.poll(() => pat.page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
 
@@ -222,7 +228,7 @@ test('it’s off until the organiser turns it on, and stops when they turn it of
   await pat.page.goto(`/#/g/${groupId}`);
   await turn();
   await expect(mary.page.getByRole('button', { name: /microphone|voice chat/i })).toHaveCount(0);
-  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  expect(await mics(mary.page)).toEqual(['ended']);
 });
 
 test('someone who won’t share their microphone can still listen, and can change their mind', async ({ browser, request }) => {
@@ -256,7 +262,69 @@ test('an impatient second tap doesn’t open a second microphone', async ({ brow
   await expect(sheet(page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
   // One left open would keep the phone's microphone light on, with nothing to turn it off.
   await page.waitForTimeout(1000);
-  expect(await page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  expect(await mics(page)).toEqual(['ended']);
+});
+
+test('nobody is heard while the app is out of sight', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Pocket');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+
+  await putAway(mary.page, true);
+  await expect(row(pat.page, 'Mary')).toContainText('microphone off');
+  await expect.poll(() => arriving(pat.page)).toBeLessThan(SILENCE);
+  // Back in a moment, as after a look at a message: she's still in the conversation.
+  await putAway(mary.page, false);
+  await expect(row(pat.page, 'Mary')).toContainText('microphone on');
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+
+  // Back after longer than that, she has to mean it.
+  await putAway(mary.page, true);
+  await expect(row(pat.page, 'Mary')).toContainText('microphone off');
+  await mary.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 61_000; });
+  await putAway(mary.page, false);
+  await mary.page.waitForTimeout(500);
+  await expect(row(mary.page, 'You')).toContainText('microphone off');
+  expect(await arriving(pat.page)).toBeLessThan(SILENCE);
+});
+
+test('a phone call takes the microphone, and the screen says so', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Wrong number');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  // An iPhone silences the one it gave, and doesn't always give it back.
+  await mary.page.evaluate(() => {
+    const [mic] = (window as any).mics;
+    Object.defineProperty(mic, 'muted', { value: true });
+    mic.dispatchEvent(new Event('mute'));
+  });
+  await expect(sheet(mary.page)).toContainText('Nobody can hear you');
+  await expect(row(pat.page, 'Mary')).toContainText('microphone off');
+  // A tap gets another.
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(sheet(mary.page)).toContainText('can hear you while');
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  expect(await mics(mary.page)).toEqual(['ended', 'live']);
+});
+
+test('a microphone is shown as it is, even when word of it is lost', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Lost word');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  for (const { page } of all) await expect.poll(() => connected(page)).toBe(1);
+  let lost = 0;
+  await mary.page.route('**/talk', (route) => (lost < 1 ? (lost++, route.abort()) : route.continue()));
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(row(mary.page, 'You')).toContainText('microphone on', { timeout: 1000 });
+  // Pat can hear her, so his screen says so, whatever the server says.
+  await expect(row(pat.page, 'Mary')).toContainText('microphone on', { timeout: 3000 });
+  await expect(row(pat.page, 'Mary')).toHaveClass(/speaking/);
+  // And it is said again soon, not at the next "still here".
+  await expect.poll(async () => (await (await mary.page.request.get(`/api/groups/${mary.page.url().split('/').at(-1)}/talk`, { headers: { authorization: `Bearer ${mary.token}` } })).json()).people.find((p: any) => p.name === 'Mary').mic, { timeout: 6000 }).toBe(true);
 });
 
 test('someone put out of the group is hung up on at once', async ({ browser, request }) => {
@@ -268,7 +336,7 @@ test('someone put out of the group is hung up on at once', async ({ browser, req
   await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
   await post(`/api/groups/${groupId}/members/${mary.memberId}/remove`, {}, pat.token);
   for (const { page } of all) await expect.poll(() => page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
-  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  expect(await mics(mary.page)).toEqual(['ended']);
   await expect(row(pat.page, 'Mary')).toHaveCount(0);
 });
 
