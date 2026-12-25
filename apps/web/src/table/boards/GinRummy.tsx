@@ -72,6 +72,7 @@ function Middle({ view, yourGo, busy, send, name }: Props) {
   const can = (from: 'pack' | 'pile') => yourGo && !busy && view.you!.moves.some((m) => m.t === 'draw' && m.from === from);
   return (
     <Piles
+      about={view.last && (view.last.what === 'pack' ? 'pack' : 'pile')}
       pack={view.pack} top={view.discards.at(-1) ?? null}
       onPack={can('pack') ? () => send({ t: 'draw', from: 'pack' }) : undefined}
       onPile={can('pile') ? () => send({ t: 'draw', from: 'pile' }) : undefined}
@@ -128,7 +129,6 @@ export const ginRummyBoard: Board<View, Move> = {
   middleMin: (view) => (view.shown.length > 1 ? '12rem' : laidOut(view) ? '6rem' : '4.5rem'),
   // When a deal is scrapped, that is the news: the last card thrown is there to see.
   said: (facts, view) => (view.phase === 'washout' ? facts.slice(-1) : facts),
-  tail: (view) => (view.last?.what === 'pack' ? -0.5 : view.last ? 0.5 : 0),
   won: (view) => view.phase === 'knocked' || view.phase === 'dealt',
   dealOver: (view) => ['laid', 'washout', 'dealt', 'bonus'].includes(view.phase),
 };

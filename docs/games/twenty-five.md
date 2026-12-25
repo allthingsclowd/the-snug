@@ -96,8 +96,8 @@ They count from the trick that card was played in. The game ends early only when
 If it ends while a better trump might still be in someone's hand, nobody gets the extra points that deal.
 
 **You must say so.** With this rule on, the holder of the ace of trumps must answer before playing:
-take the turn-up, or say "I have the ace. Leave the turned-up card there." Everyone sees the answer.
-If an ace was turned up, the dealer must answer instead.
+take the turn-up, or press "No, and say I have the ace". Everyone sees the answer.
+If an ace was turned up, the dealer must answer instead: take it, or press "No, leave it there".
 
 ## Where the app makes its own choice
 

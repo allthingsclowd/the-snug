@@ -24,6 +24,17 @@ const short = (name: string) => name.replace(' (computer)', '');
 const beatOf = (board: Board | undefined, view: BaseView): Beat => (board?.dealOver?.(view) ? 'deal-over' : board?.won?.(view) ? 'won' : 'step');
 const holdFor = (board: Board | undefined, view: BaseView, slower: boolean): number => board?.holdMs?.(view) ?? hold(beatOf(board, view), slower);
 
+/** Points the bubble's tail at whatever the board marked with `data-about`, or else at the middle. */
+function point(play: HTMLElement): void {
+  const bubble = play.querySelector<HTMLElement>('.bubble');
+  if (!bubble) return;
+  const about = [...play.querySelectorAll('.middle [data-about]')].map((e) => e.getBoundingClientRect());
+  // From the middle of the bubble's place, which holds still while the bubble pops up.
+  const place = bubble.parentElement!.getBoundingClientRect();
+  const off = about.length ? (Math.min(...about.map((r) => r.left)) + Math.max(...about.map((r) => r.right)) - place.left - place.right) / 2 : 0;
+  bubble.style.setProperty('--off', `${Math.round(off)}px`);
+}
+
 /**
  * Now and then a long sentence or a crowded table is a few pixels too tall for a small phone. The middle of the felt
  * then gives up exactly that much, and its cards shrink to suit, so nobody ever has to scroll.
@@ -37,6 +48,7 @@ function useFit(play: React.RefObject<HTMLDivElement | null>): void {
       const over = document.documentElement.scrollHeight - window.innerHeight;
       // More than this is not a squeeze but large text, where scrolling is right.
       if (over > 0 && over <= 48) el.style.setProperty('--squeeze', `${over}px`);
+      point(el);
     };
     fit();
     // The parts around the middle, which can grow without the table being drawn again.
@@ -265,7 +277,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
           <div className="bubble-spot" aria-live="polite">
             {said.length > 0 && !bubbles && <p className={plain ? 'said-plain' : 'sr-only'}>{said.join(' ').replaceAll(' (computer)', '')}</p>}
             {said.length > 0 && bubbles && (
-              <div key={shownSeq.current} className={`bubble${board.won?.(view) ? ' won' : ''}`} style={{ '--at': board.tail?.(view) ?? 0 } as React.CSSProperties}>
+              <div key={shownSeq.current} className={`bubble${board.won?.(view) ? ' won' : ''}`}>
                 <div>{said.map((f) => <p key={f} className={/ won the trick /.test(f) ? 'win' : undefined}>{f.replaceAll(' (computer)', '')}</p>)}{reason && <p>{reason}</p>}</div>
                 {why && !reason && <button type="button" className="why-button" onClick={() => setSheet('why')}>Why?</button>}
               </div>
