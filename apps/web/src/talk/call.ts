@@ -106,7 +106,10 @@ export function useTalkers(groupId: string | null): Talker[] {
   const { talking } = useTalk();
   useEffect(() => {
     if (!groupId) return;
-    const look = () => void api<Talking>(`/api/groups/${groupId}/talk`).then((now) => heardWho(groupId, now), () => undefined);
+    const look = () => {
+      const knew = talk.talking[groupId];
+      void api<Talking>(`/api/groups/${groupId}/talk`).then((now) => heardWho(groupId, now, knew), () => undefined);
+    };
     look();
     return onLive((m) => { if (m.t === 'ready') look(); });
   }, [groupId]);
@@ -262,6 +265,7 @@ async function beat(v: Visit): Promise<void> {
   v.beatAgain = false;
   clearTimeout(v.retry);
   const joining = v.id === null;
+  const knew = talk.talking[v.groupId];
   try {
     const r = await api<Talking & { id: string; iceServers: RTCIceServer[] }>(`/api/groups/${v.groupId}/talk`, joining ? { join: true, mic: talk.mic } : { id: v.id, mic: talk.mic });
     if (visit !== v) return sayGone(v.groupId, r.id);
@@ -272,7 +276,7 @@ async function beat(v: Visit): Promise<void> {
       v.id = r.id;
       show({ id: r.id, links: {}, speaking: [] });
     }
-    heardWho(v.groupId, { at: r.at, people: r.people });
+    heardWho(v.groupId, { at: r.at, people: r.people }, knew);
   } catch (e) {
     const { status } = e as ApiError;
     // The voices don't pass through the server, so losing it for a while needn't stop them. Being told no does.
@@ -285,14 +289,14 @@ async function beat(v: Visit): Promise<void> {
 }
 
 /**
- * Word of who is in a group's voice chat. An answer that was overtaken by a later one changes nothing. But a server that has
- * started again may have an earlier clock, so an answer that knows this phone beats one that doesn't.
+ * Word of who is in a group's voice chat. If it was overtaken by later word, it changes nothing. `knew` goes with an answer:
+ * what this phone knew when it asked. If it has heard nothing since, the answer is the latest word whatever its time says,
+ * because a server that has started again may have an earlier clock.
  */
-function heardWho(groupId: string, now: Talking): void {
+function heardWho(groupId: string, now: Talking, knew?: Talking): void {
   const before = talk.talking[groupId];
+  if (!before || before === knew || now.at >= before.at) show({ talking: { ...talk.talking, [groupId]: now } });
   const v = visit?.groupId === groupId && visit.id !== null ? visit : null;
-  const knowsMe = ({ people }: Talking) => people.some((p) => p.id === v?.id);
-  if (!before || now.at >= before.at || (knowsMe(now) && !knowsMe(before))) show({ talking: { ...talk.talking, [groupId]: now } });
   if (v) connectAll(v, talk.talking[groupId]!.people);
 }
 

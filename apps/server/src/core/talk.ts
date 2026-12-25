@@ -30,9 +30,12 @@ function publicTalking(ports: Ports, group: GroupInfo): { at: number; people: Pu
   return { at, people: people.map((t) => ({ id: t.id, memberId: t.memberId, name: name(t), mic: t.mic })) };
 }
 
+/** Later than anything said of this group so far, even within the same millisecond. */
+const later = (ports: Ports, groupId: string): number => Math.max(ports.clock.now(), (ports.talking.get(groupId)?.at ?? 0) + 1);
+
 /** Changes who is in, and tells everyone in the group. */
 function setPeople(ports: Ports, group: GroupInfo, people: Talker[]): void {
-  ports.talking.set(group.id, { at: Math.max(ports.clock.now(), (ports.talking.get(group.id)?.at ?? 0) + 1), people });
+  ports.talking.set(group.id, { at: later(ports, group.id), people });
   const now = publicTalking(ports, group);
   for (const m of group.members) if (m.status === 'active') ports.live.send(m.personId, { t: 'talk', groupId: group.id, ...now });
 }
@@ -122,11 +125,12 @@ export async function recheck(ports: Ports, groupId?: string): Promise<void> {
     const now = talkers(ports, id);
     const left = now.filter((t) => !out.has(t));
     if (left.length === now.length) continue;
+    const at = later(ports, id);
     if (group) setPeople(ports, group, left);
     else ports.talking.delete(id);
     // Someone no longer in the group isn't told who still is, only that it's over for them.
     for (const t of out) {
-      if (!stillMember(group, t)) ports.live.send(t.personId, { t: 'talk', groupId: id, at: ports.clock.now(), people: [] });
+      if (!stillMember(group, t)) ports.live.send(t.personId, { t: 'talk', groupId: id, at, people: [] });
     }
   }
 }
