@@ -69,4 +69,4 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
 
 - TypeScript that Node can run directly: no enums, no namespaces, no parameter properties, `.ts` in import paths.
 - Plain words in anything a player reads. Say what a button will do.
-- No personal details in code, tests, docs or issues. Example people are Mary, Pat, Dave and Aoife.
+- No personal details in code, tests, docs or issues, with the one exception in `AGENTS.md`. Example people are Mary, Pat, Dave and Aoife.
