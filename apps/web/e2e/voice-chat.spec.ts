@@ -320,6 +320,26 @@ test('a phone call takes the microphone, and the screen says so', async ({ brows
   expect(await mics(mary.page)).toEqual(['ended', 'live']);
 });
 
+test('a phone that takes its microphone back for good gives another with one tap', async ({ browser, request }) => {
+  const { all, deal } = await phones(browser, request, 'Long sleep');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  for (const { page } of all) await close(page);
+  await deal('twenty-five');
+  await mary.page.getByRole('button', { name: /^Microphone off/ }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  // As an iPhone may, once it has been asleep in a pocket.
+  await mary.page.evaluate(() => {
+    const [mic] = (window as any).mics;
+    mic.stop();
+    mic.dispatchEvent(new Event('ended'));
+  });
+  await mary.page.getByRole('button', { name: /^Microphone off/ }).click();
+  await expect(mary.page.getByRole('button', { name: /^Microphone on/ })).toBeVisible();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  expect(await mics(mary.page)).toEqual(['ended', 'live']);
+});
+
 test('a microphone is shown as it is, even when word of it is lost', async ({ browser, request }) => {
   const { all } = await phones(browser, request, 'Lost word');
   const [pat, mary] = all as [Phone, Phone];
