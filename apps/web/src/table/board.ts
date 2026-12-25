@@ -47,7 +47,7 @@ export interface Board<V extends BaseView = any, M = any> {
   middleMin?: (view: V) => string;
   /** Below the felt: your cards, then buttons that say what they do, in a `.actions` block. */
   Hand: ComponentType<BoardProps<V, M>>;
-  /** Its cards rank as in Twenty-Five, so the menu offers "What beats what". */
+  /** Its cards rank as in Twenty-Five, so the quick guide shows what beats what. */
   ranks?: boolean;
   /** Hide the row of players, for a game with only one. */
   noSeats?: boolean;

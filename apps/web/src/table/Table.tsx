@@ -5,6 +5,7 @@ import type React from 'react';
 import type { Seat } from '@snug/engine';
 import { ApiError } from '../api.ts';
 import { Coach } from '../coach/Coach.tsx';
+import { QuickGuide } from '../coach/Guide.tsx';
 import { shouldCoach } from '../coach/speech.ts';
 import { initial, seatColour } from '../ui/cards.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
@@ -45,14 +46,13 @@ function useFit(play: React.RefObject<HTMLDivElement | null>): void {
   });
 }
 
-export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
+export function Table({ source, slower, onSlower, onLeave, onLoaded }: {
   source: TableSource;
   onLoaded?: (t: TableData) => void;
   slower: boolean;
   /** Given when the speed is set here at the table, and not in Settings. */
   onSlower?: (slower: boolean) => void;
   onLeave: () => void;
-  links: { rules: string; howTo: string };
 }) {
   const [data, setData] = useState<TableData | null>(null);
   const [view, setView] = useState<BaseView | null>(null);
@@ -65,7 +65,7 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
   /** The game can't be reached any more: its group closed, or you were put out of it. */
   const [gone, setGone] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
-  const [sheet, setSheet] = useState<'menu' | 'since' | 'why' | null>(null);
+  const [sheet, setSheet] = useState<'menu' | 'since' | 'why' | 'guide' | null>(null);
   const [coaching, setCoaching] = useState<boolean | null>(null);
   const [bubbles, setBubbles] = useState(bubblesOn);
   /** The finished hand you have tapped past. */
@@ -125,9 +125,9 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
   // The end of a hand stays until you have read the scoring and tapped on. A won trick moves on by itself, after time to take it in.
   // With the bubbles off, both do.
   const waiting = bubbles && queue.length > 0 && !!data && !!view?.you && !data.seats[view.you.seat]?.minded && !view.seats[view.you.seat]?.out && passed !== seq && view.phase === 'dealt';
-  const reading = sheet === 'why';
+  const reading = sheet === 'why' || sheet === 'guide';
 
-  // Play frames back one at a time, at a pace people can follow. The table waits while the coach talks, or "Why?" is open.
+  // Play frames back one at a time, at a pace people can follow. The table waits while the coach talks, or "Why?" or the quick guide is open.
   useEffect(() => {
     if (!queue.length || coaching || waiting || reading) return;
     const [frame, ...rest] = queue;
@@ -217,13 +217,18 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
   const plain = board.needsWords || board.dealOver?.(view);
 
   const barSlot = document.getElementById('bar-slot');
-  const menuButton = <button type="button" className="quiet" onClick={() => setSheet('menu')}>Menu</button>;
+  const barButtons = (
+    <span className="bar-buttons">
+      <button type="button" className="quiet ask" aria-label="Quick guide" onClick={() => setSheet('guide')}>?</button>
+      <button type="button" className="quiet" onClick={() => setSheet('menu')}>Menu</button>
+    </span>
+  );
   const ended = view.phase === 'over' && !queue.length;
   const mindable = source.solo ? [] : view.seats.filter((s) => data.seats[s.seat]?.canMind);
 
   return (
     <div className="play" ref={play}>
-      {barSlot ? createPortal(menuButton, barSlot) : menuButton}
+      {barSlot ? createPortal(barButtons, barSlot) : barButtons}
       <div className="rail">
       <section className="table" aria-label={`${data.name} table`}>
         <div className="status-line">
@@ -323,14 +328,14 @@ export function Table({ source, slower, onSlower, onLeave, links, onLoaded }: {
           <p>{why}</p>
         </Sheet>
       )}
+      {sheet === 'guide' && <QuickGuide gameId={data.gameId} view={view} onClose={() => setSheet(null)} onAgain={() => { setSheet(null); setCoaching(true); }} />}
       {sheet === 'menu' && (
         <Sheet title="Menu" onClose={() => { setSheet(null); setConfirmLeave(false); }}>
           <nav className="menu" aria-label="Help and options">
             {onSlower && <label className="choice"><input type="checkbox" checked={slower} onChange={(e) => onSlower(e.target.checked)} /><span>Take it slower</span></label>}
             {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each hand</span></label>}
             <button type="button" onClick={() => { setSheet(null); setCoaching(true); }}>Hear the rules again</button>
-            {board.ranks && <a className="button" href={links.rules}>What beats what</a>}
-            <a className="button" href={`${links.howTo}/${data.gameId}`}>How to play</a>
+            <button type="button" onClick={() => setSheet('guide')}>Pictures and quick guide</button>
             {you && !me?.minded && view.phase !== 'over' && !source.solo && (
               <button type="button" onClick={() => { setSheet(null); source.mind(you.seat).then(() => reload(false), (e) => setError(e.message)); }}>Let the computer mind my hand</button>
             )}

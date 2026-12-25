@@ -70,7 +70,7 @@ describe('the pictures agree with the engine', () => {
       const t = pontoon.total(cards(r));
       if (/^pontoon/i.test(r.says)) expect(pontoon.isPontoon(cards(r))).toBe(true);
       if (/^five card trick/i.test(r.says)) { expect(cards(r)).toHaveLength(5); expect(t).toBeLessThanOrEqual(21); }
-      if (/bust/i.test(r.says)) expect(t).toBeGreaterThan(21);
+      if (/: bust|is bust/i.test(r.says)) expect(t).toBeGreaterThan(21);
       if (/^twenty-one/i.test(r.says)) expect([t, pontoon.isPontoon(cards(r))]).toEqual([21, false]);
     }
     expect(JSON.stringify(guide('pontoon', { config: { stickOn: 16 } }))).toContain('sixteen');

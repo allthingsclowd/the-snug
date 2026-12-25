@@ -29,7 +29,7 @@ function Solo() {
   else if (section === 'play' && source) {
     title = 'Just me';
     body = (
-      <Table source={source} slower={slower} onSlower={setSlower} onLeave={() => (location.hash = '')} links={{ rules: '#rules', howTo: '#how' }} />
+      <Table source={source} slower={slower} onSlower={setSlower} onLeave={() => (location.hash = '')} />
     );
   } else { title = 'Play the computer'; body = <SoloSetup onStart={() => (location.hash = '#play')} />; }
   return (

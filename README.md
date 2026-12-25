@@ -36,7 +36,9 @@ sit at the same table, with a dealer who has opinions.
   who's in each group, remove anyone and close any group, but can't read the chat of groups they're not in.
   An organiser can hand their group to someone else, or close it.
 - **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
-- **A coach** who explains each game aloud, and a **"Why?"** button for a refused card or a lost trick.
+- **A coach** who explains each game aloud, with pictures of the cards, and a **"Why?"** button for a refused card or a lost trick.
+- **A quick guide** behind the **?** button in every game: winning hands, special cards, and in the Twenty-Five family what
+  beats what with this deal's trumps. It opens over the table, so nobody loses their place.
 - **Made for older eyes:** big cards, big buttons, plain words, one screen with no scrolling in play.
 
 ## Try it in two minutes

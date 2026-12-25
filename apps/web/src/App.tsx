@@ -126,7 +126,7 @@ export function App() {
     back = '#/';
     if (id === 'play' && soloTable) {
       title = tableTitle(soloTable);
-      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showName(soloTable, t.name)} onLeave={() => go('#/solo')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showName(soloTable, t.name)} onLeave={() => go('#/solo')} />;
     } else body = <SoloSetup onStart={() => go('#/solo/play')} />;
   } else if (signedOut) {
     body = <Welcome />;
@@ -154,7 +154,7 @@ export function App() {
   } else if (section === 'game' && gameSource) {
     title = tableTitle(gameSource);
     back = gameGroup ? `#/g/${gameGroup}` : '#/';
-    body = <Table source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} links={{ rules: '#/rules', howTo: '#/how' }} />;
+    body = <Table source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} />;
   } else {
     const active = me.groups.filter((g) => !g.waiting);
     // Someone with one group goes straight into it.

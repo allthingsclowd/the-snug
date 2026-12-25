@@ -20,8 +20,8 @@ for (const game of GAMES) {
         if (slow(game.id)) await page.screenshot({ path: `${SHOTS}/coach-${game.id}-${step}.png` });
       }
       const over = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
-      expect(over[0], `step ${step} is too tall`).toBeLessThanOrEqual(1);
-      expect(over[1], `step ${step} is too wide`).toBeLessThanOrEqual(1);
+      expect.soft(over[0], `step ${step} is too tall`).toBeLessThanOrEqual(1);
+      expect.soft(over[1], `step ${step} is too wide`).toBeLessThanOrEqual(1);
       if (!(await next.isVisible())) break;
       await next.click();
     }
