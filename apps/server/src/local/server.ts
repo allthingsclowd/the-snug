@@ -85,9 +85,8 @@ export async function startLocal(opts: LocalOptions) {
     mayHear: (personId, deviceId, groupId) => mayHear(ports, personId, deviceId, groupId),
     ...(opts.sockets ? { limits: opts.sockets } : {}),
   });
-  const help = opts.connectHelp ?? {};
-  iceServers(help, 0); // Stops here, and not in the middle of somebody's evening, if it's no good.
-  ports = { store, clock, ids, reminders, live, talking: new Map(), iceServers: () => iceServers(help, clock.now()) };
+  const connectHelp = iceServers(opts.connectHelp ?? {});
+  ports = { store, clock, ids, reminders, live, talking: new Map(), iceServers: () => connectHelp(clock.now()) };
   const hangUps = setInterval(() => void recheckTalk(ports).catch((e) => report('checking who is in a voice chat', e)), 10_000);
   hangUps.unref();
 

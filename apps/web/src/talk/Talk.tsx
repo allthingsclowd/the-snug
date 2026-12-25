@@ -1,8 +1,8 @@
 /** What people see of voice chat: a button at the top, a sheet with everything else, and a mark on whoever is in it. */
 import { useState } from 'react';
 import { Sheet } from '../ui/Sheet.tsx';
-import { closeSheet, join, leave, openSheet, playVoices, setMic, useRoom, useTalk } from './call.ts';
-import type { Person } from './call.ts';
+import type { Talker } from '../api.ts';
+import { closeSheet, hearEveryone, join, leave, openSheet, setMic, useTalk, useTalkers } from './call.ts';
 
 function Mic({ off = false }: { off?: boolean }) {
   return (
@@ -20,7 +20,7 @@ const Phone = () => (
 );
 
 /** "Mary and you are in it". */
-function whoIsIn(people: Person[], me: string | null = null): string {
+function whoIsIn(people: Talker[], me: string | null = null): string {
   const names = people.filter((p) => p.id !== me).map((p) => p.name);
   if (names.length < people.length) {
     if (!names.length) return 'Only you are in it so far';
@@ -32,14 +32,15 @@ function whoIsIn(people: Person[], me: string | null = null): string {
 }
 
 /**
- * At the top of the screen. At the table it is the microphone itself, one tap to talk and one to stop, because that is
- * what's wanted in the middle of a game. Elsewhere, and before joining, it opens the sheet.
+ * At the top of the screen. At the table it opens the sheet to join from, and after that it is the microphone itself, one
+ * tap to talk and one to stop, because that is what's wanted in the middle of a game. Elsewhere it's there only while
+ * you're in a voice chat, and opens the sheet.
  */
 export function TalkButton({ groupId, atTable }: { groupId: string | null; atTable: boolean }) {
   const t = useTalk();
-  const people = useRoom(atTable && !t.groupId ? groupId : null);
+  const people = useTalkers(atTable && !t.groupId ? groupId : null);
   if (t.groupId && t.id) {
-    if (t.blocked) return <button type="button" className="talk-button on" aria-label="Hear the voice chat" onClick={playVoices}><Phone /></button>;
+    if (t.blocked) return <button type="button" className="talk-button on" aria-label="Hear the voice chat" onClick={hearEveryone}><Phone /></button>;
     if (atTable && !t.listenOnly) {
       return (
         <button type="button" className={`talk-button${t.mic ? ' on' : ''}`} aria-label={t.mic ? 'Microphone on. Turn it off' : 'Microphone off. Turn it on'} onClick={() => void setMic(!t.mic)}>
@@ -65,7 +66,7 @@ export function TalkButton({ groupId, atTable }: { groupId: string | null; atTab
 /** On the group's page. */
 export function TalkCard({ groupId }: { groupId: string }) {
   const t = useTalk();
-  const people = useRoom(groupId);
+  const people = useTalkers(groupId);
   return (
     <button type="button" className="wide talk-card" onClick={() => openSheet(groupId)}>
       <Phone />
@@ -75,38 +76,38 @@ export function TalkCard({ groupId }: { groupId: string }) {
 }
 
 /** On somebody's place at the table while they're in the voice chat. It lights up as they speak. */
-export function Voice({ memberId }: { memberId: string | null | undefined }) {
-  const { rooms, speaking } = useTalk();
-  const person = memberId && Object.values(rooms).flatMap((r) => r.people).find((p) => p.memberId === memberId);
+export function TalkMark({ memberId }: { memberId: string | null | undefined }) {
+  const { talking, speaking } = useTalk();
+  const person = memberId && Object.values(talking).flatMap((t) => t.people).find((p) => p.memberId === memberId);
   if (!person) return null;
   return (
-    <span className={`voice${person.mic ? ' on' : ''}${speaking.includes(person.id) ? ' speaking' : ''}`}>
+    <span className={`talk-mark${person.mic ? ' on' : ''}${speaking.includes(person.id) ? ' speaking' : ''}`}>
       <Mic off={!person.mic} />
       <span className="sr-only">in the voice chat, microphone {person.mic ? 'on' : 'off'}</span>
     </span>
   );
 }
 
-function Someone({ p }: { p: Person }) {
+function Someone({ p }: { p: Talker }) {
   const { id, links, speaking } = useTalk();
   const link = p.id === id ? 'connected' : links[p.id] ?? 'connecting';
   const how = link === 'connecting' ? 'connecting…' : link === 'stuck' ? 'can’t connect yet' : `microphone ${p.mic ? 'on' : 'off'}`;
   return (
     <li className={speaking.includes(p.id) ? 'speaking' : undefined}>
-      <span className={`voice${p.mic ? ' on' : ''}`}><Mic off={!p.mic} /></span>
+      <span className={`talk-mark${p.mic ? ' on' : ''}`}><Mic off={!p.mic} /></span>
       <strong>{p.id === id ? 'You' : p.name}</strong>
       <span className="muted">{how}</span>
     </li>
   );
 }
 
-function Joined({ people }: { people: Person[] }) {
+function Joined({ people }: { people: Talker[] }) {
   const { mic, listenOnly, blocked, links } = useTalk();
   return (
     <>
       <ul className="talkers">{people.map((p) => <Someone key={p.id} p={p} />)}</ul>
       {Object.values(links).includes('stuck') && <p className="note">Some phones can’t reach each other over some networks. It keeps trying. Changing between Wi-Fi and mobile data often helps.</p>}
-      {blocked && <button type="button" className="primary wide" onClick={playVoices}>Let me hear everyone</button>}
+      {blocked && <button type="button" className="primary wide" onClick={hearEveryone}>Let me hear everyone</button>}
       {listenOnly && <p className="note">This phone hasn’t let The Snug use its microphone, so you can listen and not talk. If it doesn’t ask when you tap below, close The Snug, open it again and choose “Allow”.</p>}
       <button type="button" className={`wide${mic || blocked ? '' : ' primary'}`} onClick={() => void setMic(!mic)}>
         Turn my microphone {mic ? 'off' : 'on'}
@@ -117,7 +118,7 @@ function Joined({ people }: { people: Person[] }) {
   );
 }
 
-function NotJoined({ groupId, people }: { groupId: string; people: Person[] }) {
+function NotJoined({ groupId, people }: { groupId: string; people: Talker[] }) {
   const { problem } = useTalk();
   const [busy, setBusy] = useState(false);
   return (
@@ -133,7 +134,7 @@ function NotJoined({ groupId, people }: { groupId: string; people: Person[] }) {
 
 export function TalkSheet() {
   const { sheet, groupId, id } = useTalk();
-  const people = useRoom(sheet);
+  const people = useTalkers(sheet);
   if (!sheet) return null;
   return (
     <Sheet title="Voice chat" onClose={closeSheet}>

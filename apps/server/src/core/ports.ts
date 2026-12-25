@@ -54,7 +54,7 @@ export type LiveMessage =
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
   /** Who is in the group's voice chat. A later one has a higher `at`. */
-  | { t: 'talk'; groupId: string; at: number; people: { id: string; memberId: string; name: string; mic: boolean }[] }
+  | { t: 'talk'; groupId: string; at: number; people: PublicTalker[] }
   /** From one phone in a voice chat to another, so that they can connect. */
   | { t: 'signal'; groupId: string; from: string; to: string; signals: unknown[] };
 
@@ -88,7 +88,11 @@ export interface Talker {
   seen: number;
 }
 
-export interface TalkRoom {
+/** What the rest of the group sees of one. */
+export type PublicTalker = Pick<Talker, 'id' | 'memberId' | 'mic'> & { name: string };
+
+/** Who is in one group's voice chat. */
+export interface Talking {
   /** When it last changed. Always later than the change before. */
   at: number;
   /** In the order they joined. */
@@ -108,7 +112,10 @@ export interface Ports {
   clock: Clock;
   ids: Ids;
   reminders: Reminders;
-  /** Who is in each group's voice chat at this moment. In memory only: nothing about a voice chat is ever stored. */
-  talking: Map<string, TalkRoom>;
+  /**
+   * Who is in each group's voice chat at this moment, by group. The core changes it in place, and nothing about a voice
+   * chat is ever stored, so voice chat needs what `local` is: one process, always running, that everyone is connected to.
+   */
+  talking: Map<string, Talking>;
   iceServers(): IceServer[];
 }

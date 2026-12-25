@@ -82,8 +82,9 @@ lost, because each move was written to disk before it was announced.
 
 ### Voice chat: phone to phone
 
-Voices don't take the five hops. The server only introduces the phones, over the same WebSocket. The sound then goes straight
-from one to the other, encrypted, which is called *WebRTC*.
+Voices don't take the five hops. The server only introduces the phones: what one has to say arrives as an ordinary request, and
+goes down the other's WebSocket. The sound then goes straight from one to the other if it can, encrypted, which is called
+*WebRTC*.
 
 ```mermaid
 flowchart LR

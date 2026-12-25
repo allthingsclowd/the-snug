@@ -8,7 +8,7 @@ import { key } from './model.ts';
 import type { Device, GroupInfo } from './model.ts';
 import { deviceReaches, needWho, requireMember } from './people.ts';
 import type { Who } from './people.ts';
-import type { Ports, Talker, TalkRoom } from './ports.ts';
+import type { Ports, PublicTalker, Talker, Talking } from './ports.ts';
 import { body } from './repo.ts';
 
 /** Every phone sends its voice to every other, which is too much for a small one in a bigger crowd. */
@@ -20,9 +20,12 @@ const MOST_SIGNALS = 60;
 
 const talkers = (ports: Ports, groupId: string): Talker[] => ports.talking.get(groupId)?.people ?? [];
 
-/** What members see of the room. `at` puts two answers in order when they arrive the wrong way round. */
-function publicRoom(ports: Ports, group: GroupInfo) {
-  const { at, people }: TalkRoom = ports.talking.get(group.id) ?? { at: ports.clock.now(), people: [] };
+const stillMember = (group: GroupInfo | null, t: Talker): boolean =>
+  !!group?.members.some((m) => m.memberId === t.memberId && m.status === 'active');
+
+/** What members see of it. `at` puts two answers in order when they arrive the wrong way round. */
+function publicTalking(ports: Ports, group: GroupInfo): { at: number; people: PublicTalker[] } {
+  const { at, people }: Talking = ports.talking.get(group.id) ?? { at: ports.clock.now(), people: [] };
   const name = (t: Talker) => group.members.find((m) => m.memberId === t.memberId)?.name ?? 'Someone who left';
   return { at, people: people.map((t) => ({ id: t.id, memberId: t.memberId, name: name(t), mic: t.mic })) };
 }
@@ -30,8 +33,8 @@ function publicRoom(ports: Ports, group: GroupInfo) {
 /** Changes who is in, and tells everyone in the group. */
 function setPeople(ports: Ports, group: GroupInfo, people: Talker[]): void {
   ports.talking.set(group.id, { at: Math.max(ports.clock.now(), (ports.talking.get(group.id)?.at ?? 0) + 1), people });
-  const room = publicRoom(ports, group);
-  for (const m of group.members) if (m.status === 'active') ports.live.send(m.personId, { t: 'talk', groupId: group.id, ...room });
+  const now = publicTalking(ports, group);
+  for (const m of group.members) if (m.status === 'active') ports.live.send(m.personId, { t: 'talk', groupId: group.id, ...now });
 }
 
 async function requireTalk(ports: Ports, who: Who | null, groupId: string) {
@@ -43,7 +46,7 @@ async function requireTalk(ports: Ports, who: Who | null, groupId: string) {
 /** Who is in it now, for someone who may not be. */
 export async function whoIsIn(ports: Ports, who: Who | null, groupId: string) {
   const { group } = await requireTalk(ports, who, groupId);
-  return publicRoom(ports, group);
+  return publicTalking(ports, group);
 }
 
 /**
@@ -57,7 +60,7 @@ export async function here(ports: Ports, who: Who | null, groupId: string, raw: 
   const seen = ports.clock.now();
   const all = talkers(ports, groupId);
   const mine = all.find((t) => t.personId === me.personId);
-  const answer = (id: string) => ({ id, ...publicRoom(ports, group), iceServers: ports.iceServers() });
+  const answer = (id: string) => ({ id, ...publicTalking(ports, group), iceServers: ports.iceServers() });
 
   if (mine && mine.id === given.id && mine.deviceId === deviceId) {
     mine.seen = seen;
@@ -99,7 +102,7 @@ export async function signal(ports: Ports, who: Who | null, groupId: string, raw
 /** Whether a phone may stay: heard from lately, and still one that could join. */
 async function mayStay(ports: Ports, group: GroupInfo | null, t: Talker): Promise<boolean> {
   if (!group?.talk || ports.clock.now() - t.seen > GONE) return false;
-  if (!group.members.some((m) => m.memberId === t.memberId && m.status === 'active')) return false;
+  if (!stillMember(group, t)) return false;
   const device = await body<Device>(ports.store, key.person(t.personId), `DEVICE#${t.deviceId}`);
   return !!device && deviceReaches(device, group.id);
 }
@@ -123,7 +126,7 @@ export async function recheck(ports: Ports, groupId?: string): Promise<void> {
     else ports.talking.delete(id);
     // Someone no longer in the group isn't told who still is, only that it's over for them.
     for (const t of out) {
-      if (!group?.members.some((m) => m.memberId === t.memberId && m.status === 'active')) ports.live.send(t.personId, { t: 'talk', groupId: id, at: ports.clock.now(), people: [] });
+      if (!stillMember(group, t)) ports.live.send(t.personId, { t: 'talk', groupId: id, at: ports.clock.now(), people: [] });
     }
   }
 }

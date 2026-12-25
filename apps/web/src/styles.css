@@ -25,6 +25,8 @@
   --oxblood: #9d1c32;
   --black-suit: #121212;
   --focus: #ffe27a;
+  --speaking: #8ff5c2;
+  --speaking-glow: rgba(143, 245, 194, 0.45);
   --radius: 16px;
   --tap: 56px;
   --serif: 'Fraunces Variable', Georgia, 'Times New Roman', serif;
@@ -984,7 +986,6 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .brand a:hover strong { text-decoration: underline; }
 
 /* Voice chat: the button at the top, the card on the group's page, the sheet, and the mark on whoever is in it. */
-:root { --speaking: #8ff5c2; }
 .topbar .back { gap: 0.35rem; }
 /* At the table on a phone the bar has one button more, so Back gives up its word to the game's name. */
 @media (max-width: 480px) { #root:has(.play) .topbar:has(.talk-button) { column-gap: 0.4rem; } #root:has(.play) .topbar:has(.talk-button) .back { min-width: 44px; } #root:has(.play) .topbar:has(.talk-button) .back .word { display: none; } #root:has(.play) .topbar:has(.talk-button) h1 { font-size: 0.95rem; } }
@@ -997,12 +998,12 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talk-card strong, .talk-card .sub { display: block; }
 .talk-card .sub { font-weight: 400; font-size: 0.9rem; }
 
-.voice { width: min(1.35rem, 32px); aspect-ratio: 1; flex: none; border-radius: 50%; display: inline-grid; place-items: center; background: #071510; color: #e3ecdf; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65); }
-.voice svg { width: 70%; height: 70%; }
-.voice.on { background: var(--cream); color: #0b1f17; }
-.voice.speaking, .talkers .speaking .voice { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px rgba(143, 245, 194, 0.55); animation: speaking 0.7s ease-in-out infinite alternate; }
-@keyframes speaking { to { box-shadow: 0 0 0 7px rgba(143, 245, 194, 0.3); } }
-.play .voice { position: absolute; top: -0.3rem; right: -0.15rem; z-index: 1; }
+.talk-mark { width: min(1.35rem, 32px); aspect-ratio: 1; flex: none; border-radius: 50%; display: inline-grid; place-items: center; background: #071510; color: #e3ecdf; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65); }
+.talk-mark svg { width: 70%; height: 70%; }
+.talk-mark.on { background: var(--cream); color: #0b1f17; }
+.talk-mark.speaking, .talkers .speaking .talk-mark { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px var(--speaking-glow); animation: speaking 0.7s ease-in-out infinite alternate; }
+@keyframes speaking { to { box-shadow: 0 0 0 7px var(--speaking-glow); } }
+.play .talk-mark { position: absolute; top: -0.3rem; right: -0.15rem; z-index: 1; }
 
 .talkers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .talkers li { display: flex; align-items: center; gap: 0.7rem; padding: 0.35rem 0.7rem; border-radius: 12px; background: #f4ead0; }

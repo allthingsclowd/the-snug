@@ -40,7 +40,9 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
 
 - The sound goes from phone to phone (WebRTC), encrypted, and never reaches the server. The server knows who is in it and whose
   microphone is on, and passes on what two phones need to tell each other to connect, unread.
-- All of that is in memory (`ports.talking`). Nothing about a voice chat is ever stored.
+- All of that is in memory (`ports.talking`). Nothing about a voice chat is ever stored. So voice chat does need one thing of the
+  ports beside `local`: a single process, always running, that everyone is connected to. Ports made of short-lived ones would
+  have to keep who is in it somewhere they share.
 - A phone says "still here" every 20 seconds. After 90 without a word it's put out, and so, at once, is anyone who leaves the
   group. The others' phones hang up on whoever the server says has gone.
 - Each phone has a connection to each of the others, so eight people is the most. Of any two, the one that joined later makes

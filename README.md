@@ -112,7 +112,7 @@ sequenceDiagram
 - **A lost connection loses nothing.** Each move is saved before anyone hears of it.
 - **Groups stay apart.** To anyone outside a group, everything about it answers "not found".
 - **The server never hears a voice chat.** It introduces the phones, and the sound goes
-  [straight from one to the other](docs/kubernetes/architecture.md#voice-chat-phone-to-phone), encrypted.
+  [from phone to phone](docs/kubernetes/architecture.md#voice-chat-phone-to-phone), encrypted, without it.
 
 More in [How the code fits together](docs/decisions/0000-how-the-code-fits-together.md).
 

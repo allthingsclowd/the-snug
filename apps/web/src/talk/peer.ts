@@ -46,8 +46,8 @@ export function connectTo(opts: {
   let attempt = 0;
   let failures = 0;
   let nextTry = 0;
-  /** Since when there has been no connection. For ever from now, while there is one. */
-  let apartSince = Date.now();
+  /** Since when there has been no connection. Null while there is one. */
+  let apartSince: number | null = Date.now();
   let blocked = false;
   let nextPlay = 0;
   let closed = false;
@@ -58,7 +58,7 @@ export function connectTo(opts: {
   player.autoplay = true;
   player.setAttribute('playsinline', '');
 
-  const apart = () => { apartSince = Math.min(apartSince, Date.now()); };
+  const apart = () => { apartSince ??= Date.now(); };
 
   function fresh(number: number): RTCPeerConnection {
     pc?.close();
@@ -77,10 +77,10 @@ export function connectTo(opts: {
       if (pc !== made) return;
       if (made.connectionState === 'connected') {
         failures = 0;
-        apartSince = Infinity;
+        apartSince = null;
         nextTry = Infinity;
       } else {
-        if (apartSince === Infinity) nextTry = Date.now() + BLIP;
+        if (apartSince === null) nextTry = Date.now() + BLIP;
         apart();
       }
     };
@@ -99,10 +99,10 @@ export function connectTo(opts: {
   async function answer(signal: { try: number; description: RTCSessionDescriptionInit }): Promise<void> {
     const made = fresh(signal.try);
     await made.setRemoteDescription(signal.description);
-    const [voice] = made.getTransceivers();
-    if (voice) {
-      voice.direction = 'sendrecv';
-      await voice.sender.replaceTrack(microphone);
+    const [line] = made.getTransceivers();
+    if (line) {
+      line.direction = 'sendrecv';
+      await line.sender.replaceTrack(microphone);
     }
     await made.setLocalDescription();
     if (pc === made) opts.send({ try: attempt, description: made.localDescription!.toJSON() });
@@ -136,12 +136,12 @@ export function connectTo(opts: {
       if (closed) return;
       if (opts.starts && now >= nextTry) void start().catch(() => undefined);
       // A phone call or an alarm stops the sound, and doesn't always start it again.
-      if (apartSince === Infinity && player.paused && now >= nextPlay) {
+      if (apartSince === null && player.paused && now >= nextPlay) {
         nextPlay = now + 1_000;
         void play();
       }
     },
-    link: (now) => (apartSince === Infinity ? 'connected' : now - apartSince > STUCK ? 'stuck' : 'connecting'),
+    link: (now) => (apartSince === null ? 'connected' : now - apartSince > STUCK ? 'stuck' : 'connecting'),
     loud: () => (pc?.getReceivers()[0]?.getSynchronizationSources()[0]?.audioLevel ?? 0) > LOUD,
     speakWith(track) {
       microphone = track;

@@ -103,7 +103,7 @@ describe('who is in it', () => {
     expect((await h.call(pat.token, 'POST', `/api/groups/${other.id}/talk`, { join: true })).status).toBe(404);
     expect((await join(aoife.token)).status).toBe(404);
     expect((await h.call(aoife.token, 'GET', path)).status).toBe(404);
-    const { secret } = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Sean' })).body;
+    const { secret } = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/invites`, { name: 'Aoife' })).body;
     const waiting = (await h.call(null, 'POST', `/api/invites/${secret}/sit`, { device: 'iPhone' })).setToken!;
     expect((await join(waiting)).status).toBe(404);
     expect((await h.call(null, 'POST', path, { join: true })).status).toBe(401);
@@ -182,7 +182,7 @@ describe('phones that come and go', () => {
     await join(mary.token);
     await h.call(pat.token, 'POST', `/api/groups/${family.id}/close`, { close: true });
     expect((await told(mary.token))!.people).toEqual([]);
-    expect([...h.ports.talking.values()].flatMap((room) => room.people)).toEqual([]);
+    expect([...h.ports.talking.values()].flatMap((t) => t.people)).toEqual([]);
   });
 
   it('puts out a phone that has been cut off, or has lost the group to a new one', async () => {
@@ -198,7 +198,7 @@ describe('phones that come and go', () => {
     await join(pat.token);
     const { device } = (await h.call(pat.token, 'GET', '/api/me')).body;
     await h.call(pat.token, 'POST', `/api/me/devices/${device.id}/remove`);
-    expect([...h.ports.talking.values()].flatMap((room) => room.people)).toEqual([]);
+    expect([...h.ports.talking.values()].flatMap((t) => t.people)).toEqual([]);
   });
 });
 
@@ -247,25 +247,25 @@ describe('introducing two phones', () => {
 
 describe('help with connecting', () => {
   it('is whatever whoever runs the server chose, and none unless they did', () => {
-    expect(iceServers({}, 0)).toEqual([]);
-    expect(iceServers({ stun: ['stun:stun.example:3478'] }, 0)).toEqual([{ urls: ['stun:stun.example:3478'] }]);
+    expect(iceServers({})(0)).toEqual([]);
+    expect(iceServers({ stun: ['stun:stun.example:3478'] })(0)).toEqual([{ urls: ['stun:stun.example:3478'] }]);
   });
 
   it('gives a relay’s password that runs out, and that only this server could have made', () => {
     const relay = { relay: ['turns:turn.example:443?transport=tcp'], relaySecret: 'north' };
     const now = Date.UTC(2026, 11, 25);
-    const [server] = iceServers(relay, now);
+    const [server] = iceServers(relay)(now);
     // The way coturn's shared secret works: the name says when it ends, and the password is the name signed with the secret.
     expect(Number(server!.username!.split(':')[0]) * 1000).toBe(now + 12 * 60 * MINUTE);
     expect(server!.credential).toMatch(/^[A-Za-z0-9+/]{27}=$/);
-    expect(iceServers(relay, now)[0]!.credential).toBe(server!.credential);
-    expect(iceServers({ ...relay, relaySecret: 'south' }, now)[0]!.credential).not.toBe(server!.credential);
-    expect(iceServers(relay, now + MINUTE)[0]!.credential).not.toBe(server!.credential);
+    expect(iceServers(relay)(now)[0]!.credential).toBe(server!.credential);
+    expect(iceServers({ ...relay, relaySecret: 'south' })(now)[0]!.credential).not.toBe(server!.credential);
+    expect(iceServers(relay)(now + MINUTE)[0]!.credential).not.toBe(server!.credential);
   });
 
   it('refuses an address that isn’t one', () => {
-    for (const stun of ['https://stun.example', 'stun:', 'stun:a b', 'turn:relay.example']) expect(() => iceServers({ stun: [stun] }, 0), stun).toThrow();
-    expect(() => iceServers({ relay: ['stun:stun.example'], relaySecret: 'x' }, 0)).toThrow();
-    expect(() => iceServers({ relay: ['turn:relay.example'] }, 0)).toThrow();
+    for (const stun of ['https://stun.example', 'stun:', 'stun:a b', 'turn:relay.example']) expect(() => iceServers({ stun: [stun] }), stun).toThrow();
+    expect(() => iceServers({ relay: ['stun:stun.example'], relaySecret: 'x' })).toThrow();
+    expect(() => iceServers({ relay: ['turn:relay.example'] })).toThrow();
   });
 });

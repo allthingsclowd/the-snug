@@ -62,7 +62,7 @@ try {
 const list = (given = '') => given.split(',').map((x) => x.trim()).filter(Boolean);
 const connectHelp = { stun: list(process.env.SNUG_STUN), relay: list(process.env.SNUG_RELAY), relaySecret: process.env.SNUG_RELAY_SECRET };
 try {
-  iceServers(connectHelp, 0);
+  iceServers(connectHelp);
 } catch (error) {
   refuse(`SNUG_STUN or SNUG_RELAY: ${(error as Error).message}`);
 }

@@ -110,9 +110,11 @@ export function App() {
   const showName = (source: TableSource, name: string) => setPlaying((p) => (p?.source === source && p.name === name ? p : { source, name }));
 
   const atTable = section === 'game' || (section === 'solo' && id === 'play');
-  /** The group on show, if it has voice chat. The one you're in the voice chat of comes first. */
+  /** The group whose page or table this is. */
   const groupHere = section === 'g' ? id : section === 'game' ? gameGroup : null;
+  /** The same, if it has voice chat. */
   const talkHere = me?.groups.find((g) => g.id === groupHere)?.talk ? groupHere! : null;
+  /** The voice chat you're in comes first, whichever group is on show. */
   const talkGroup = useTalkGroup() ?? talkHere;
   const onTalk = talkGroup ? () => openSheet(talkGroup) : undefined;
   let title = 'The Snug';

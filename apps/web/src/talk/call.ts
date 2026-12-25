@@ -4,24 +4,20 @@
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError, api, onLive, whyNoGroup } from '../api.ts';
+import type { Talker } from '../api.ts';
 import { connectTo } from './peer.ts';
 import type { Link, Peer, Signal } from './peer.ts';
 
-export interface Person {
-  id: string;
-  memberId: string;
-  name: string;
-  mic: boolean;
-}
-interface Room {
+/** Who is in one group's voice chat. A later answer has a higher `at`. */
+interface Talking {
   at: number;
-  people: Person[];
+  people: Talker[];
 }
 
 /** What the screens show. Replaced whenever it changes. */
 export interface Talk {
   /** Who is in each group's voice chat, as far as this page has heard. */
-  rooms: Record<string, Room>;
+  talking: Record<string, Talking>;
   /** The group whose voice chat this phone is in. */
   groupId: string | null;
   /** This phone's own id there. Null while it's still joining. */
@@ -68,7 +64,7 @@ interface Visit {
 }
 
 const NOWHERE = { groupId: null, id: null, mic: false, listenOnly: false, links: {}, speaking: [], blocked: false };
-let talk: Talk = { ...NOWHERE, rooms: {}, problem: null, sheet: null };
+let talk: Talk = { ...NOWHERE, talking: {}, problem: null, sheet: null };
 let visit: Visit | null = null;
 
 const watchers = new Set<() => void>();
@@ -86,21 +82,21 @@ export const useTalk = (): Talk => useSyncExternalStore(watch, () => talk);
 export const useTalkGroup = (): string | null => useSyncExternalStore(watch, () => talk.groupId);
 
 /** Who is in a group's voice chat, kept up to date. */
-export function useRoom(groupId: string | null): Person[] {
-  const { rooms } = useTalk();
+export function useTalkers(groupId: string | null): Talker[] {
+  const { talking } = useTalk();
   useEffect(() => {
     if (!groupId) return;
-    const look = () => void api<Room>(`/api/groups/${groupId}/talk`).then((room) => takeRoom(groupId, room), () => undefined);
+    const look = () => void api<Talking>(`/api/groups/${groupId}/talk`).then((now) => heardWho(groupId, now), () => undefined);
     look();
     return onLive((m) => { if (m.t === 'reconnected') look(); });
   }, [groupId]);
-  return (groupId && rooms[groupId]?.people) || [];
+  return (groupId && talking[groupId]?.people) || [];
 }
 
 export const openSheet = (groupId: string): void => show({ sheet: groupId });
 export const closeSheet = (): void => show({ sheet: null, problem: null });
 
-/** Turned off to start with: nobody is heard until they mean to be. Null if there's none, or it's refused. */
+/** Turned off to start with: nobody is heard until they mean to be. If there's none, or it's refused, this phone only listens. */
 async function askForMicrophone(v: Visit): Promise<void> {
   let track: MediaStreamTrack | undefined;
   try {
@@ -151,7 +147,7 @@ export async function setMic(on: boolean): Promise<void> {
 }
 
 /** After a tap, for a phone that wanted one. */
-export function playVoices(): void {
+export function hearEveryone(): void {
   for (const peer of visit?.peers.values() ?? []) void peer.play();
 }
 
@@ -194,7 +190,7 @@ async function beat(v: Visit): Promise<void> {
   v.beatAgain = false;
   const joining = v.id === null;
   try {
-    const r = await api<Room & { id: string; iceServers: RTCIceServer[] }>(`/api/groups/${v.groupId}/talk`, joining ? { join: true, mic: talk.mic } : { id: v.id, mic: talk.mic });
+    const r = await api<Talking & { id: string; iceServers: RTCIceServer[] }>(`/api/groups/${v.groupId}/talk`, joining ? { join: true, mic: talk.mic } : { id: v.id, mic: talk.mic });
     if (visit !== v) return sayGone(v.groupId, r.id);
     v.iceServers = r.iceServers;
     // A new id: this phone had been given up on, so everything starts again.
@@ -203,7 +199,7 @@ async function beat(v: Visit): Promise<void> {
       v.id = r.id;
       show({ id: r.id, links: {}, speaking: [] });
     }
-    takeRoom(v.groupId, { at: r.at, people: r.people });
+    heardWho(v.groupId, { at: r.at, people: r.people });
   } catch (e) {
     const { status } = e as ApiError;
     // The voices don't pass through the server, so losing it for a while needn't stop them. Being told no does.
@@ -215,13 +211,13 @@ async function beat(v: Visit): Promise<void> {
 }
 
 /** Word of who is in a group's voice chat. An answer that was overtaken by a later one changes nothing. */
-function takeRoom(groupId: string, room: Room): void {
-  if (room.at >= (talk.rooms[groupId]?.at ?? 0)) show({ rooms: { ...talk.rooms, [groupId]: room } });
-  if (visit?.groupId === groupId && visit.id !== null) connectAll(visit, talk.rooms[groupId]!.people);
+function heardWho(groupId: string, now: Talking): void {
+  if (now.at >= (talk.talking[groupId]?.at ?? 0)) show({ talking: { ...talk.talking, [groupId]: now } });
+  if (visit?.groupId === groupId && visit.id !== null) connectAll(visit, talk.talking[groupId]!.people);
 }
 
 /** Gives everyone else in it a connection of their own, and hangs up on whoever has gone. */
-function connectAll(v: Visit, people: Person[]): void {
+function connectAll(v: Visit, people: Talker[]): void {
   const mine = people.findIndex((p) => p.id === v.id);
   if (mine < 0) {
     // Put out, or given up on. Hang up now, and ask which.
@@ -275,7 +271,7 @@ function tick(v: Visit): void {
     links[id] = peer.link(now);
     if (peer.loud()) v.heardAt.set(id, now);
   }
-  const people = talk.rooms[v.groupId]?.people ?? [];
+  const people = talk.talking[v.groupId]?.people ?? [];
   const speaking = people.filter((p) => p.mic && links[p.id] === 'connected' && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
   const next = { links, speaking, blocked: [...v.peers.values()].some((p) => p.blocked()) };
   if (!same(next, { links: talk.links, speaking: talk.speaking, blocked: talk.blocked })) show(next);
@@ -290,7 +286,7 @@ async function stayAwake(v: Visit): Promise<void> {
 }
 
 onLive((m) => {
-  if (m.t === 'talk') takeRoom(m.groupId, { at: m.at, people: m.people });
+  if (m.t === 'talk') heardWho(m.groupId, { at: m.at, people: m.people });
   if (m.t === 'signal' && visit?.id === m.to) for (const s of m.signals) visit.peers.get(m.from)?.receive(s);
   if (m.t === 'reconnected' && visit?.id) void beat(visit);
 });
@@ -300,7 +296,7 @@ if (typeof document !== 'undefined') {
     if (document.visibilityState !== 'visible' || !visit?.id) return;
     void beat(visit);
     void stayAwake(visit);
-    playVoices();
+    hearEveryone();
   });
   // Closing the page is leaving, so the others know at once.
   window.addEventListener('pagehide', leave);

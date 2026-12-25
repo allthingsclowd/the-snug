@@ -2,7 +2,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent, ReactNode } from 'react';
 import { whoAmI } from '@snug/engine';
-import { Voice } from '../../talk/Talk.tsx';
+import { TalkMark } from '../../talk/Talk.tsx';
 import { initial, seatColour } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
 
@@ -50,7 +50,7 @@ function Middle({ view, data, name }: Props) {
                   {hidden ? <><span aria-hidden="true">?</span><span className="sr-only">{mine ? 'Your name is hidden from you.' : 'Name hidden.'}</span></> : <span>{s.name}</span>}
                 </span>
               ) : <span className="wai-note wai-blank"><span className="sr-only">No name yet.</span></span>}
-              <Voice memberId={data.seats[s.seat]?.memberId} />
+              <TalkMark memberId={data.seats[s.seat]?.memberId} />
               <span className="wai-who">{how && <span className="wai-place">{how} </span>}<strong>{name(s.seat)}</strong></span>
               {turn && <span className="sr-only">Their go.</span>}
             </li>

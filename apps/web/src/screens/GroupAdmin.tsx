@@ -363,7 +363,7 @@ export function GroupSettings({ groupId }: { groupId: string }) {
       </fieldset>
       <fieldset className="panel">
         <legend>Talking to each other</legend>
-        <label className="choice"><input type="checkbox" checked={draft.talk} onChange={(e) => setDraft({ ...draft, talk: e.target.checked })} /><span><strong>Voice chat</strong>: people in this group can talk while they play, like a phone call. Nobody has to join it, and nothing is recorded. The voices go straight from phone to phone, so someone who knew how could find another person’s internet address.</span></label>
+        <label className="choice"><input type="checkbox" checked={draft.talk} onChange={(e) => setDraft({ ...draft, talk: e.target.checked })} /><span><strong>Voice chat</strong>: people in this group can talk while they play, like a phone call. Nobody has to join it, and nothing is recorded. The voices go from phone to phone, so someone who knew how could find another person’s internet address.</span></label>
       </fieldset>
       {GAMES.filter((g) => g.players.max > 1).map((g) => (
         <details key={g.id} className="panel">

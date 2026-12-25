@@ -24,15 +24,16 @@ const check = (urls: string[], shape: RegExp): string[] => {
   return urls;
 };
 
-export function iceServers({ stun = [], relay = [], relaySecret }: ConnectHelp, now: number): IceServer[] {
-  const out: IceServer[] = [];
-  if (stun.length) out.push({ urls: check(stun, STUN) });
-  if (relay.length) {
-    if (!relaySecret) throw new Error('A relay needs the secret it shares with this server');
+/** Throws at once if any of it is no good, and not in the middle of somebody's evening. */
+export function iceServers({ stun = [], relay = [], relaySecret }: ConnectHelp): (now: number) => IceServer[] {
+  const found: IceServer[] = stun.length ? [{ urls: check(stun, STUN) }] : [];
+  if (!relay.length) return () => found;
+  if (!relaySecret) throw new Error('A relay needs the secret it shares with this server');
+  const urls = check(relay, RELAY);
+  return (now) => {
     // How coturn lets people in without a list of them: the name is when it stops working, and the password is that name
     // signed with the secret.
     const username = `${Math.floor((now + LASTS) / 1000)}:snug`;
-    out.push({ urls: check(relay, RELAY), username, credential: createHmac('sha1', relaySecret).update(username).digest('base64') });
-  }
-  return out;
+    return [...found, { urls, username, credential: createHmac('sha1', relaySecret).update(username).digest('base64') }];
+  };
 }

@@ -166,14 +166,14 @@ test('people hear each other only while a microphone is on, and it carries on fr
   expect(await arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
   expect(await made(pat.page)).toBe(before);
   const seat = pat.page.locator('.seat').filter({ hasText: 'Mary' });
-  await expect(seat.locator('.voice')).toHaveClass(/speaking/);
+  await expect(seat.locator('.talk-mark')).toHaveClass(/speaking/);
   await expect(seat).toContainText('in the voice chat, microphone on');
   await pat.page.screenshot({ path: `${SHOTS}/voice-table.png` });
 
   // One tap at the table turns a microphone off and on.
   await mary.page.getByRole('button', { name: 'Microphone on. Turn it off' }).click();
   await expect(seat).toContainText('in the voice chat, microphone off');
-  await expect(seat.locator('.voice')).not.toHaveClass(/speaking/);
+  await expect(seat.locator('.talk-mark')).not.toHaveClass(/speaking/);
   // What was already on its way, then silence.
   await expect.poll(() => arriving(pat.page)).toBeLessThan(SILENCE);
   await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
@@ -185,7 +185,7 @@ test('people hear each other only while a microphone is on, and it carries on fr
   await sheet(mary.page).getByRole('button', { name: 'Leave the voice chat' }).click();
   await expect(sheet(mary.page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
   expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
-  await expect(seat.locator('.voice')).toHaveCount(0);
+  await expect(seat.locator('.talk-mark')).toHaveCount(0);
   await expect.poll(() => pat.page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
 
   // Closing the app counts as leaving, and the others know at once.
@@ -295,9 +295,9 @@ test('it fits at the table on a small phone, whichever way the game shows its pl
   await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
   for (const game of ['one-hundred-and-ten', 'chase-the-ace', 'who-am-i', 'go-fish']) {
     if (game !== 'one-hundred-and-ten') await deal(game);
-    const voices = pat.page.locator('.play .voice');
+    const voices = pat.page.locator('.play .talk-mark');
     await expect(voices, game).toHaveCount(2);
-    await expect(pat.page.locator('.play .voice.speaking'), game).toHaveCount(1);
+    await expect(pat.page.locator('.play .talk-mark.speaking'), game).toHaveCount(1);
     expect(await bar(), `${game}: the bar`).toBeLessThan(60);
     expect(await fits(pat.page, game), `${game}: too tall`).toBeLessThanOrEqual(1);
     const toggle = await pat.page.getByRole('button', { name: /^Microphone off/ }).boundingBox();

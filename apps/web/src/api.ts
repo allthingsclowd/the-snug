@@ -48,13 +48,21 @@ export async function api<T = any>(path: string, body?: unknown, { evenIfClosing
 
 // ---------- The live channel ----------
 
+/** Somebody in a voice chat. The id is new each time they join. */
+export interface Talker {
+  id: string;
+  memberId: string;
+  name: string;
+  mic: boolean;
+}
+
 export type LiveMessage =
   | { t: 'frames'; gameId: string; groupId: string; frames: any[] }
   | { t: 'message'; groupId: string; message: any }
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
-  | { t: 'talk'; groupId: string; at: number; people: { id: string; memberId: string; name: string; mic: boolean }[] }
+  | { t: 'talk'; groupId: string; at: number; people: Talker[] }
   | { t: 'signal'; groupId: string; from: string; to: string; signals: any[] }
   | { t: 'ready' }
   | { t: 'reconnected' };

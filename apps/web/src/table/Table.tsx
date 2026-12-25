@@ -7,7 +7,7 @@ import { ApiError } from '../api.ts';
 import { Coach } from '../coach/Coach.tsx';
 import { QuickGuide } from '../coach/Guide.tsx';
 import { shouldCoach } from '../coach/speech.ts';
-import { Voice } from '../talk/Talk.tsx';
+import { TalkMark } from '../talk/Talk.tsx';
 import { initial, seatColour } from '../ui/cards.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { bubblesOn, setBubblesOn } from './bubbles.ts';
@@ -250,7 +250,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
                 <span className="avatar" aria-hidden="true" style={{ background: seatColour(s.seat) }}>{initial(label)}</span>
                 {!noScores && <span className="pts"><strong>{(view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0)}</strong><span className="sr-only"> points</span></span>}
                 <span className="nm" title={label}>{short(label)}</span>
-                <Voice memberId={info.memberId} />
+                <TalkMark memberId={info.memberId} />
                 {note && <span className="info">{note}</span>}
                 {info.minded && <span className="info">minded</span>}
                 <span className="sr-only">{turn ? 'to play, ' : ''}{info.name.endsWith(' (computer)') ? 'computer, ' : ''}{s.tricks !== undefined ? `${s.tricks} ${s.tricks === 1 ? 'trick' : 'tricks'}, ` : ''}{s.cards} {s.cards === 1 ? 'card' : 'cards'} left</span>
