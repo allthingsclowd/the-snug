@@ -264,8 +264,8 @@ describe('help with connecting', () => {
   });
 
   it('refuses an address that isn’t one', () => {
-    for (const stun of ['https://stun.example', 'stun:', 'stun:a b', 'turn:relay.example']) expect(() => iceServers({ stun: [stun] }), stun).toThrow();
-    expect(() => iceServers({ relay: ['stun:stun.example'], relaySecret: 'x' })).toThrow();
+    for (const stun of ['https://stun.example', 'stun:', 'stun:a b', 'turn:relay.example', 'stun:stun.example:0', 'stun:stun.example:65536']) expect(() => iceServers({ stun: [stun] }), stun).toThrow();
+    for (const relay of ['stun:stun.example', 'turn:relay.example:99999', 'turn:relay.example?transport=pigeon']) expect(() => iceServers({ relay: [relay], relaySecret: 'x' }), relay).toThrow();
     expect(() => iceServers({ relay: ['turn:relay.example'] })).toThrow();
   });
 });
