@@ -62,6 +62,33 @@ test('an invited person sits down, waits, and is let in without touching the pag
   await expect(pat.getByRole('heading', { name: 'Invited' })).toBeVisible();
 });
 
+test('someone let in before their phone was listening doesn’t wait for ever', async ({ browser, request, baseURL }) => {
+  const post = async (path: string, body: unknown, token?: string) => {
+    const res = await request.post(path, { data: body, headers: { origin: baseURL!, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+    expect(res.ok(), path).toBe(true);
+    return res.json();
+  };
+  const { personId } = await post('/test/api/people', { name: 'Mary', organiser: true, timeZone: 'Europe/London' });
+  const { id } = await post('/test/api/groups', { personId, name: 'Quick off the mark' });
+  const token = (await post('/test/api/tab', { personId })).url.split('/').at(-1);
+  const { secret } = await post(`/api/groups/${id}/invites`, { name: 'Pat' }, token);
+
+  const pat = await (await browser.newContext()).newPage();
+  // On a slow connection the live channel takes a moment to open.
+  await pat.addInitScript(() => {
+    const { send } = WebSocket.prototype;
+    const opened = new Promise<void>((done) => { (window as any).openAtLast = done; });
+    WebSocket.prototype.send = function (data) { void opened.then(() => send.call(this, data)); };
+  });
+  await pat.goto(`/#/join/${secret}`);
+  await pat.getByRole('button', { name: 'Sit down' }).click();
+  await expect(pat.getByText('Waiting for the organiser to let you in')).toBeVisible();
+  const { members } = await (await request.get(`/api/groups/${id}`, { headers: { authorization: `Bearer ${token}` } })).json();
+  await post(`/api/groups/${id}/members/${members.find((m: any) => m.name === 'Pat').memberId}/approve`, {}, token);
+  await pat.evaluate(() => (window as any).openAtLast());
+  await expect(pat).toHaveURL(new RegExp(`#/g/${id}$`));
+});
+
 test('the table shows who is awaited; a link opened on the wrong phone is not used up, and runs out after four minutes', async ({ browser, request, baseURL }) => {
   const panel = async (path: string, body: unknown) => (await request.post(path, { data: body, headers: { origin: baseURL! } })).json();
   const { personId } = await panel('/test/api/people', { name: 'Mary', organiser: true, timeZone: 'Europe/London' });
