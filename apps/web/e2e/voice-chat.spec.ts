@@ -298,6 +298,24 @@ test('a line that goes dead mends itself', async ({ browser, request }) => {
   for (const { page } of [pat, mary]) await expect.poll(() => arriving(page)).toBeGreaterThan(SILENCE * 100);
 });
 
+test('a server that restarts with its clock behind is believed', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Power cut', { names: ['Pat'] });
+  const [pat] = all as [Phone];
+  await join(pat);
+  // The small computers this runs on have no clock of their own. After a power cut one may start hours behind, and it has
+  // forgotten everyone.
+  let asked = 0;
+  await pat.page.route('**/talk', (route) => {
+    asked++;
+    const { mic = false } = route.request().postDataJSON() ?? {};
+    return route.fulfill({ json: { id: 'again', at: 1, people: [{ id: 'again', memberId: pat.memberId, name: 'Pat', mic }], iceServers: [] } });
+  });
+  await pat.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(row(pat.page, 'You')).toContainText('microphone on');
+  await pat.page.waitForTimeout(1000);
+  expect(asked).toBeLessThan(4);
+});
+
 test('it fits at the table on a small phone, whichever way the game shows its players', async ({ browser, request }) => {
   const { all, deal } = await phones(browser, request, 'Tight squeeze', { names: ['Pat', 'Mary', 'Dave'] });
   const [pat, mary] = all as [Phone, Phone];
