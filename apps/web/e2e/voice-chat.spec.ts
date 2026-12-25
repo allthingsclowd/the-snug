@@ -3,6 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join as path } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { GAMES } from '@snug/engine';
 import { PHONES, SHOTS, axe } from './family.ts';
 
 /** Two seconds of something like talking: four low hums a second with a breath between. The browser's own beep is too short. */
@@ -30,7 +31,8 @@ test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-
 // A browser has only sixteen microphones to give at a time, and the seventeenth is silent. So each test puts its phones away.
 test.afterEach(async ({ browser }) => { for (const context of browser.contexts()) await context.close(); });
 
-interface Phone { name: string; page: Page; token: string; memberId: string }
+interface Member { name: string; token: string; memberId: string }
+interface Phone extends Member { page: Page }
 
 /** Keeps hold of the page's connections, microphones and meters, so a test can look at them. */
 function watch() {
@@ -56,43 +58,49 @@ function watch() {
   };
 }
 
-/** Everyone in one group, each on their own phone and on the group's page. The first runs it. */
-async function phones(browser: Browser, request: APIRequestContext, group: string, { names = ['Pat', 'Mary'], talk = true } = {}) {
+/** Everyone in one group, each on their own phone and on the group's page. The first runs it. `others` are in it too, without a phone. */
+async function phones(browser: Browser, request: APIRequestContext, group: string, { names = ['Pat', 'Mary'], others = [] as string[], talk = true } = {}) {
   const origin = new URL((await request.get('/test')).url()).origin;
   const post = async (path: string, data: unknown, token?: string) => {
     const res = await request.post(path, { data, headers: { origin, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
     expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
     return res.json();
   };
+  const person = async (name: string, organiser = false): Promise<string> => (await post('/test/api/people', { name, organiser, timeZone: 'Europe/London' })).personId;
   const ids: string[] = [];
-  for (const [i, name] of names.entries()) ids.push((await post('/test/api/people', { name, organiser: i === 0, timeZone: 'Europe/London' })).personId);
+  for (const [i, name] of names.entries()) ids.push(await person(name, i === 0));
   await post('/test/api/groups', { personId: ids[0], name: group });
   const state = await (await request.get('/test/api/state')).json();
   const groupId: string = state.people.find((p: any) => p.personId === ids[0]).groups.find((g: any) => g.name === group).id;
-  const all: Phone[] = [];
-  for (const [i, personId] of ids.entries()) {
+  const letIn = async (name: string, personId: string) => {
     const { memberId } = await post('/test/api/join', { personId, groupId });
     const { url } = await post('/test/api/tab', { personId });
-    const token = url.split('/').at(-1);
-    if (i === 0 && talk) await post(`/api/groups/${groupId}`, { talk: true }, token);
+    return { name, memberId: memberId as string, url: url as string, token: (url as string).split('/').at(-1)! };
+  };
+  const all: Phone[] = [];
+  for (const [i, personId] of ids.entries()) {
+    const { url, ...member } = await letIn(names[i]!, personId);
+    if (i === 0 && talk) await post(`/api/groups/${groupId}`, { talk: true }, member.token);
     const page = await (await browser.newContext({ viewport: PHONES.small, permissions: ['microphone'] })).newPage();
     await page.addInitScript(watch);
     await page.goto(url);
     await page.waitForURL(/#\/(g\/|groups|$)/);
     await page.goto(`/#/g/${groupId}`);
     await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
-    all.push({ name: names[i]!, page, token, memberId });
+    all.push({ ...member, page });
   }
-  const deal = async (gameId: string, eachLesson?: (page: Page) => Promise<void>, seated = all) => {
+  const rest: Member[] = [];
+  for (const name of others) rest.push(await letIn(name, await person(name)));
+  const deal = async (gameId: string, eachLesson?: (page: Page) => Promise<void>, seated: Member[] = all) => {
     const { id } = await post(`/api/groups/${groupId}/games`, { gameId, pace: 'live', seats: seated.map((p) => p.memberId) }, all[0]!.token);
-    for (const { page } of seated) {
+    for (const { page } of all.filter((p) => seated.includes(p))) {
       await page.goto(`/#/game/${id}`);
       await eachLesson?.(page);
       await page.getByRole('button', { name: 'Skip', exact: true }).click();
       await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
     }
   };
-  return { all, groupId, post, deal };
+  return { all, others: rest, groupId, post, deal };
 }
 
 const sheet = (page: Page) => page.getByRole('dialog', { name: 'Voice chat' });
@@ -584,5 +592,53 @@ test('it fits at the table on a small phone, whichever way the game shows its pl
     expect(Math.min(toggle!.width, toggle!.height), game).toBeGreaterThanOrEqual(44);
     await axe(pat.page, `${game} in a voice chat`);
     await pat.page.screenshot({ path: `${SHOTS}/voice-${game}.png` });
+  }
+});
+
+/** Every word, number and card corner on the table that has a microphone lying over it. */
+const covered = (page: Page) => page.evaluate(() => {
+  const out = new Set<string>();
+  const marks = [...document.querySelectorAll('.play .talk-mark')].map((m) => m.getBoundingClientRect());
+  const words = document.createTreeWalker(document.querySelector('.play')!, NodeFilter.SHOW_TEXT);
+  for (let n = words.nextNode(); n; n = words.nextNode()) {
+    const e = n.parentElement!;
+    // The initial in a circle only repeats the name, so a microphone may take its place.
+    if (!n.textContent!.trim() || e.closest('.sr-only, .talk-mark, .avatar, .wai-face')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    const seen = e.getBoundingClientRect();
+    for (const t of range.getClientRects()) for (const m of marks) {
+      const across = Math.min(t.right, seen.right, m.right) - Math.max(t.left, seen.left, m.left);
+      const down = Math.min(t.bottom, m.bottom) - Math.max(t.top, m.top);
+      if (across > 1 && down > 2) out.add(`“${n.textContent}” by ${Math.round(across)}×${Math.round(down)}`);
+    }
+  }
+  return [...out];
+});
+
+/** The longest scores these games run to, which no deal starts with. */
+const LONGEST: Record<string, string> = { switch: '195', rummy: '108', 'one-hundred-and-ten': '105' };
+
+test('a microphone never covers a score, a name or the face of a card, however full the table', async ({ browser, request }) => {
+  // Where the marks go is all that matters here, so the rest are in the voice chat without a phone.
+  const { all, others, groupId, post, deal } = await phones(browser, request, 'Full house', {
+    names: ['Pat'], others: ['Mary Bernadette', 'Dave', 'Aoife', 'Mary Pat', 'Big Dave', 'Aoife Rose', 'Pat Joe'],
+  });
+  const pat = all[0]!;
+  await post(`/api/groups/${groupId}`, { houseRules: { switch: { length: '200' } } }, pat.token);
+  for (const game of GAMES.filter((g) => g.players.max > 1)) {
+    const seated = [pat, ...others.slice(0, Math.min(8, game.players.max) - 1)];
+    // The server forgets a phone it hasn't heard from in ninety seconds, and these have none to speak up for them.
+    for (const { token } of others) await post(`/api/groups/${groupId}/talk`, { join: true }, token);
+    await deal(game.id, undefined, seated);
+    for (const size of ['small', 'large'] as const) {
+      await pat.page.setViewportSize(PHONES[size]);
+      await expect(pat.page.locator('.play .talk-mark'), game.name).toHaveCount(seated.length - 1);
+      await pat.page.locator('.play .seat .pts strong').evaluateAll((all, longest) => { for (const e of all) e.textContent = longest ?? e.textContent; }, LONGEST[game.id]);
+      // Cards on their way to the table pass over the players.
+      await expect.poll(() => pat.page.evaluate(() => document.getAnimations().filter((a) => a.playState === 'running').length)).toBe(0);
+      expect.soft(await covered(pat.page), `${game.name}, ${size} phone`).toEqual([]);
+      await pat.page.screenshot({ path: `${SHOTS}/voice-full-${game.id}-${size}.png` });
+    }
   }
 });

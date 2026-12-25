@@ -537,8 +537,8 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .wai-sheet .wai-sheet-notes { flex: 0 1 auto; min-height: 2.4rem; max-height: 12rem; overflow-y: auto; }
 
 /* ---- Shithead (shed-) ---- */
-/* With no score beside it, a player's letter goes in the middle. */
-.play .seat .avatar:not(:has(+ .pts)) { grid-column: 1 / -1; justify-self: center; }
+/* With no score beside it, a player's letter goes in the middle. So does the microphone that takes its place in a voice chat. */
+.play .seat .avatar:not(:has(+ .pts)), .play .seat:not(:has(.pts)) .talk-mark { grid-column: 1 / -1; justify-self: center; }
 .shed-table { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.4rem; }
 /* The same columns as the names above, so each player's cards sit under them. */
 .shed-table .shed-all { list-style: none; padding: 0; margin: 0; display: flex; justify-content: center; gap: 0.3rem; }
@@ -1014,6 +1014,16 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talk-mark.speaking, .talkers .speaking .talk-mark { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px var(--speaking-glow); animation: speaking 0.7s ease-in-out infinite alternate; }
 @keyframes speaking { to { box-shadow: 0 0 0 7px var(--speaking-glow); } }
 .play .talk-mark { position: absolute; top: -0.3rem; right: -0.15rem; z-index: 1; }
+/* At most tables it comes first in the tile, where the initial was: beside the score, which is drawn over its glow. */
+.play .seat .talk-mark { position: static; z-index: auto; order: -1; grid-area: 1 / 1; width: var(--mark, min(1.35rem, 32px)); }
+.play .seat:has(.talk-mark) .avatar { display: none; }
+.play .seats .seat:has(.talk-mark) { grid-template-columns: auto auto; }
+/* Naming .seats too outdoes Rummy's rule for six players, which gives the score a whole row. */
+.play .seats .seat:has(.talk-mark) .pts { grid-column: 2; font-size: var(--score, 1rem); }
+/* Both are smaller where a long score has little room: four figures of chips from five players up, and three figures with six in a row. */
+.play :is(.table:has(.pontoon-spots, .holdem-mid) .seats:has(> :nth-child(5)), .table:has(.switch-table, .rk-piles, .rk-count) .seats:has(> :nth-child(6))) .seat:has(.talk-mark) { --mark: 1.05rem; --score: 0.8rem; column-gap: 0.1rem; }
+/* So is the one in the corner of a note on somebody's forehead. */
+.play li:has(.wai-note) .talk-mark { width: 1.1rem; top: -0.35rem; right: -0.2rem; }
 
 .talkers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
 .talkers li { display: flex; align-items: center; gap: 0.7rem; padding: 0.35rem 0.7rem; border-radius: 12px; background: #f4ead0; }
