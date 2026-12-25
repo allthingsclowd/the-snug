@@ -3,7 +3,8 @@
  * one of them up against the rules engine. `PICTURES` goes with the coach's sentences; `guide` is the quick guide that
  * opens over a game, and follows that group's house rules.
  */
-import type { Card } from '@snug/engine';
+import { SUITS, suitName } from '@snug/engine';
+import type { Card, chaseTheAce, pontoon, rummy, shithead, spoilFive, Suit, switchGame } from '@snug/engine';
 
 export interface Row {
   /** In the order drawn. 'back' is a card face down. */
@@ -21,9 +22,14 @@ export interface Row {
 }
 export interface Section { title: string; rows: Row[] }
 
-const BACKS = (n: number): 'back'[] => Array.from({ length: n }, () => 'back');
+const backs = (n: number): 'back'[] => Array.from({ length: n }, () => 'back');
 
 const BEST_THREE: Row = { cards: ['5H', 'JH', 'AH'], ranked: true, says: 'The best three, when hearts are trumps' };
+const TRICK: Row = { cards: ['KC', '4H', '9C'], lit: ['4H'], says: 'The only trump wins: five points' };
+const RED_AND_BLACK: Row[] = [
+  { cards: ['10D', '2D'], ranked: true, says: 'Red: high wins' },
+  { cards: ['2S', '10S'], ranked: true, says: 'Black: low wins' },
+];
 const SET: Row = { cards: ['8C', '8D', '8S'], says: 'A set: the same number' };
 const RUN: Row = { cards: ['4H', '5H', '6H'], says: 'A run: in a row, in one suit' };
 const JOINS: Row = { cards: ['4H', '5H', '6H', '7H'], lit: ['7H'], says: 'The seven joins the run' };
@@ -38,20 +44,20 @@ export const PICTURES: Record<string, Row[][]> = {
     [{ cards: ['AH'], says: 'You hold the ace of trumps' }, { cards: ['7H'], says: 'So you may swap a card for this' }],
     [{ cards: ['9C'], says: 'A club is led' }, { cards: ['4C', '2H'], says: 'Play a club, or a trump' }],
     [BEST_THREE],
-    [{ cards: ['KC', '4H', '9C'], lit: ['4H'], says: 'The only trump wins: five points' }],
+    [TRICK, ...RED_AND_BLACK],
   ],
   'forty-five': [
     [BEST_THREE],
     [{ cards: ['5H'], says: 'The best trump played: five extra' }],
-    [],
-    [],
+    [TRICK],
+    RED_AND_BLACK,
   ],
   'one-hundred-and-ten': [
-    [{ cards: BACKS(5), says: 'Five spare cards, face down' }],
+    [{ cards: backs(5), says: 'Five spare cards, face down' }],
     [{ notes: ['10', '15', '20', '25', '60'], says: 'The bids' }],
     [BEST_THREE],
-    [{ cards: ['5H'], says: 'The best trump played: five extra' }],
-    [],
+    [TRICK, { cards: ['5H'], says: 'The best trump: five extra' }],
+    RED_AND_BLACK,
   ],
   'who-am-i': [
     [{ notes: ['Cleopatra', 'Mozart', '?'], says: 'You see everyone’s name but your own' }],
@@ -64,12 +70,12 @@ export const PICTURES: Record<string, Row[][]> = {
   ],
   shithead: [
     [],
-    [{ cards: BACKS(3), says: 'Face down: no looking' }, { cards: ['KH', '2D', '10S'], says: 'Face up: your best cards' }],
+    [{ cards: backs(3), says: 'Face down: no looking' }, { cards: ['KH', '2D', '10S'], says: 'Face up: your best cards' }],
     [{ cards: ['9C', 'QD'], ok: true, says: 'A queen goes on a nine' }, { cards: ['9S', '4H'], ok: false, says: 'A four doesn’t' }],
     [{ cards: ['2S'], says: 'Goes on anything' }, { cards: ['10H'], says: 'Clears the pile' }, { cards: ['6C', '6D', '6H', '6S'], says: 'So do four of a kind' }],
     [],
     [{ cards: ['KH', '2D', '10S'], says: 'Now these' }],
-    [{ cards: BACKS(3), says: 'And last of all, these' }],
+    [{ cards: backs(3), says: 'And last of all, these' }],
   ],
   switch: [
     [],
@@ -121,7 +127,7 @@ export const PICTURES: Record<string, Row[][]> = {
   'old-maid': [
     [OLD_MAID],
     [{ cards: ['7C', '7H'], says: 'A pair' }, { cards: ['KS', 'KD'], says: 'A pair' }],
-    [{ cards: BACKS(4), says: 'Tap one of theirs' }],
+    [{ cards: backs(4), says: 'Tap one of theirs' }],
     [{ cards: ['9C', '9D'], says: 'It matches: down they go' }],
     [{ cards: ['QS'], says: 'Say nothing!' }],
     [],
@@ -132,7 +138,7 @@ export const PICTURES: Record<string, Row[][]> = {
     [{ cards: ['9H'], says: 'Look, then put a stake on it' }],
     [{ cards: ['9C', '7D'], says: 'Sixteen: stick, twist or buy' }],
     [{ cards: ['KD', '8S', '5C'], says: 'Twenty-three: bust' }],
-    [{ cards: ['AS', 'KS'], says: 'Pontoon' }, { cards: ['2C', '3H', '4D', '4S', '6C'], says: 'Five card trick' }],
+    [{ ...PONTOON, says: 'Pontoon' }, { cards: ['2C', '3H', '4D', '4S', '6C'], says: 'Five card trick' }],
     [{ cards: ['8C', '8H'], says: 'The same number: you may split' }],
     [PONTOON],
     [],
@@ -142,7 +148,7 @@ export const PICTURES: Record<string, Row[][]> = {
     [{ cards: ['KD', 'KH', 'KS', 'AS', '9H'], lit: ['KD', 'KH', 'KS'], says: 'Your best five: three kings' }],
     [],
     [{ cards: ['KH', '7C', '2D'], says: 'First three' }, { cards: ['KS'], says: 'One more' }, { cards: ['9H'], says: 'The last' }],
-    [{ cards: ['9C', '9D'], says: 'A pair: near the bottom' }, { cards: ['5H', '6H', '7H', '8H', '9H'], says: 'A straight flush: the top' }],
+    [{ cards: ['9C', '9D'], says: 'A pair: near the bottom' }, { cards: ['5H', '6H', '7H', '8H', '9H'], says: 'The top. Tap ? in the game to see all ten' }],
     [],
     [],
     [],
@@ -158,30 +164,38 @@ export const PICTURES: Record<string, Row[][]> = {
   ],
 };
 
-/** What this game's view says about its house rules. Everything is optional: the help pages have no game to ask. */
-interface Playing {
-  target?: number;
-  bonus?: number;
-  auction?: boolean;
-  config?: { sevensLow?: boolean; eightsClear?: boolean; jacks?: string; several?: boolean; stickOn?: number; aces?: string; from?: string };
-}
+/** The house rules of the game being played, as its engine names them. Empty on the help pages, which have no game to ask. */
+const rulesOf = <C>(view: unknown): Partial<C> => (view as { config?: C } | null)?.config ?? {};
 
 const yourGo = (...rows: Row[]): Section => ({ title: 'On your go', rows });
 
 /** The quick guide: the few things worth a glance in the middle of a game. */
 export function guide(gameId: string, view: unknown): Section[] {
-  const v = (view ?? {}) as Playing;
-  const c = v.config ?? {};
   switch (gameId) {
     case 'twenty-five':
     case 'forty-five':
     case 'one-hundred-and-ten': {
+      const v = (view ?? {}) as Partial<spoilFive.View>;
       const bonus = v.bonus ?? (gameId === 'twenty-five' ? 0 : 5);
       const target = v.target ?? { 'twenty-five': 25, 'forty-five': 45 }[gameId as string] ?? 110;
-      const rows: Row[] = [{ cards: ['KC', '4H', '9C'], lit: ['4H'], says: `The best trump wins the trick, even a small one. Each trick is five points, and it’s first to ${target}.` }];
-      if (bonus) rows.push({ cards: ['5H'], says: `The best trump played in the deal gets ${bonus === 6 ? 'six' : 'five'} extra.` });
-      rows.push({ cards: ['9C', '4C', '2H'], lit: ['4C', '2H'], says: 'Say hearts are trumps and a club is led: play a club or a trump. If you have neither, play anything.' });
-      return [{ title: 'Winning a trick', rows }];
+      // Drawn in this deal's trumps, so a picture never shows a "trump" that isn't one just now.
+      const trumps = v.trumps ?? 'H';
+      const [led, other] = SUITS.filter((s) => s !== trumps) as [Suit, Suit];
+      const of = (rank: string, suit: Suit) => `${rank}${suit}` as Card;
+      const suit = suitName(led).slice(0, -1);
+      const only = v.config?.auction?.onlyBidderWins ? ', but only a player who wins the bid can finish' : '';
+      const rows: Row[] = [
+        { cards: [of('K', led), of('4', trumps), of('9', led)], lit: [of('4', trumps)], says: `When ${suitName(trumps)} are trumps, even a small one beats the other suits.` },
+        { cards: [of('9', led), of('K', led), of('K', other)], lit: [of('K', led)], says: 'No trump played? The best card of the suit that was led wins.' },
+      ];
+      if (bonus) rows.push({ cards: [of('5', trumps)], says: `The best trump played in the deal gets ${bonus === 6 ? 'six' : 'five'} extra. This one can’t be beaten.` });
+      return [
+        { title: `Five points a trick, first to ${target}${only}`, rows },
+        { title: 'What you may play', rows: [
+          { cards: [of('9', led), of('4', led), of('2', trumps)], lit: [of('4', led), of('2', trumps)], says: `When a ${suit} is led: a ${suit} or a trump. If you have neither, anything.` },
+          { cards: [of('5', trumps), of('J', trumps), 'AH'], says: 'When a trump is led you must play one, but you may keep these back unless a better trump was led.' },
+        ] },
+      ];
     }
     case 'who-am-i':
       return [yourGo(
@@ -191,11 +205,12 @@ export function guide(gameId: string, view: unknown): Section[] {
         { notes: ['Am I Mozart?'], says: 'Guess when you think you know. A wrong guess costs you your go.' },
       )];
     case 'shithead': {
+      const c = rulesOf<shithead.Config>(view);
       const special: Row[] = [
         { cards: ['2S'], says: 'Goes on anything, and anything goes on it.' },
         { cards: ['10H'], says: 'Goes on anything, clears the pile, and you go again.' },
       ];
-      if (c.sevensLow) special.push({ cards: ['7D'], says: 'The next player must play a seven or lower.' });
+      if (c.sevensLow) special.push({ cards: ['7D'], says: 'The next player must play a seven or lower, or a card that goes on anything.' });
       if (c.eightsClear) special.push({ cards: ['8C'], says: 'See-through: goes on anything, and you beat the card under it.' });
       special.push({ cards: ['6C', '6D', '6H', '6S'], says: 'Four of a kind clears the pile too.' });
       return [
@@ -207,19 +222,20 @@ export function guide(gameId: string, view: unknown): Section[] {
         { title: 'Which cards, when', rows: [
           { cards: ['JC', '5D', '9H'], says: 'First your hand, while you have one.' },
           { cards: ['KH', '2D', '10S'], says: 'Then your face-up cards.' },
-          { cards: BACKS(3), says: 'Then your face-down ones, blind.' },
+          { cards: backs(3), says: 'Then your face-down ones, blind.' },
         ] },
       ];
     }
-    case 'switch':
+    case 'switch': {
+      const c = rulesOf<switchGame.Config>(view);
       return [
         { title: 'Special cards', rows: [
-          { cards: ['AS'], says: 'Goes on anything, and you pick the next suit.' },
+          { cards: ['AS'], says: 'You pick the next suit. It goes on anything, except when you have cards to pick up.' },
           { cards: ['2D'], says: 'The next player picks up two, unless they play a two as well.' },
           { cards: ['8C'], says: 'The next player misses a turn.' },
           ...(c.jacks === 'black'
             ? [{ cards: ['JS', 'JC'], says: 'The next player picks up five, unless they play a jack.' }, { cards: ['JD'], says: 'A red jack cancels it.' }] as Row[]
-            : [{ cards: ['JD'], says: 'Turns the play round the other way.' }] as Row[]),
+            : [{ cards: ['JD'], says: c.players === 2 ? 'Does nothing special with only two playing.' : 'Turns the play round the other way.' }] as Row[]),
         ] },
         yourGo(
           { cards: ['7H', '7C'], says: 'Match the number.' },
@@ -227,6 +243,7 @@ export function guide(gameId: string, view: unknown): Section[] {
           ...(c.several === false ? [] : [{ cards: ['7C', '7S'], says: 'Two or more the same can go down together.' }] as Row[]),
         ),
       ];
+    }
     case 'gin-rummy':
       return [
         { title: 'What to collect', rows: [SET, RUN] },
@@ -238,9 +255,10 @@ export function guide(gameId: string, view: unknown): Section[] {
         { title: 'After a knock', rows: [{ ...JOINS, says: 'The other player’s spare seven joins the run, so it no longer counts against them.' }] },
       ];
     case 'rummy': {
+      const c = rulesOf<rummy.Config>(view);
       const both = c.aces === 'both';
       return [
-        { title: 'What to put down', rows: [SET, RUN, ...(both ? [{ cards: ['QS', 'KS', 'AS'], says: 'Aces can be high as well as low.' }] as Row[] : []), JOINS] },
+        { title: 'What to put down', rows: [SET, RUN, ...(both ? [{ cards: ['QS', 'KS', 'AS'], says: 'Aces can be high as well as low.' }] as Row[] : []), c.ownFirst ? { ...JOINS, says: 'The seven joins the run, but only once you’ve put down some of your own.' } : JOINS] },
         { title: 'Caught holding cards', rows: [
           { cards: ['KC', 'QD', 'JS'], says: 'Pictures are ten each.' },
           { cards: ['AD', '7S'], says: `Aces are ${both ? 'fifteen' : 'one'}, and the rest are what they say.` },
@@ -252,9 +270,10 @@ export function guide(gameId: string, view: unknown): Section[] {
       return [
         { title: 'What’s high, what’s low', rows: [{ cards: ['KC', 'QD', 'JS', '10H', '2D', 'AH'], ranked: true, says: 'Best to worst. The lowest loses a life.' }] },
         yourGo(
-          { cards: ['3C'], says: 'Low? Swap it with the next player.' },
+          { cards: ['3C'], says: 'Low? Swap it with the next player. The dealer swaps with the pack.' },
           { cards: ['JD'], says: 'High? Keep it.' },
           { cards: ['KS'], says: 'A king is safe, and stops anyone swapping with you.' },
+          ...((view as chaseTheAce.View | null)?.dealerKing === 'life' ? [{ cards: ['back', 'KH'], says: 'If the dealer cuts a king from the pack, the dealer loses a life.' }] as Row[] : []),
         ),
       ];
     case 'go-fish':
@@ -273,7 +292,7 @@ export function guide(gameId: string, view: unknown): Section[] {
           { cards: ['KS', 'KD'], says: 'A pair of kings.' },
         ] },
         { title: 'Don’t get stuck with her', rows: [{ ...OLD_MAID, says: 'The odd queen out. Whoever has her at the end loses.' }] },
-        yourGo({ cards: BACKS(4), says: `Take one card from the player ${c.from === 'right' ? 'before' : 'after'} you, without seeing it.` }),
+        yourGo({ cards: backs(4), says: 'Take one of the cards held out to you, without seeing it.' }),
       ];
     case 'pontoon':
       return [
@@ -287,7 +306,7 @@ export function guide(gameId: string, view: unknown): Section[] {
         { title: 'What cards count', rows: [
           { cards: ['KC', 'QD', 'JS'], says: 'Pictures are ten each.' },
           { cards: ['AD'], says: 'An ace is one or eleven, whichever suits you.' },
-          { cards: ['9C', '7D'], says: `You need ${c.stickOn === 16 ? 'sixteen' : 'fifteen'} or more to stick.` },
+          { cards: ['9C', '7D'], says: `You need ${rulesOf<pontoon.Config>(view).stickOn === 16 ? 'sixteen' : 'fifteen'} or more to stick, unless you have the bank.` },
         ] },
       ];
     case 'texas-holdem':

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 import { GAMES } from '@snug/engine';
 import { PHONES, SHOTS, axe, together } from './family.ts';
 
-const slow = (id: string) => ['twenty-five', 'texas-holdem', 'solitaire', 'who-am-i', 'pontoon', 'switch'].includes(id);
+const pictured = (id: string) => ['twenty-five', 'texas-holdem', 'solitaire', 'who-am-i', 'pontoon', 'switch'].includes(id);
 
 for (const game of GAMES) {
   test(`${game.name}: the coach shows pictures and never scrolls, and the guide opens over the game`, async ({ browser }) => {
@@ -17,7 +17,7 @@ for (const game of GAMES) {
     for (let step = 1; ; step++) {
       if (await page.locator('.coach .picture').count()) {
         pictures++;
-        if (slow(game.id)) await page.screenshot({ path: `${SHOTS}/coach-${game.id}-${step}.png` });
+        if (pictured(game.id)) await page.screenshot({ path: `${SHOTS}/coach-${game.id}-${step}.png` });
       }
       const over = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
       expect.soft(over[0], `step ${step} is too tall`).toBeLessThanOrEqual(1);

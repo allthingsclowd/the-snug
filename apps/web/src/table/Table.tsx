@@ -335,7 +335,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded }: {
             {onSlower && <label className="choice"><input type="checkbox" checked={slower} onChange={(e) => onSlower(e.target.checked)} /><span>Take it slower</span></label>}
             {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each hand</span></label>}
             <button type="button" onClick={() => { setSheet(null); setCoaching(true); }}>Hear the rules again</button>
-            <button type="button" onClick={() => setSheet('guide')}>Pictures and quick guide</button>
+            <button type="button" onClick={() => setSheet('guide')}>Quick guide</button>
             {you && !me?.minded && view.phase !== 'over' && !source.solo && (
               <button type="button" onClick={() => { setSheet(null); source.mind(you.seat).then(() => reload(false), (e) => setError(e.message)); }}>Let the computer mind my hand</button>
             )}

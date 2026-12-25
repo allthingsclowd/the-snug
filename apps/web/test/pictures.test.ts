@@ -1,6 +1,6 @@
 /** The pictures are checked against the rules engine, so a picture can't teach something the game won't do. */
 import { describe, expect, it } from 'vitest';
-import { GAMES, chaseTheAce, gameById, gin, holdem, isCard, isRed, pontoon, rankOf, rummy, shithead, spoilFive, suitOf, RANKS } from '@snug/engine';
+import { GAMES, chaseTheAce, gameById, gin, holdem, isCard, isRed, fullDeck, pontoon, rankOf, rummy, shithead, spoilFive, suitOf, RANKS, SUITS } from '@snug/engine';
 import type { Card } from '@snug/engine';
 import { HOW } from '../src/coach/rules-text.ts';
 import { PICTURES, guide } from '../src/coach/pictures.ts';
@@ -54,6 +54,36 @@ describe('the pictures agree with the engine', () => {
     expect(trick.lit).toEqual([winner]);
     const choice = PICTURES['twenty-five']![2]!;
     expect(spoilFive.playable([...cards(choice[1]!), 'KD'], cards(choice[0]!)[0]!, 'H')).toEqual(cards(choice[1]!));
+  });
+  it('Twenty-Five and its family: the guide is right whatever is trumps', () => {
+    for (const id of ['twenty-five', 'forty-five', 'one-hundred-and-ten']) {
+      for (const trumps of SUITS) {
+        const rows = guideRows(id, { trumps, bonus: 5, target: 45 });
+        for (const says of [/even a small one/, /No trump played/]) {
+          const r = row(rows, says);
+          expect(r.lit, `${trumps}: ${r.says}`).toEqual([cards(r).reduce((a, b) => (spoilFive.beats(b, a, trumps) ? b : a))]);
+        }
+        expect(cards(row(rows, /No trump played/)).some((c) => spoilFive.isTrump(c, trumps))).toBe(false);
+        const may = row(rows, /is led: a/);
+        expect(spoilFive.playable([...may.lit!, `K${SUITS.find((s) => s !== trumps && s !== suitOf(may.lit![0]!))!}`], cards(may)[0]!, trumps)).toEqual(may.lit);
+        const best = cards(row(rows, /keep these back/));
+        const others = fullDeck().filter((c) => spoilFive.isTrump(c, trumps) && !best.includes(c));
+        for (const c of others) expect(best.every((b) => spoilFive.beats(b, c, trumps)), c).toBe(true);
+        expect(fullDeck().some((c) => spoilFive.beats(c, cards(row(rows, /can’t be beaten/))[0]!, trumps))).toBe(false);
+      }
+    }
+    expect(guide('one-hundred-and-ten', { target: 110, config: { auction: { onlyBidderWins: true } } })[0]!.title).toContain('only a player who wins the bid');
+    for (const [r, trumps] of [[row(PICTURES['twenty-five']!.flat(), /^Red/), 'H'], [row(PICTURES['twenty-five']!.flat(), /^Black/), 'H']] as const) {
+      expect(spoilFive.beats(cards(r)[0]!, cards(r)[1]!, trumps)).toBe(true);
+    }
+  });
+  it('the guide follows house rules the coach’s fixed words can’t', () => {
+    const says = (id: string, view: unknown) => guideRows(id, view).map((r) => r.says).join(' ');
+    expect(says('rummy', { config: { ownFirst: true } })).toContain('some of your own');
+    expect(says('rummy', { config: { aces: 'both' } })).toContain('Aces are fifteen');
+    expect(says('chase-the-ace', { dealerKing: 'life' })).toContain('the dealer loses a life');
+    expect(says('chase-the-ace', { dealerKing: 'keep' })).not.toContain('the dealer loses a life');
+    expect(says('switch', { config: { players: 2, jacks: 'turn' } })).not.toContain('other way');
   });
   it('Texas Hold’em: all ten hands, each called what the engine calls it, best first', () => {
     const rows = guideRows('texas-holdem').filter((r) => r.cards?.length === 5);

@@ -2,7 +2,6 @@
 import { StrictMode, useEffect, useMemo, useState } from 'react';
 import { BrandFooter, Mark } from './ui/Brand.tsx';
 import { createRoot } from 'react-dom/client';
-import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
 import { soloSource } from './table/source.ts';
@@ -16,7 +15,7 @@ function Solo() {
     return () => window.removeEventListener('hashchange', on);
   }, []);
   // Plain #names, as the page's host passes only those through; #/play still works too.
-  const [section, id] = hash.replace(/^#\/?/, '').split(/[/-](.*)/);
+  const [section] = hash.replace(/^#\/?/, '').split(/[/-](.*)/);
   const source = useMemo(() => {
     if (section !== 'play') return null;
     try { return soloSource(); } catch { return null; }
@@ -24,9 +23,7 @@ function Solo() {
   const [slower, setSlower] = useState(false);
   let title = 'The Snug';
   let body;
-  if (section === 'rules') { title = 'What beats what'; body = <WhatBeatsWhat />; }
-  else if (section === 'how') { title = 'How to play'; body = <HowToPlay gameId={id ?? 'twenty-five'} />; }
-  else if (section === 'play' && source) {
+  if (section === 'play' && source) {
     title = 'Just me';
     body = (
       <Table source={source} slower={slower} onSlower={setSlower} onLeave={() => (location.hash = '')} />

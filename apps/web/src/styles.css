@@ -370,7 +370,6 @@ button.card.dim { filter: saturate(0.35) brightness(0.8); }
 .picture-cards .lit { margin-inline: 0.15rem; }
 .picture-cards > span { display: inline-flex; align-items: center; gap: 0.25rem; }
 .picture .card.small { --w: min(2.3rem, 11vw); }
-.picture .gt { font-weight: 800; color: var(--muted); }
 .picture figcaption { font-size: 0.85rem; line-height: 1.25; text-align: center; }
 .picture:not(:only-child) figcaption { max-width: 15rem; }
 .verdict { font-weight: 800; font-size: 1.4rem; line-height: 1; }
@@ -393,7 +392,7 @@ button.card.dim { filter: saturate(0.35) brightness(0.8); }
 .bar-buttons { display: flex; gap: 0.35rem; }
 @media (max-width: 480px) { #root:has(.play) .topbar { padding-inline: 0.5rem; gap: 0.3rem 0.5rem; } #root:has(.play) .topbar .button, #root:has(.play) .topbar button:not(.ask) { padding-inline: 0.65rem; } }
 .bar-buttons .ask { min-width: 44px; padding-inline: 0; font-family: var(--serif); font-size: 1.25rem; }
-.ladder .gt { font-weight: 800; color: var(--muted); }
+.gt { font-weight: 800; color: var(--muted); }
 
 .recent { list-style: none; padding: 0; margin: 0; }
 .recent li { padding: 0.35rem 0; border-bottom: 1px solid #e3d9bd; }
@@ -423,7 +422,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 
 
 /* Short phones: everything a touch smaller, still well above ordinary app text. */
-@media (max-height: 820px) and (max-width: 480px) { .play .dealer-line { font-size: 0.78rem; gap: 0.5rem; padding: 0.25rem 0.6rem; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.55rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.5rem; white-space: nowrap; } }
+@media (max-height: 820px) and (max-width: 480px) { .play .result .trophy { width: 2.4rem; height: 2.4rem; } .play .dealer-line { font-size: 0.78rem; gap: 0.5rem; padding: 0.25rem 0.6rem; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.55rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.5rem; white-space: nowrap; } }
 @media (max-height: 700px) { :root:has(.play) { font-size: 18px; } .play { --tap: 50px; } .play .dealer-line { display: none; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.5rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.45rem; white-space: nowrap; } .play .bubble { padding: 0.25rem 0.7rem; } .play .bubble .win { font-size: 1rem; } .play .result .trophy { display: none; } .play .result p { margin-bottom: 0.5rem; } }
 
 /* A sheet over the table. */
@@ -461,8 +460,6 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
   .coach .picture { gap: 0.2rem; }
   .coach .picture .card.small { --w: min(2.05rem, 11vw); }
 }
-.coach-options .choice { padding: 0.3rem 0.6rem; }
-.coach-options .choice { margin: 0; }
 
 /* ---- Who Am I?: post-it notes on foreheads. Everything here starts with .wai ---- */
 .wai { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 0.35rem; }

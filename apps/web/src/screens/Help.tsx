@@ -36,7 +36,7 @@ export function HowToPlay({ gameId }: { gameId: string }) {
         {BOARDS[game.id]?.ranks && <p><a href="#/rules">What beats what</a></p>}
       </div>
       <div className="panel">
-        <h2>At a glance</h2>
+        <h2>Quick guide</h2>
         <GuidePictures gameId={game.id} />
       </div>
       <div className="note">The Snug never asks for money, passwords or codes. If something does, it isn’t us.</div>

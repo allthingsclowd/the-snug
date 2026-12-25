@@ -82,6 +82,8 @@ export function Ladders({ now = null, hand = [] }: { now?: Suit | null; hand?: r
   );
 }
 
+const LaddersNow = ({ view }: { view: spoilFive.View }) => <Ladders now={view.trumps} hand={view.you?.hand} />;
+
 /** The guide's pictures for one game. With a view, it follows the game being played. */
 export function GuidePictures({ gameId, view = null }: { gameId: string; view?: unknown }) {
   return guide(gameId, view).map((s) => (
@@ -93,11 +95,10 @@ export function GuidePictures({ gameId, view = null }: { gameId: string; view?: 
 }
 
 export function QuickGuide({ gameId, view, onAgain, onClose }: { gameId: string; view: unknown; onAgain: () => void; onClose: () => void }) {
-  const mine = view as Pick<spoilFive.View, 'trumps' | 'you'>;
   return (
     <Sheet title="Quick guide" onClose={onClose}>
       <div className="stack guide">
-        {BOARDS[gameId]?.ranks && <Ladders now={mine.trumps} hand={mine.you?.hand ?? []} />}
+        {BOARDS[gameId]?.ranks && <LaddersNow view={view as spoilFive.View} />}
         <GuidePictures gameId={gameId} view={view} />
         <button type="button" className="primary" onClick={onAgain}>Walk me through it again</button>
       </div>
