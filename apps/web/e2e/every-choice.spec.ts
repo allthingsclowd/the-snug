@@ -1,0 +1,263 @@
+/**
+ * Both sides of every choice, in every game and under every house rule, made on the screen. Each go starts from the
+ * table the last one left, so a choice that leaves nothing to press next is found too. Then a player who presses
+ * anything at all: they must always have a way on.
+ */
+import { expect, test } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { GAMES, gameById, rankOf, seededRng, suitOf } from '@snug/engine';
+import type { Card, Rng } from '@snug/engine';
+import { CHOICES, Screen } from './choices.ts';
+import type { Choice } from './choices.ts';
+import { settle } from './family.ts';
+import { House, someone } from './house.ts';
+import type { Setup } from './house.ts';
+
+/** How many goes to play on the screen each time a table is opened. */
+const STRETCH = 6;
+/** Games looked through, without a screen, for each set of house rules, and how far into each. */
+const DEALS = 40;
+const GOES = 60;
+/** How long somebody goes on pressing anything at all, at each table, and how many presses may come to nothing. */
+const PRESSES = 120;
+const PATIENCE = 80;
+/** Which deals they get, and what they press. Set SNUG_SEED to try others. */
+const SEED = Number(process.env.SNUG_SEED ?? 25);
+/** How many kinds of choice each game has. If a change here loses one, or adds one, it should be on purpose. */
+const KINDS: Record<string, number> = {
+  solitaire: 10, 'twenty-five': 10, 'forty-five': 10, 'one-hundred-and-ten': 13, 'gin-rummy': 11, rummy: 12, shithead: 13, switch: 16,
+  pontoon: 14, 'texas-holdem': 14, 'chase-the-ace': 5, 'go-fish': 5, 'old-maid': 3, 'who-am-i': 14,
+};
+
+/** Puts these cards at the front of a pile, each changing places with the card that lay there. */
+function put(piles: Card[][], to: Card[], ...cards: Card[]) {
+  cards.forEach((card, i) => {
+    const from = piles.find((p) => p.includes(card))!;
+    from[from.indexOf(card)] = to[i]!;
+    to[i] = card;
+  });
+}
+/** Gin Rummy with this hand, and this card turned up. */
+const ginHand = (turnUp: Card, ...hand: Card[]) => (s: any) => {
+  const piles = [...s.hands, s.stock, s.discards];
+  put(piles, s.hands[0], ...hand);
+  put(piles, s.discards, turnUp);
+  return s;
+};
+/** You deal, and turn up an ace. */
+const aceTurnedUp = (s: any) => {
+  const turnUp = [s.turnUp];
+  put([...s.hands, s.stock, turnUp], turnUp, 'AH');
+  return { ...s, turnUp: 'AH', trumps: 'H', dealer: 0, turn: 1 };
+};
+/** A pair, and the same again to come. */
+const threeOfAKind = (s: any) => {
+  const bank = 1;
+  put([...s.hands.map((h: any) => h[0].cards), s.stock], s.hands[0][0].cards, '8H');
+  // Everyone gets their second card, the bank last: yours comes first if you're next to the bank.
+  put([...s.hands.map((h: any) => h[0].cards), s.stock], s.stock, '8C', '4D', '8S', '5D');
+  return { ...s, bank, turn: 0 };
+};
+/** Six at a table hold the whole pack between them, so nobody can pick up, and nothing of yours fits. */
+const allDealtOut = (s: any) => {
+  s.hands.forEach((hand: Card[], i: number) => hand.push(...s.stock.filter((_: Card, n: number) => n % s.hands.length === i)));
+  const fits = (c: Card) => rankOf(c) === 'A' || rankOf(c) === rankOf(s.discard.at(-1)) || suitOf(c) === s.suit;
+  const [yours, ...others] = s.hands;
+  put(s.hands, yours, ...others.flat().filter((c: Card) => !fits(c)).slice(0, yours.length));
+  return { ...s, stock: [], dealer: s.hands.length - 1, turn: 0 };
+};
+/** Solitaire played on, as well as the house can, until every card is face up. */
+const nearlyHome = (s: any) => {
+  const game = gameById('solitaire');
+  const rng = seededRng(1);
+  for (let i = 0; i < 300 && !game.isOver(s) && !game.moves(s, 0).some((m: any) => m.t === 'finish'); i++) s = game.play(s, 0, game.think(game.view(s, 0), 'sharp', rng)).state;
+  return s;
+};
+/** What hardly ever comes up by itself. */
+const ARRANGED: Omit<Setup, 'seed'>[] = [
+  { gameId: 'twenty-five', players: 5, options: { ace: 'say' }, arrange: aceTurnedUp },
+  { gameId: 'forty-five', players: 5, options: { ace: 'say' }, arrange: aceTurnedUp },
+  { gameId: 'gin-rummy', players: 2, options: {}, arrange: ginHand('4C', 'AC', '2C', '3C', '5D', '6D', '7D', '8D', '9H', '10H', 'JH') },
+  { gameId: 'gin-rummy', players: 2, options: {}, arrange: ginHand('2S', 'AC', '2C', '3C', '5D', '6D', '7D', '9H', '10H', 'JH', 'AH') },
+  { gameId: 'pontoon', players: 2, options: {}, arrange: threeOfAKind },
+  { gameId: 'switch', players: 6, options: {}, arrange: allDealtOut },
+  { gameId: 'solitaire', players: 1, options: { winnable: 'yes' }, arrange: nearlyHome },
+];
+
+/** Tables that between them have every setting of every house rule, with the usual, the fewest and the most players. */
+function tables(gameId: string): Omit<Setup, 'seed'>[] {
+  const { options, players: { min, max, best } } = gameById(gameId);
+  const n = Math.max(3, ...options.map((o) => o.choices.length));
+  return Array.from({ length: n }, (_, i) => {
+    const players = [best, min, max][i % 3]!;
+    return { gameId, players, options: Object.fromEntries(options.map((o) => [o.id, o.choices[i % o.choices.length]!.value])) };
+  });
+}
+
+/** Sometimes any choice at all, so the rare ones come up, and sometimes what a good player would do, to move the game on. */
+function next(house: House, rng: Rng): Choice {
+  const choices = CHOICES[house.game.id]!(house.view, rng, house.state);
+  const usual = JSON.stringify(rng.below(2) ? house.game.think(house.view, 'sharp', rng) : null);
+  const sensible = choices.filter((c) => JSON.stringify(c.move) === usual);
+  if (sensible.length) return sensible[rng.below(sensible.length)]!;
+  const kinds = [...new Set(choices.map((c) => c.what))];
+  const kind = kinds[rng.below(kinds.length)]!;
+  const same = choices.filter((c) => c.what === kind);
+  return same[rng.below(same.length)]!;
+}
+
+/** The house rules in force: the game's own setting for one left out, or not allowed with this many players. */
+function rulesOf({ gameId, players, options }: Setup): string[] {
+  return gameById(gameId).options.map((o) => {
+    const given = options[o.id] ?? o.default;
+    return `${o.id}: ${(o.allowed?.(given, players) ?? true) ? given : o.default}`;
+  });
+}
+
+/** Part of a game to play on the screen, and what it shows: every choice made in it, under each house rule in force. */
+interface Stretch { setup: Setup; from: number; kinds: string[]; shows: string[] }
+
+function stretches(gameId: string): Stretch[] {
+  const out: Stretch[] = [];
+  for (const table of [...tables(gameId), ...ARRANGED.filter((t) => t.gameId === gameId)]) {
+    for (let seed = 1; seed <= DEALS; seed++) {
+      const setup = { ...table, seed };
+      const house = new House(setup);
+      const rng = seededRng(seed);
+      const rules = rulesOf(setup);
+      const did: string[] = [];
+      for (let i = 0; i < GOES && !house.over; i++) {
+        const { what, move } = next(house, rng);
+        did.push(what);
+        house.play(move);
+      }
+      for (let from = 0; from < did.length; from++) {
+        const kinds = did.slice(from, from + STRETCH);
+        out.push({ setup, from, kinds, shows: kinds.flatMap((what) => [what, ...rules.map((rule) => `${what} (${rule})`)]) });
+      }
+    }
+  }
+  return out;
+}
+
+/** As few stretches as will show everything that came up in any of them. */
+function enough(all: Stretch[]): Stretch[] {
+  const left = new Set(all.flatMap((s) => s.shows));
+  const out: Stretch[] = [];
+  while (left.size) {
+    let best = all[0]!;
+    let most = 0;
+    for (const s of all) {
+      const n = new Set(s.shows.filter((x) => left.has(x))).size;
+      if (n > most) { most = n; best = s; }
+    }
+    out.push(best);
+    for (const x of best.shows) left.delete(x);
+  }
+  return out;
+}
+
+/** Nobody should ever have to scroll to play. Notes where the page is taller than the phone, and by how much. */
+async function fits(page: Page, tall: Map<string, number>, when: string) {
+  await settle(page);
+  const over = await page.evaluate(() => {
+    // The one exception: seven or more at the table, asked about the turned-up card, and a card of your own picked as well.
+    if (document.querySelector('.seats > :nth-child(7)') && document.querySelector('.rob') && document.querySelector('.hand [aria-pressed="true"]')) return 0;
+    return document.documentElement.scrollHeight - innerHeight;
+  });
+  if (over > 1) tall.set(when, over);
+}
+
+for (const { id, name } of GAMES) {
+  test(`${name}: every choice can be made under every house rule, and the game goes on`, async ({ browser, request }) => {
+    const plan = enough(stretches(id));
+    const page = await someone(browser, request);
+    page.setDefaultTimeout(6000);
+    const problems: string[] = [];
+    page.on('pageerror', (e) => problems.push(e.message));
+    const on = new Screen(page);
+    const tall = new Map<string, number>();
+
+    for (const { setup, from } of plan) {
+      const house = new House(setup);
+      const rng = seededRng(setup.seed);
+      for (let i = 0; i < from; i++) house.play(next(house, rng).move);
+      await house.open(page);
+      for (let i = 0; i < STRETCH && !house.over; i++) {
+        const choice = next(house, rng);
+        await test.step(`${JSON.stringify(setup.options)}, ${setup.players} players: ${choice.what}, ${JSON.stringify(choice.move)}`, async () => {
+          house.sent = [];
+          await choice.tap(on);
+          await expect.poll(() => house.sent.length, { message: 'the move is made', intervals: [5, 10, 20, 50] }).toBe(1);
+          if (!choice.accepts?.(house.sent[0])) expect(house.sent[0]).toEqual(choice.move);
+          await house.shown(page);
+          await fits(page, tall, `${setup.players} players, after ${choice.what}`);
+        });
+      }
+      await expect(page.locator('.play .error')).toHaveCount(0);
+    }
+    expect(problems).toEqual([]);
+    expect(Object.fromEntries(tall), 'taller than a small phone, in pixels').toEqual({});
+    expect(new Set(plan.flatMap((s) => s.kinds)).size, [...new Set(plan.flatMap((s) => s.kinds))].join('\n')).toBe(KINDS[id]);
+    await page.context().close();
+  });
+}
+
+/** Everything a person could press now: enabled, and not under something else. Off the screen is found by scrolling. */
+const pressable = (page: Page) => page.evaluate(() => {
+  const inside = document.querySelector('dialog[open], [role="dialog"]') ?? document.querySelector('main')!;
+  for (const old of document.querySelectorAll<HTMLElement>('[data-press]')) delete old.dataset.press;
+  return [...inside.querySelectorAll<HTMLButtonElement>('button:enabled')].flatMap((button, n) => {
+    button.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    const r = button.getBoundingClientRect();
+    for (const dx of [0.5, 0.1, 0.9]) for (const dy of [0.5, 0.1, 0.9]) {
+      if (document.elementFromPoint(r.left + r.width * dx, r.top + r.height * dy)?.closest('button') !== button) continue;
+      button.dataset.press = String(n);
+      return [{ n, name: button.getAttribute('aria-label') ?? button.textContent ?? '', main: button.matches('.primary'), picked: button.getAttribute('aria-pressed') === 'true', at: { x: r.width * dx, y: r.height * dy } }];
+    }
+    return [];
+  });
+});
+
+for (const { id, name } of GAMES) {
+  test(`${name}: whatever you press, there is always a way on`, async ({ browser, request }) => {
+    const page = await someone(browser, request);
+    page.setDefaultTimeout(6000);
+    const problems: string[] = [];
+    page.on('pageerror', (e) => problems.push(e.message));
+    const rng = seededRng(SEED);
+    const tall = new Map<string, number>();
+
+    for (const table of tables(id)) {
+      const house = new House({ ...table, seed: 500 + rng.below(500) });
+      await house.open(page);
+      const pressed: string[] = [];
+      let moves = 0;
+      for (let i = 0; i < PRESSES && !house.over; i++) {
+        await house.shown(page);
+        const before = house.sent.length;
+        const can = await pressable(page);
+        const stuck = `${JSON.stringify(house.setup)}\npressed: ${pressed.slice(-12).join(' → ')}\nto press now: ${can.map((b) => b.name).join(', ')}`;
+        expect(can.length, stuck).toBeGreaterThan(0);
+        // Half the time the button that stands out, so that games move on. If nothing comes of it, some cards are put back.
+        const main = can.filter((b) => b.main);
+        const picked = can.filter((b) => b.picked);
+        const from = main.length && rng.below(2) ? main : (i - moves) % 30 > 20 && picked.length ? picked : can;
+        const one = from[rng.below(from.length)]!;
+        const box = page.locator('main input[type="text"]:visible, main input:not([type]):visible').first();
+        if (await box.count() && !(await box.inputValue())) await box.fill('Daniel O’Donnell');
+        pressed.push(one.name);
+        // Now and then twice in quick succession, by habit.
+        await page.locator(`[data-press="${one.n}"]`).click({ position: one.at, clickCount: rng.below(8) ? 1 : 2, force: true });
+        await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
+        await fits(page, tall, `${table.players} players, after ${pressed.slice(-3).join(' → ')}`);
+        if (house.sent.length > before) moves = i;
+        expect(i - moves, `nothing came of the last ${PATIENCE} presses: ${stuck}`).toBeLessThan(PATIENCE);
+      }
+      expect(house.refused, `refused, after ${pressed.slice(-6).join(' → ')}`).toEqual([]);
+    }
+    expect(problems).toEqual([]);
+    expect(Object.fromEntries(tall), 'taller than a small phone, in pixels').toEqual({});
+    await page.context().close();
+  });
+}
