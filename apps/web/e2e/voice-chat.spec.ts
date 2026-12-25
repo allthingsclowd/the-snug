@@ -41,6 +41,7 @@ function watch() {
   const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (want) => {
     if (w.refuse) throw new DOMException('Refused', 'NotAllowedError');
+    if (w.slow) await new Promise((done) => setTimeout(done, w.slow));
     const stream = await ask(want);
     w.mics.push(...stream.getTracks());
     return stream;
@@ -240,6 +241,22 @@ test('someone who won’t share their microphone can still listen, and can chang
   await pat.page.getByRole('button', { name: 'Turn my microphone on' }).click();
   await expect(sheet(pat.page)).not.toContainText('you can listen');
   await expect.poll(() => arriving(mary.page)).toBeGreaterThan(SILENCE * 100);
+});
+
+test('an impatient second tap doesn’t open a second microphone', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Two taps', { names: ['Pat'] });
+  const { page } = all[0]!;
+  await page.evaluate(() => { (window as any).refuse = true; });
+  await join(all[0]!);
+  // Thinking better of it, while the phone takes its time to ask.
+  await page.evaluate(() => { Object.assign(window, { refuse: false, slow: 700 }); });
+  await page.getByRole('button', { name: 'Turn my microphone on' }).dblclick();
+  await expect(page.getByRole('button', { name: 'Turn my microphone off' })).toBeVisible();
+  await sheet(page).getByRole('button', { name: 'Leave the voice chat' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
+  // One left open would keep the phone's microphone light on, with nothing to turn it off.
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
 });
 
 test('someone put out of the group is hung up on at once', async ({ browser, request }) => {
