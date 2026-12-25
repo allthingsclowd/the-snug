@@ -154,7 +154,7 @@ export function App() {
   } else if (section === 'game' && gameSource) {
     title = tableTitle(gameSource);
     back = gameGroup ? `#/g/${gameGroup}` : '#/';
-    body = <Table source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} />;
+    body = <Table key={id} source={gameSource} slower={slower} onLoaded={(t) => { setGameGroup(t.groupId ?? null); showName(gameSource, t.name); }} onLeave={() => go(gameGroup ? `#/g/${gameGroup}` : '#/')} />;
   } else {
     const active = me.groups.filter((g) => !g.waiting);
     // Someone with one group goes straight into it.
