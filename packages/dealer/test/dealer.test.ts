@@ -45,6 +45,11 @@ describe('fact', () => {
     expect(fact(kept, 3, names)).toBe('You have the ace of trumps, and left the nine of clubs turned up.');
     expect(fact(kept, 0, names)).toBe('Aoife has the ace of trumps, and left the nine of clubs turned up.');
   });
+  it('doesn’t say the dealer has the ace when the ace is the card turned up', () => {
+    const kept: Event = { t: 'kept', seat: 3, card: 'AC' };
+    expect(fact(kept, 3, names)).toBe('You left the ace of clubs turned up.');
+    expect(fact(kept, 0, names)).toBe('Aoife left the ace of clubs turned up.');
+  });
   it('says who dealt and what trumps are', () => {
     expect(fact({ t: 'deal', dealNo: 2, dealer: 0, turnUp: '5H' }, 0, names)).toBe('Deal 2: you dealt. The five of hearts is turned up, so hearts are trumps.');
     expect(fact({ t: 'deal', dealNo: 1, dealer: 0, turnUp: null }, 1, names)).toBe('Deal 1: Mary dealt.');

@@ -1,5 +1,5 @@
 /** Plain facts: one short line per event, written for the person reading it. */
-import { suitOf } from '@snug/engine';
+import { rankOf, suitOf } from '@snug/engine';
 import type { Seat, spoilFive } from '@snug/engine';
 import { capitalise, count, list, suitWord, the } from './words.ts';
 import type { Names } from './words.ts';
@@ -28,6 +28,8 @@ export function fact(event: Event, viewer: Seat | null, names: Names): string | 
     case 'rob':
       return `${Who(event.seat)} robbed: took ${the(event.card)} that was turned up, and put a card face down in its place.`;
     case 'kept':
+      // With the ace itself turned up, it was the dealer's to take: they don't hold it.
+      if (rankOf(event.card) === 'A') return `${Who(event.seat)} left ${the(event.card)} turned up.`;
       return `${Who(event.seat)} ${me(event.seat) ? 'have' : 'has'} the ace of trumps, and left ${the(event.card)} turned up.`;
     case 'bid':
       if (event.took) return `${Who(event.seat)} matched the bid of ${event.amount}.`;

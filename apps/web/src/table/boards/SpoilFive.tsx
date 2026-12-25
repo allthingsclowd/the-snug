@@ -40,14 +40,19 @@ function LastTrick({ view, name }: Props) {
   );
 }
 
+/** The turned-up card lies left of the cards played, in sight for as long as somebody could still take it. */
+const turnedUp = (view: View): Card | null =>
+  view.phase !== 'over' && !view.tricks.length && (view.robber === null || !view.trick.length) ? view.turnUp : null;
+/** How many cards there are to see on the table. */
+const lying = (view: View): number => view.trick.length + (turnedUp(view) ? 1 : 0);
+
 function Middle(props: Props) {
   const { view, name } = props;
+  const up = turnedUp(view);
   return (
     <>
-    <div className={`trick${view.trick.length > 5 ? ' many' : ''}`} role="group" aria-label="On the table">
-      {view.trick.length === 0 && view.turnUp && view.phase !== 'over' && (
-        <figure><CardFace card={view.turnUp} /><figcaption>{view.robber !== null ? `${name(view.robber)} took it` : 'Turned up'}</figcaption></figure>
-      )}
+    <div className={`trick${lying(view) > 5 ? ' many' : ''}`} role="group" aria-label="On the table">
+      {up && <figure className="turned-up"><CardFace card={up} /><figcaption>{view.robber !== null ? `${name(view.robber)} took it` : 'Turned up'}</figcaption></figure>}
       {view.trick.length === 0 && !view.turnUp && view.auction && view.phase === 'kitty' && <CardBack />}
       {view.trick.map((p) => (
         <figure key={p.card} className={view.trickWinner === p.seat ? 'won' : undefined}>
@@ -67,18 +72,23 @@ function Hand({ view, yourGo, busy, send }: Props) {
   const [selected, setSelected] = useState<Card[]>([]);
   const [robAsked, setRobAsked] = useState<'ask' | 'pick' | 'no'>('ask');
   const [showWhy, setShowWhy] = useState(false);
-  // A new deal clears the picks and asks about robbing afresh; so does a card leaving your hand.
+  // A new deal asks about robbing afresh. Any change to your cards clears the picks: robbing swaps one, so counting them isn't enough.
   useEffect(() => { setRobAsked('ask'); }, [view.dealNo]);
-  useEffect(() => { setSelected([]); setShowWhy(false); }, [view.dealNo, you.hand.length]);
+  useEffect(() => { setSelected([]); setShowWhy(false); }, [view.dealNo, you.hand.join()]);
 
   const offers = yourGo ? you.moves : [];
   const playable = new Set(offers.flatMap((o) => (o.t === 'play' ? [o.card] : [])));
   const robs = offers.filter((o) => o.t === 'rob');
+  /** Choosing the card to give up. Over once robbing isn't on offer, so it can never hide the way to play on. */
+  const giving = robs.length > 0 && robAsked === 'pick';
   const throwOffer = offers.find((o) => o.t === 'throw');
   const bids = offers.filter((o) => o.t === 'bid' || o.t === 'take');
   const canPass = offers.some((o) => o.t === 'pass');
   const trumpsOffers = offers.flatMap((o) => (o.t === 'trumps' ? [o as { t: 'trumps'; suit: Suit }] : []));
-  const canKeep = offers.some((o) => o.t === 'keep');
+  /** The "you must say so" house rule: leaving the turned-up card has to be said, so there is no quiet "No". */
+  const mustSay = offers.some((o) => o.t === 'keep');
+  /** The ace itself is turned up, and yours to take because you dealt. */
+  const aceUp = view.turnUp !== null && rankOf(view.turnUp) === 'A';
   const chosen = selected[0];
 
   function tap(card: Card) {
@@ -96,7 +106,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
             key={card}
             card={card}
             selected={selected.includes(card)}
-            dim={yourGo && playable.size > 0 && !playable.has(card) && robAsked !== 'pick' && !throwOffer}
+            dim={yourGo && playable.size > 0 && !playable.has(card) && !giving && !throwOffer}
             onClick={() => tap(card)}
           />
         ))}
@@ -140,27 +150,27 @@ function Hand({ view, yourGo, busy, send }: Props) {
 
         {yourGo && robs.length > 0 && view.turnUp && robAsked === 'ask' && (
           <div className="rob">
-            <p className="center">You have the ace. Take {the(view.turnUp)}?</p>
+            <p className="center">{aceUp ? `You turned up ${the(view.turnUp)}. Take it?` : `You have the ace. Take ${the(view.turnUp)}?`}</p>
             <div className="row">
               <button type="button" className="primary" onClick={() => { setRobAsked('pick'); setSelected([]); }}>Yes, take it</button>
-              <button type="button" onClick={() => setRobAsked('no')}>No</button>
+              {!mustSay && <button type="button" onClick={() => setRobAsked('no')}>No</button>}
             </div>
           </div>
         )}
-        {yourGo && robs.length > 0 && view.turnUp && robAsked === 'pick' && (
+        {giving && view.turnUp && (
           <>
             <p className="center">Pick a card to give up for {the(view.turnUp)}.</p>
             <button type="button" className="primary" disabled={!chosen || busy} onClick={() => chosen && send({ t: 'rob', discard: chosen })}>
               {chosen ? `Give up ${the(chosen)} and take ${the(view.turnUp)}` : 'Pick a card first'}
             </button>
-            <button type="button" onClick={() => setRobAsked('no')}>Don’t take it</button>
+            <button type="button" onClick={() => { setRobAsked(mustSay ? 'ask' : 'no'); setSelected([]); }}>Don’t take it</button>
           </>
         )}
-        {yourGo && canKeep && (
-          <button type="button" onClick={() => send({ t: 'keep' })}>I have the ace. Leave the turned-up card there</button>
+        {mustSay && !giving && (
+          <button type="button" onClick={() => send({ t: 'keep' })}>{aceUp ? 'Leave the ace there' : 'I have the ace. Leave the turned-up card there'}</button>
         )}
 
-        {yourGo && playable.size > 0 && robAsked !== 'pick' && (
+        {yourGo && playable.size > 0 && !giving && (
           chosen ? (
             playable.has(chosen) ? (
               <button type="button" className="primary" disabled={busy} onClick={() => send({ t: 'play', card: chosen })}>Play {the(chosen)}</button>
@@ -185,12 +195,12 @@ export const spoilFiveBoard: Board<View, Move> = {
     const bid = view.seats[seat]?.bid ?? null;
     return bid === 'pass' ? 'passed' : bid !== null ? `bid ${bid}` : 'no bid';
   },
-  middleMin: (view) => (view.trick.length > 5 ? 'min(10.6rem, 25dvh)' : view.trick.length || view.turnUp ? 'min(7.1rem, 16dvh)' : view.tricks.length ? '2.1rem' : '0px'),
+  middleMin: (view) => (lying(view) > 5 ? 'min(10.6rem, 25dvh)' : lying(view) ? 'min(7.1rem, 16dvh)' : view.tricks.length ? '2.1rem' : '0px'),
   // When a trick is won, who won it is the news: the last card is there to see, and so are the scores.
   said: (facts) => facts.slice(Math.max(0, facts.findIndex((f) => / won the trick /.test(f)))).map((f) => f.replace(/ Scores: [^.]*\./, '')),
   tail: (view) => {
-    const n = view.trick.length;
-    if (!n || n > 5) return 0;
+    const n = lying(view);
+    if (!view.trick.length || n > 5) return 0;
     const about = view.trickWinner !== null ? view.trick.findIndex((p) => p.seat === view.trickWinner) : n - 1;
     return about - (n - 1) / 2;
   },

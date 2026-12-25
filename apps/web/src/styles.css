@@ -269,8 +269,16 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 @media (min-width: 700px) { .play .table { --tw: min(6rem, 12dvh); } }
 /* The cards on the table shrink to the height that is left, so the game never outgrows the screen. */
 .middle { flex: 1; container-type: size; min-height: max(0px, calc(var(--least, 5rem) - var(--squeeze, 0px))); display: flex; flex-direction: column; }
-.play .trick .card { --w: min(var(--tw), calc((100cqh - 1.9rem - var(--spot, 0rem)) / 1.42)); }
-.play .trick.many .card { --w: min(3.4rem, 13vw, calc((50cqh - 1.8rem - var(--spot, 0rem) / 2) / 1.42)); }
+.play .trick { --cw: min(var(--tw), calc((100cqh - 1.9rem - var(--spot, 0rem)) / 1.42)); }
+.play .trick.many { --cw: min(3.4rem, 13vw, calc((50cqh - 1.8rem - var(--spot, 0rem) / 2) / 1.42)); }
+.play .trick .card { --w: var(--cw); }
+/* Up to five cards lie in one row, however long the names under them. */
+.play .trick:not(.many) { flex-wrap: nowrap; }
+.play .trick:not(.many) figure { min-width: var(--cw); }
+.play .trick:not(.many) figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.play .trick .turned-up { flex-shrink: 0; }
+/* "Turned up" is wider than a card on a phone, so with four beside it the cards give a little. */
+@media (max-width: 699px) { .play .trick:not(.many):has(.turned-up):has(figure:nth-child(5)) { --tw: min(4.4rem, 14.3vw, 11dvh); } }
 .trick:has(+ .last-spot) { --spot: 2.2rem; }
 .carry { flex-wrap: nowrap; }
 .carry .carry-on { flex: 1; }

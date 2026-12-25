@@ -5,6 +5,9 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { seededRng, spoilFive } from '@snug/engine';
+import type { Card } from '@snug/engine';
+import { openSaved } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -125,6 +128,123 @@ test('four people play a whole game of 25, one drops out and comes back', async 
   // The dealer posts the result in the group chat, with its badge.
   await pages[2]!.goto(`/#/g/${groupId}`);
   await expect(pages[2]!.locator('.msg.dealer').last()).toContainText(/Twenty-Five: .+ won\./);
+});
+
+/** A deal of Twenty-Five where you hold the ace of trumps and lead. The four of clubs is turned up. */
+function holdingTheAce(options: Record<string, string> = {}): spoilFive.State {
+  const { state } = spoilFive.twentyFive.start({ players: 2, options }, seededRng(1));
+  const hands: Card[][] = [['AC', '2C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H', '4D']];
+  return { ...state, dealer: 1, turn: 0, trumps: 'C', turnUp: '4C', hands };
+}
+
+/** The ace of clubs is what you turned up yourself, and Biddy has led. */
+const turningUpTheAce = (options: Record<string, string> = {}): spoilFive.State => ({
+  ...holdingTheAce(options), dealer: 0, turnUp: 'AC', hands: [['KC', '2C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H']], trick: [{ seat: 1, card: '5C' }],
+});
+const say = { ace: 'say' };
+
+for (const { when, state, ask, take, leave, then } of [
+  { when: 'you hold the ace', state: holdingTheAce(), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No', then: 'ace of clubs' },
+  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'I have the ace. Leave the turned-up card there', then: 'ace of clubs' },
+  { when: 'you turned up the ace', state: turningUpTheAce(), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No', then: 'king of clubs' },
+  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'Leave the ace there', then: 'king of clubs' },
+]) {
+  test(`the game goes on whether you take the turned-up card or not, when ${when}`, async ({ page }) => {
+    const hand = page.getByRole('region', { name: 'Your hand' });
+    const button = (name: string) => page.getByRole('button', { name, exact: true });
+    /** Every way through starts from the same question. */
+    const asked = async () => {
+      await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+      await expect(page.getByText(ask)).toBeVisible();
+      await expect(button('Yes, take it')).toBeVisible();
+      await expect(button(leave)).toBeVisible();
+      // One way to say no, not two.
+      if (leave !== 'No') await expect(button('No')).toHaveCount(0);
+    };
+    /** Your go goes on: a card can be picked and played, and one from each of you lies there. */
+    const playsOn = async (card: string) => {
+      await expect(page.getByText(ask)).toHaveCount(0);
+      await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+      await expect(hand.locator('button.card')).toHaveCount(5);
+      await hand.getByRole('button', { name: card }).click();
+      await page.getByRole('button', { name: /^Play the / }).click();
+      await expect(hand.locator('button.card')).toHaveCount(4);
+      await expect(page.getByRole('group', { name: 'On the table' }).locator('.card')).toHaveCount(2);
+    };
+
+    await asked();
+    await button('Yes, take it').click();
+    await expect(button('Pick a card first')).toBeDisabled();
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await page.getByRole('button', { name: /^Give up the six of hearts and take the / }).click();
+    await expect(hand.getByRole('button', { name: take })).toBeVisible();
+    await expect(hand.getByRole('button', { name: '6 of hearts' })).toHaveCount(0);
+    await playsOn(take);
+
+    await asked();
+    await button(leave).click();
+    await expect(hand.getByRole('button', { name: '6 of hearts' })).toBeVisible();
+    await playsOn(then);
+
+    // Yes, then a change of mind. If you must answer, you are asked again; if not, it's your go.
+    await asked();
+    await button('Yes, take it').click();
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await expect(button(leave)).toHaveCount(0);
+    await button('Don’t take it').click();
+    if (leave !== 'No') await button(leave).click();
+    await playsOn(then);
+  });
+}
+
+test('the turned-up card stays in sight until it is too late to take it', async ({ page }) => {
+  // You dealt and hold the ace of trumps, the two of clubs is turned up, and Biddy has led the five.
+  const hands: Card[][] = [['AC', '4C', '9S', '9D', '6H'], ['7C', '8S', '10D', '3H']];
+  const state: spoilFive.State = { ...holdingTheAce(), dealer: 0, turnUp: '2C', hands, trick: [{ seat: 1, card: '5C' }] };
+  const hand = page.getByRole('region', { name: 'Your hand' });
+  const table = page.getByRole('group', { name: 'On the table' });
+  const turnedUp = table.getByRole('figure', { name: 'Turned up' }).getByRole('img', { name: '2 of clubs' });
+  const led = table.getByRole('figure', { name: 'Biddy' }).getByRole('img', { name: '5 of clubs' });
+
+  // Asked about it with a card already played, you can see both and tell which is which.
+  await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+  await expect(page.getByText('You have the ace. Take the two of clubs?')).toBeVisible();
+  await expect(led).toBeVisible();
+  await expect(turnedUp).toBeVisible();
+
+  // Once it's yours, it is in your hand and no longer on the table.
+  await page.getByRole('button', { name: 'Yes, take it' }).click();
+  await expect(turnedUp).toBeVisible();
+  await hand.getByRole('button', { name: '6 of hearts' }).click();
+  await page.getByRole('button', { name: 'Give up the six of hearts and take the two of clubs' }).click();
+  await expect(hand.getByRole('button', { name: '2 of clubs' })).toBeVisible();
+  await expect(turnedUp).toHaveCount(0);
+  await expect(led).toBeVisible();
+
+  // Left there, it stays until everyone has played.
+  await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
+  await page.getByRole('button', { name: 'No', exact: true }).click();
+  await expect(turnedUp).toBeVisible();
+  await hand.getByRole('button', { name: '4 of clubs' }).click();
+  await page.getByRole('button', { name: 'Play the four of clubs' }).click();
+  await expect(table.getByRole('img', { name: '4 of clubs' })).toBeVisible();
+  await expect(turnedUp).toHaveCount(0);
+
+  // With five at the table on a small phone, it still lies in one row with the four cards played.
+  await page.setViewportSize({ width: 375, height: 635 });
+  const five = spoilFive.twentyFive.start({ players: 5, options: {} }, seededRng(1)).state;
+  const trick: spoilFive.Play[] = [['5C', 1], ['KC', 2], ['3S', 3], ['QC', 4]].map(([card, seat]) => ({ card: card as Card, seat: seat as number }));
+  await openSaved(page, 'twenty-five', { ...five, dealer: 0, turn: 0, trumps: 'C', turnUp: '2C', trick, hands: [hands[0]!, ...five.hands.slice(1).map((h) => h.slice(1))] }, ['You', 'Biddy', 'Christopher', 'Nora', 'Tadhg']);
+  await expect(turnedUp).toBeVisible();
+  const { felt, cards } = await page.evaluate(() => {
+    for (const a of document.getAnimations()) a.finish();
+    const lie = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, top: Math.round(r.top) }; };
+    return { felt: lie(document.querySelector('.table')!), cards: [...document.querySelectorAll('.trick figure')].map(lie) };
+  });
+  expect(cards).toHaveLength(5);
+  expect(new Set(cards.map((c) => c.top)).size, 'in one row').toBe(1);
+  for (const [i, c] of cards.entries()) expect(c.left, 'side by side').toBeGreaterThan(i ? cards[i - 1]!.right : felt.left);
+  expect(cards[4]!.right, 'on the felt').toBeLessThan(felt.right);
 });
 
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {
@@ -328,12 +448,12 @@ for (const [phone, viewport] of Object.entries({ 'a small iPhone in Safari': { w
 test('the computers play one card at a time, at a pace people can follow, from the very first card', async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 440, height: 760 } });
   const page = await context.newPage();
-  // Note when each card lands on the table.
+  // Note when each card played lands on the table. The turned-up card lies there already.
   await page.addInitScript(() => {
     const w = window as unknown as { landed: { at: number; on: number }[] };
     w.landed = [];
     new MutationObserver((ms) => {
-      if (ms.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && n.matches('.trick figure') && !n.textContent?.includes('Turned up')))) w.landed.push({ at: performance.now(), on: document.querySelectorAll('.trick figure').length });
+      if (ms.some((m) => [...m.addedNodes].some((n) => n instanceof HTMLElement && n.matches('.trick figure:not(.turned-up)')))) w.landed.push({ at: performance.now(), on: document.querySelectorAll('.trick figure:not(.turned-up)').length });
     }).observe(document, { childList: true, subtree: true });
   });
   // Who leads is random: deal until the computers have at least two cards to play before you.

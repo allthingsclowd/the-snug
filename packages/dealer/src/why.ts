@@ -34,6 +34,7 @@ export function whyNot(view: View, card: Card): string | null {
   if (view.phase !== 'play') return WAITING[view.phase] ?? "Cards can't be played just now.";
   if (view.turn !== you.seat) return "It isn't your turn yet.";
   if (you.moves.some((m) => m.t === 'keep')) {
+    if (view.turnUp && rankOf(view.turnUp) === 'A') return 'You dealt and turned up the ace of trumps, so first say whether you will take it or leave it there.';
     return 'You hold the ace of trumps, so first say whether you will rob the turned-up card or leave it there.';
   }
 
