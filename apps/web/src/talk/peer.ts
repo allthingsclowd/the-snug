@@ -32,7 +32,7 @@ const BLIP = 4_000;
 /** Without a connection for this long, say so. It keeps trying. */
 const STUCK = 20_000;
 /** Quieter than this (1 is the loudest there is) is a room, not a voice. */
-const LOUD = 0.01;
+export const LOUD = 0.01;
 
 export function connectTo(opts: {
   /** This phone joined later, so it makes the connection. */

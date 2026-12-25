@@ -68,7 +68,7 @@ export async function here(ports: Ports, who: Who | null, groupId: string, raw: 
     return answer(mine.id);
   }
   // Without this, two phones of one person would each keep taking the place back from the other.
-  if (mine && given.join !== true) throw new HttpError(409, 'You’ve joined the voice chat somewhere else, so it has stopped here.');
+  if (mine && given.join !== true) throw new HttpError(409, 'You’ve joined it on another phone.');
   const others = all.filter((t) => t !== mine);
   if (others.length >= MOST) throw new HttpError(409, `The voice chat is full. It holds ${MOST} people.`);
   const talker: Talker = { id: ports.ids.id(), personId: me.personId, memberId: me.memberId, deviceId, mic, seen };

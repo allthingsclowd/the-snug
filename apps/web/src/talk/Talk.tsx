@@ -1,8 +1,7 @@
 /** What people see of voice chat: a button at the top, a sheet with everything else, and a mark on whoever is in it. */
-import { useState } from 'react';
 import { Sheet } from '../ui/Sheet.tsx';
 import type { Talker } from '../api.ts';
-import { closeSheet, hearEveryone, join, leave, micOn, openSheet, setMic, useTalk, useTalkers } from './call.ts';
+import { closeSheet, hearEveryone, join, leave, micOn, openSheet, problemRead, setMic, useTalk, useTalkers } from './call.ts';
 
 function Mic({ off = false }: { off?: boolean }) {
   return (
@@ -34,23 +33,33 @@ function whoIsIn(people: Talker[], me: string | null = null): string {
 /**
  * At the top of the screen. At the table it opens the sheet to join from, and after that it is the microphone itself, one
  * tap to talk and one to stop, because that is what's wanted in the middle of a game. Elsewhere it's there only while
- * you're in a voice chat, and opens the sheet.
+ * you're in a voice chat, and opens the sheet. The number is how many others are in it, at this table or not, and lights
+ * up as one of them speaks.
  */
-export function TalkButton({ groupId, atTable }: { groupId: string | null; atTable: boolean }) {
+export function TalkButton({ here, groupId, atTable, nameOf }: {
+  /** The group whose page or table this is. */
+  here: string | null;
+  /** The same, if it has voice chat. */
+  groupId: string | null;
+  atTable: boolean;
+  nameOf: (groupId: string) => string;
+}) {
   const t = useTalk();
   const people = useTalkers(atTable && !t.groupId ? groupId : null);
   if (t.groupId && t.id) {
     if (t.blocked) return <button type="button" className="talk-button on" aria-label="Hear the voice chat" onClick={hearEveryone}><Phone /></button>;
-    if (atTable && !t.listenOnly) {
-      return (
-        <button type="button" className={`talk-button${t.mic ? ' on' : ''}`} aria-label={t.mic ? 'Microphone on. Turn it off' : 'Microphone off. Turn it on'} onClick={() => void setMic(!t.mic)}>
-          <Mic off={!t.mic} />
-        </button>
-      );
-    }
+    const others = (t.talking[t.groupId]?.people ?? []).filter((p) => p.id !== t.id);
+    const now = t.mic ? 'on' : 'off';
+    // Another group's table is no place to talk to this one by mistake, so there it opens the sheet, which says whose it is.
+    const itself = atTable && !t.listenOnly && (!here || here === t.groupId);
+    const count = others.length ? `, ${others.length} ${others.length === 1 ? 'other' : 'others'} in the voice chat` : '';
     return (
-      <button type="button" className={`talk-button${t.mic ? ' on' : ''}`} aria-label={`Voice chat, microphone ${t.mic ? 'on' : 'off'}`} onClick={() => openSheet(t.groupId!)}>
+      <button
+        type="button" className={`talk-button${t.mic ? ' on' : ''}`} onClick={() => (itself ? void setMic(!t.mic) : openSheet(t.groupId!))}
+        aria-label={itself ? `Microphone ${now}${count}. Turn it ${t.mic ? 'off' : 'on'}` : `Voice chat with ${nameOf(t.groupId)}, microphone ${now}`}
+      >
         <Mic off={!t.mic} />
+        {others.length > 0 && <span className={`talk-count${others.some((p) => t.speaking.includes(p.id)) ? ' speaking' : ''}`}>{others.length}</span>}
       </button>
     );
   }
@@ -103,7 +112,7 @@ function Someone({ p }: { p: Talker }) {
   );
 }
 
-function Joined({ people }: { people: Talker[] }) {
+function Joined({ people, instead }: { people: Talker[]; instead: { id: string; name: string } | null }) {
   const { mic, listenOnly, blocked, links } = useTalk();
   return (
     <>
@@ -115,32 +124,47 @@ function Joined({ people }: { people: Talker[] }) {
         Turn my microphone {mic ? 'off' : 'on'}
       </button>
       <p className="muted center">{mic ? 'Everyone in the voice chat can hear you while The Snug is on your screen.' : `Nobody can hear you${listenOnly ? '' : ', even if your phone shows its microphone in use'}.`}</p>
+      {instead && <button type="button" className="wide" onClick={() => { openSheet(instead.id); void join(instead.id); }}>Join “{instead.name}” instead</button>}
       <button type="button" className="wide danger" onClick={leave}>Leave the voice chat</button>
     </>
   );
 }
 
 function NotJoined({ groupId, people }: { groupId: string; people: Talker[] }) {
-  const { problem } = useTalk();
-  const [busy, setBusy] = useState(false);
+  const t = useTalk();
+  const joining = t.groupId === groupId;
   return (
     <>
       <p>Talk to each other while you play, like a phone call. Your microphone starts off, and nothing is recorded.</p>
       <p><strong>{whoIsIn(people)}.</strong></p>
-      {problem && <p className="error" role="alert">{problem}</p>}
-      <button type="button" className="primary wide" disabled={busy} onClick={() => { setBusy(true); void join(groupId).finally(() => setBusy(false)); }}>{busy ? 'Joining…' : 'Join the voice chat'}</button>
+      {t.problem && <p className="error" role="alert">{t.problem}</p>}
+      <button type="button" className="primary wide" disabled={joining} onClick={() => void join(groupId)}>{joining ? 'Joining…' : 'Join the voice chat'}</button>
       <p className="muted">Your phone will ask if The Snug may use the microphone. In the same room as someone who’s in it? Share one phone, or they’ll howl at each other.</p>
     </>
   );
 }
 
-export function TalkSheet() {
+/** `here` is the group on show, if it has voice chat. The sheet may be about another. */
+export function TalkSheet({ here, nameOf }: { here: string | null; nameOf: (groupId: string) => string }) {
   const { sheet, groupId, id } = useTalk();
   const people = useTalkers(sheet);
   if (!sheet) return null;
+  const instead = here && here !== sheet ? { id: here, name: nameOf(here) } : null;
   return (
-    <Sheet title="Voice chat" onClose={closeSheet}>
-      <div className="stack">{groupId === sheet && id ? <Joined people={people} /> : <NotJoined groupId={sheet} people={people} />}</div>
+    <Sheet title={`Voice chat: ${nameOf(sheet)}`} onClose={closeSheet}>
+      <div className="stack">{groupId === sheet && id ? <Joined people={people} instead={instead} /> : <NotJoined groupId={sheet} people={people} />}</div>
     </Sheet>
+  );
+}
+
+/** Why it stopped, when nobody here stopped it. Otherwise somebody would go on talking to no one. */
+export function TalkStopped() {
+  const { problem, sheet } = useTalk();
+  if (!problem || sheet) return null;
+  return (
+    <div className="note row talk-stopped" role="alert">
+      <span>The voice chat has stopped here. {problem}</span>
+      <button type="button" className="quiet" onClick={problemRead}>OK</button>
+    </div>
   );
 }

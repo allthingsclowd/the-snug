@@ -188,7 +188,7 @@ test('people hear each other only while a microphone is on, and it carries on fr
 
   // The menu leads to the rest. Leaving turns the microphone off for good.
   await mary.page.getByRole('button', { name: 'Menu' }).click();
-  await mary.page.getByRole('button', { name: 'Voice chat' }).click();
+  await mary.page.getByRole('button', { name: 'Voice chat', exact: true }).click();
   await sheet(mary.page).getByRole('button', { name: 'Leave the voice chat' }).click();
   await expect(sheet(mary.page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
   expect(await mics(mary.page)).toEqual(['ended']);

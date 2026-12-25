@@ -5,7 +5,9 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { ApiError, api, onLive, whyNoGroup } from '../api.ts';
 import type { Talker } from '../api.ts';
-import { connectTo } from './peer.ts';
+import { meterOf } from './meter.ts';
+import type { Meter } from './meter.ts';
+import { LOUD, connectTo } from './peer.ts';
 import type { Link, Peer, Signal } from './peer.ts';
 
 /** Who is in one group's voice chat. A later answer has a higher `at`. */
@@ -31,7 +33,7 @@ export interface Talk {
   speaking: string[];
   /** The phone wants a tap before it plays any voices. */
   blocked: boolean;
-  /** Why it stopped, or didn't start. */
+  /** Why it stopped by itself, or didn't start. It stays until it has been read. */
   problem: string | null;
   /** The group whose sheet is open. */
   sheet: string | null;
@@ -55,6 +57,7 @@ interface Visit {
   microphone: MediaStreamTrack | null;
   /** The phone has been asked for it, and hasn't answered yet. */
   asking: Promise<void> | null;
+  meter: Meter | null;
   /** When the phone took it back for a while, if it was on. */
   pausedAt: number | null;
   iceServers: RTCIceServer[];
@@ -107,7 +110,8 @@ export function useTalkers(groupId: string | null): Talker[] {
 }
 
 export const openSheet = (groupId: string): void => show({ sheet: groupId });
-export const closeSheet = (): void => show({ sheet: null, problem: null });
+export const closeSheet = (): void => { if (talk.sheet) show({ sheet: null, problem: null }); };
+export const problemRead = (): void => show({ problem: null });
 
 /** Turned off to start with: nobody is heard until they mean to be. If there's none, or it's refused, this phone only listens. */
 async function openMicrophone(v: Visit): Promise<void> {
@@ -122,9 +126,10 @@ async function openMicrophone(v: Visit): Promise<void> {
   track.enabled = false;
   if (visit !== v) return track.stop();
   v.microphone = track;
-  // The phone may take it back, for good or for a while. A closed one says nothing.
+  v.meter = meterOf(track, LOUD);
+  // The phone may take it back, for good or for a while.
   track.onended = () => {
-    v.microphone = null;
+    closeMicrophone(v);
     void turnMic(v, false);
   };
   track.onmute = () => pause(v);
@@ -137,6 +142,8 @@ function closeMicrophone(v: Visit): void {
   v.microphone.onended = v.microphone.onmute = v.microphone.onunmute = null;
   v.microphone.stop();
   v.microphone = null;
+  v.meter?.stop();
+  v.meter = null;
 }
 
 /** A second tap waits for the answer to the first. Two microphones would be one too many to turn off. */
@@ -146,7 +153,7 @@ const askForMicrophone = (v: Visit): Promise<void> => (v.asking ??= openMicropho
 export async function join(groupId: string): Promise<void> {
   leave();
   const v: Visit = {
-    groupId, id: null, microphone: null, asking: null, pausedAt: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
+    groupId, id: null, microphone: null, asking: null, meter: null, pausedAt: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
     posting: false, beating: false, beatAgain: false, tickedAt: Date.now(), timers: [], retry: undefined, awake: null,
   };
   visit = v;
@@ -334,8 +341,10 @@ function tick(v: Visit): void {
     links[id] = peer.link(now);
     if (peer.loud()) v.heardAt.set(id, now);
   }
+  if (v.id && v.meter?.loud()) v.heardAt.set(v.id, now);
   const people = talk.talking[v.groupId]?.people ?? [];
-  const speaking = people.filter((p) => links[p.id] === 'connected' && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
+  const live = (id: string) => (id === v.id ? talk.mic : links[id] === 'connected');
+  const speaking = people.filter((p) => live(p.id) && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
   const next = { links, speaking, blocked: [...v.peers.values()].some((p) => p.blocked()) };
   if (!same(next, { links: talk.links, speaking: talk.speaking, blocked: talk.blocked })) show(next);
 }
@@ -353,6 +362,8 @@ onLive((m) => {
   if (m.t === 'talk') heardWho(m.groupId, { at: m.at, people: m.people });
   if (m.t === 'signal' && visit?.id === m.to) for (const s of m.signals) visit.peers.get(m.from)?.receive(s);
   if (m.t === 'ready' && visit?.id) void beat(visit);
+  // Something about this phone or its groups. It may have been signed out, or lost its place to another: ask, and hang up.
+  if (m.t === 'changed' && m.groupId === null && visit?.id) void beat(visit);
 });
 
 if (typeof document !== 'undefined') {

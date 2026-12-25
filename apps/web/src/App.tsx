@@ -12,7 +12,7 @@ import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
 import { serverSource, soloSource } from './table/source.ts';
 import type { TableSource } from './table/source.ts';
-import { TalkButton, TalkSheet } from './talk/Talk.tsx';
+import { TalkButton, TalkSheet, TalkStopped } from './talk/Talk.tsx';
 import { openSheet, useTalkGroup } from './talk/call.ts';
 
 export interface Me {
@@ -117,6 +117,7 @@ export function App() {
   /** The voice chat you're in comes first, whichever group is on show. */
   const talkGroup = useTalkGroup() ?? talkHere;
   const onTalk = talkGroup ? () => openSheet(talkGroup) : undefined;
+  const nameOf = (groupId: string) => me?.groups.find((g) => g.id === groupId)?.name ?? 'your group';
   let title = 'The Snug';
   let back: string | undefined;
   let body: React.ReactNode;
@@ -176,8 +177,9 @@ export function App() {
 
   return (
     <>
-      <TopBar title={title} back={back}><TalkButton groupId={talkHere} atTable={atTable} /></TopBar>
+      <TopBar title={title} back={back}><TalkButton here={groupHere ?? null} groupId={talkHere} atTable={atTable} nameOf={nameOf} /></TopBar>
       <main>
+        <TalkStopped />
         {nudge && (
           <div className="note row" role="status" style={{ justifyContent: 'space-between', marginBottom: '1rem' }}>
             <span>{nudge.text}</span>
@@ -190,7 +192,7 @@ export function App() {
         {body}
       </main>
       {!atTable && <BrandFooter />}
-      <TalkSheet />
+      <TalkSheet here={talkHere} nameOf={nameOf} />
     </>
   );
 }

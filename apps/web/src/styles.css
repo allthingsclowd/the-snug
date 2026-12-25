@@ -432,8 +432,9 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .sheet { width: min(32rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); overflow-y: auto; border: 2px solid var(--gold); margin: auto auto 0.5rem; }
 @media (min-width: 700px) { .sheet { margin: auto; } }
 .sheet::backdrop { background: rgba(0, 0, 0, 0.6); }
-.sheet-head { justify-content: space-between; margin-bottom: 0.8rem; }
-.sheet-head h2 { margin: 0; }
+.sheet-head { flex-wrap: nowrap; justify-content: space-between; margin-bottom: 0.8rem; }
+.sheet-head h2 { margin: 0; overflow-wrap: anywhere; }
+.sheet-head button { flex: none; }
 .menu { display: grid; gap: 0.5rem; }
 .menu .choice, .menu p { margin: 0; }
 
@@ -993,6 +994,10 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talk-button svg { width: 60%; height: 60%; }
 .talk-button.on, .talk-button.on:hover { background: var(--brass-btn); color: #2a1a03; border-color: var(--gold-hi); }
 .talk-count { position: absolute; top: -0.3rem; right: -0.3rem; min-width: 1.35rem; padding: 0 0.3rem; border-radius: 999px; background: var(--gold); color: #2a1a03; font-size: 0.8rem; line-height: 1.35rem; }
+.talk-button.on .talk-count { box-shadow: 0 0 0 2px var(--wall); }
+.talk-count.speaking, .talk-button.on .talk-count.speaking { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px var(--speaking-glow); }
+.talk-stopped { flex-wrap: nowrap; justify-content: space-between; margin-bottom: 0.6rem; }
+.talk-stopped button { flex: none; }
 .talk-card { justify-content: flex-start; gap: 0.9rem; margin-top: 0.6rem; border-radius: var(--radius); text-align: left; }
 .talk-card svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--gold-hi); }
 .talk-card strong, .talk-card .sub { display: block; }

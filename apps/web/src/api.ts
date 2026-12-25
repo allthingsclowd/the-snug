@@ -93,8 +93,10 @@ function connect(): void {
     }
     for (const l of listeners) l(msg);
   };
-  ws.onclose = () => {
+  ws.onclose = ({ code }) => {
     socket = null;
+    // Signed out, from another phone. Look again now, not the next time something is tapped.
+    if (opened && code === 4003) for (const l of listeners) l({ t: 'changed', groupId: null });
     if (!wanted) return;
     retry = opened ? 1 : retry + 1;
     setTimeout(connect, Math.min(15_000, 500 * 2 ** Math.min(retry, 5)));
