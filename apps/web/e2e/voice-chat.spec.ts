@@ -29,15 +29,20 @@ test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-
 
 interface Phone { name: string; page: Page; token: string; memberId: string }
 
-/** Keeps hold of the page's connections and microphones, so a test can look at them. */
+/** Keeps hold of the page's connections, microphones and meters, so a test can look at them. */
 function watch() {
   const w = window as any;
   w.pcs = [];
   w.mics = [];
+  w.meters = [];
   const Real = window.RTCPeerConnection;
   window.RTCPeerConnection = class extends Real {
     constructor(config?: RTCConfiguration) { super(config); w.pcs.push(this); }
   } as typeof RTCPeerConnection;
+  const RealContext = window.AudioContext;
+  window.AudioContext = class extends RealContext {
+    constructor(options?: AudioContextOptions) { super(options); w.meters.push(this); }
+  };
   const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
   navigator.mediaDevices.getUserMedia = async (want) => {
     if (w.refuse) throw new DOMException('Refused', 'NotAllowedError');
@@ -114,6 +119,7 @@ async function arriving(page: Page): Promise<number> {
 }
 const SILENCE = 1e-6;
 const mics = (page: Page) => page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState));
+const metersOpen = (page: Page) => page.evaluate(() => (window as any).meters.filter((m: AudioContext) => m.state !== 'closed').length);
 /** The app goes out of sight, as when the phone is locked or another app is opened, and comes back. */
 const putAway = (page: Page, away: boolean) => page.evaluate((state) => {
   Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -294,6 +300,7 @@ test('a phone call takes the microphone, and the screen says so', async ({ brows
   const { all } = await phones(browser, request, 'Wrong number');
   const [pat, mary] = all as [Phone, Phone];
   for (const phone of all) await join(phone);
+  expect(await metersOpen(mary.page), 'nothing listens to a microphone that is off').toBe(0);
   await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
   await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
   // An iPhone silences the one it gave, and doesn't always give it back.
@@ -304,6 +311,8 @@ test('a phone call takes the microphone, and the screen says so', async ({ brows
   });
   await expect(sheet(mary.page)).toContainText('Nobody can hear you');
   await expect(row(pat.page, 'Mary')).toContainText('microphone off');
+  // An iPhone never gives the sound back to a page that goes on listening to the microphone during the call.
+  await expect.poll(() => metersOpen(mary.page)).toBe(0);
   // A tap gets another.
   await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
   await expect(sheet(mary.page)).toContainText('can hear you while');
