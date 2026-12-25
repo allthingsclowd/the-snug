@@ -62,7 +62,7 @@ export async function groupPage(ports: Ports, who: Who | null, groupId: string) 
   games.sort((a, b) => Number(a.over) - Number(b.over) || b.updatedAt - a.updatedAt);
   const organiser = g.organiser === me.personId;
   return {
-    group: { id: g.id, name: g.name, tone: g.tone, kids: g.kids, houseRules: g.houseRules },
+    group: { id: g.id, name: g.name, tone: g.tone, kids: g.kids, houseRules: g.houseRules, talk: !!g.talk },
     you: { memberId: me.memberId, organiser, canRemove: organiser || isOwner(needWho(who)) },
     members: publicMembers(g).filter((m) => m.status === 'active' || organiser),
     games,
@@ -95,7 +95,7 @@ export async function myGroups(ports: Ports, who: Who | null) {
     if (!reaches && !newPhoneFor) continue;
     const waiting = me.status === 'waiting' || !reaches;
     if (waiting) {
-      out.push({ id: g.id, name: g.name, waiting: true, yourGo: false, live: false, games: [], unread: 0, muted: ms.muted });
+      out.push({ id: g.id, name: g.name, waiting: true, yourGo: false, live: false, games: [], unread: 0, muted: ms.muted, talk: false });
       continue;
     }
     const games = (await ports.store.query<GameSummary>(key.group(g.id), 'GAME#')).map((i) => i.body).filter((s) => !s.over);
@@ -103,7 +103,7 @@ export async function myGroups(ports: Ports, who: Who | null) {
     const latest = await ports.store.query<{ at: number; from: string }>(key.group(g.id), 'MSG#', { limit: 20, reverse: true });
     const unread = latest.filter((i) => i.body.at > (read?.at ?? 0) && i.body.from !== ms.memberId).length;
     out.push({
-      id: g.id, name: g.name, waiting: false, muted: ms.muted, unread,
+      id: g.id, name: g.name, waiting: false, muted: ms.muted, unread, talk: !!g.talk,
       yourGo: games.some((s) => s.turn.includes(ms.memberId)),
       live: games.some((s) => s.pace === 'live'),
       games: games.map((s) => ({ id: s.id, name: gameName(gameById(s.gameId), g.kids), last: s.last, yourGo: s.turn.includes(ms.memberId) })),
@@ -123,6 +123,7 @@ export async function updateGroup(ports: Ports, who: Who | null, groupId: string
     if (given.name !== undefined) g.name = cleanName(given.name);
     if (given.tone === 'clean' || given.tone === 'cheeky' || given.tone === 'rude') g.tone = given.tone;
     if (typeof given.kids === 'boolean') g.kids = given.kids;
+    if (typeof given.talk === 'boolean') g.talk = given.talk;
     if (given.houseRules && typeof given.houseRules === 'object') {
       const rules: Record<string, Options> = { ...g.houseRules };
       for (const [gameId, opts] of Object.entries(given.houseRules as Record<string, unknown>)) {

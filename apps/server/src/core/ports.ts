@@ -52,7 +52,11 @@ export type LiveMessage =
   | { t: 'message'; groupId: string; message: unknown }
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
-  | { t: 'nudge'; groupId: string; gameId: string; text: string };
+  | { t: 'nudge'; groupId: string; gameId: string; text: string }
+  /** Who is in the group's voice chat. A later one has a higher `at`. */
+  | { t: 'talk'; groupId: string; at: number; people: { id: string; memberId: string; name: string; mic: boolean }[] }
+  /** From one phone in a voice chat to another, so that they can connect. */
+  | { t: 'signal'; groupId: string; from: string; to: string; signals: unknown[] };
 
 export interface Clock {
   now(): number;
@@ -71,10 +75,40 @@ export interface Reminders {
   cancel(key: string): Promise<void>;
 }
 
+/** One phone in a voice chat. */
+export interface Talker {
+  /** New each time a phone joins, so nothing meant for an earlier visit reaches this one. */
+  id: string;
+  personId: string;
+  memberId: string;
+  deviceId: string;
+  /** Its microphone is on. */
+  mic: boolean;
+  /** When it was last heard from. */
+  seen: number;
+}
+
+export interface TalkRoom {
+  /** When it last changed. Always later than the change before. */
+  at: number;
+  /** In the order they joined. */
+  people: Talker[];
+}
+
+/** Somewhere a phone may ask for help with reaching another, as browsers want it. */
+export interface IceServer {
+  urls: string[];
+  username?: string;
+  credential?: string;
+}
+
 export interface Ports {
   store: Store;
   live: Live;
   clock: Clock;
   ids: Ids;
   reminders: Reminders;
+  /** Who is in each group's voice chat at this moment. In memory only: nothing about a voice chat is ever stored. */
+  talking: Map<string, TalkRoom>;
+  iceServers(): IceServer[];
 }

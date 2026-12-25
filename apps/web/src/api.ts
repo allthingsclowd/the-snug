@@ -29,14 +29,15 @@ export class ApiError extends Error {
 export const whyNoGroup = (e: Error): string =>
   e instanceof ApiError && e.status === 404 ? 'This group has closed, or you’re no longer in it.' : e.message;
 
-export async function api<T = any>(path: string, body?: unknown): Promise<T> {
+/** `evenIfClosing` is for a last word as the page goes away: the browser sends it anyway. */
+export async function api<T = any>(path: string, body?: unknown, { evenIfClosing = false } = {}): Promise<T> {
   const headers: Record<string, string> = {};
   const token = tabToken();
   if (token) headers.authorization = `Bearer ${token}`;
   if (body !== undefined) headers['content-type'] = 'application/json';
   let res: Response;
   try {
-    res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers, credentials: 'same-origin', body: body === undefined ? undefined : JSON.stringify(body) });
+    res = await fetch(path, { method: body === undefined ? 'GET' : 'POST', headers, credentials: 'same-origin', keepalive: evenIfClosing, body: body === undefined ? undefined : JSON.stringify(body) });
   } catch {
     throw new ApiError(0, 'Can’t reach The Snug just now. Check your internet connection and try again.');
   }
@@ -53,6 +54,8 @@ export type LiveMessage =
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
+  | { t: 'talk'; groupId: string; at: number; people: { id: string; memberId: string; name: string; mic: boolean }[] }
+  | { t: 'signal'; groupId: string; from: string; to: string; signals: any[] }
   | { t: 'ready' }
   | { t: 'reconnected' };
 

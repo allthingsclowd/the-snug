@@ -28,6 +28,16 @@ ingress:
     # The cert-manager ClusterIssuer that gets the certificate. Empty: you make the secret yourself.
     clusterIssuer: ""
 
+# What helps phones in a voice chat find each other. The sound goes from phone to phone, so with nothing here only phones
+# on the same network can talk. Phones call these; the server never does. docs/kubernetes/architecture.md explains both.
+voiceChat:
+  # Tells a phone which address the internet sees it at, e.g. ["stun:stun.cloudflare.com:3478"]. It learns that and no more.
+  stun: []
+  # Passes the sound on, still sealed, when two phones can't reach each other. You run it yourself: coturn does this.
+  relay:
+    urls: []             # e.g. ["turns:turn.example.com:443?transport=tcp"]
+    existingSecret: ""   # a Secret whose `secret` key is the one the relay was given (coturn's static-auth-secret)
+
 # The database. One file, on one volume.
 storage:
   size: 2Gi

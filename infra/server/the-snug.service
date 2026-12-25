@@ -14,6 +14,8 @@ User=the-snug
 Group=the-snug
 WorkingDirectory=/opt/the-snug/current
 EnvironmentFile=/etc/the-snug.env
+# Settings of your own, such as SNUG_STUN. Updates rewrite the file above and leave this one alone.
+EnvironmentFile=-/etc/the-snug.own.env
 StateDirectory=the-snug
 StateDirectoryMode=0700
 UMask=0077

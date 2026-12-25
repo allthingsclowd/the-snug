@@ -80,6 +80,49 @@ how one player's move reaches the others in a fraction of a second.
 When the pod restarts, every WebSocket drops. The app notices, reconnects and asks for the current table. Nothing is
 lost, because each move was written to disk before it was announced.
 
+### Voice chat: phone to phone
+
+Voices don't take the five hops. The server only introduces the phones, over the same WebSocket. The sound then goes straight
+from one to the other, encrypted, which is called *WebRTC*.
+
+```mermaid
+flowchart LR
+    m["📱 Mary"]
+    s["The Snug<br/>introduces them"]
+    p["📱 Pat"]
+    a["STUN server<br/>where does the internet see me?"]
+    r["Relay, if there is one"]
+    m -- "1" --> a
+    p -- "1" --> a
+    m -- "2 how to reach me" --> s -- "2" --> p
+    m <== "3 the sound" ==> p
+    m <-. "only if 3 can't be done" .-> r <-.-> p
+```
+
+A phone on your Wi-Fi knows itself as `192.168.1.x`, which is no use to a phone in another house. So there are two kinds of
+help. Both are off until you choose them, under `voiceChat` in the chart's values, and it's the phones that call them: the
+server still calls nobody.
+
+| | What it does | What it learns | Without it |
+|---|---|---|---|
+| **STUN server** | Tells a phone the address the internet sees it at | That address, and nothing about the game | Only phones on the same network can connect |
+| **Relay** (*TURN*) | Passes the sound on when two phones can't reach each other. Some mobile networks make that impossible | Both addresses. The sound stays sealed | Those two see "can't connect yet", and it keeps trying |
+
+Cloudflare's STUN server is free and needs no account: `stun:stun.cloudflare.com:3478`.
+
+A relay you run yourself. [coturn](https://github.com/coturn/coturn) works, and TCP alone is enough, so it needs no range of
+open ports. The Snug gives each phone a password for it that lasts twelve hours, made from a secret the two servers share.
+
+```sh
+turnserver -n --listening-ip=$IP --relay-ip=$IP --no-udp --no-tls --realm=snug \
+  --use-auth-secret --static-auth-secret=$SECRET \
+  --denied-peer-ip=0.0.0.0-255.255.255.255 --allowed-peer-ip=$IP --no-multicast-peers
+```
+
+**Keep the last line.** Without it, anyone in a voice chat could use the relay to reach other machines on your network. With it
+the relay talks only to itself, and that's enough, because then both phones go through it. This is tried with the two browsers
+on one machine and the relay in a container; putting it behind the front door on port 443 isn't tried yet.
+
 ### Who is really calling?
 
 The game limits how often one address may try invite links. But the pod only ever sees Traefik's address. So each proxy
@@ -224,4 +267,5 @@ Work inwards. The first one that fails is where to look.
 | `404 page not found` in plain text | One of the Traefiks doesn't know the name: look at the route, then at `kubectl get ingress` |
 | `{"error":"Not here"}` | It reached the game, which was told a different address: check `host` in your values |
 | Page loads, moves don't arrive | The WebSocket. Something on the way isn't passing upgrades |
+| In a voice chat, someone "can't connect yet" | [Their networks won't let them meet](#voice-chat-phone-to-phone): no STUN server is set, or they need a relay. Changing between Wi-Fi and mobile data often helps |
 | Everyone gets "Too many tries" together | `trustedProxies` is missing a proxy, so everyone looks like one caller |

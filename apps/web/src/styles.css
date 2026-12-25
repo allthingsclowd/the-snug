@@ -245,6 +245,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 /* Players: small tiles, up to five across, so ten people still fit. */
 .seats { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
 .seat {
+  position: relative;
   flex: 0 1 calc(100% / var(--across) - 0.3rem); max-width: 9rem; min-width: min(3.2rem, 100%); padding: 0.25rem 0.2rem;
   display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 0 0.25rem;
   background: rgba(4, 25, 15, 0.45); border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.12);
@@ -390,7 +391,7 @@ button.card.dim { filter: saturate(0.35) brightness(0.8); }
 .guide .ladder li { gap: 0.25rem; }
 .guide .ladder .card.small { --w: min(2.1rem, 11vw); }
 .bar-buttons { display: flex; gap: 0.35rem; }
-@media (max-width: 480px) { #root:has(.play) .topbar { padding-inline: 0.5rem; gap: 0.3rem 0.5rem; } #root:has(.play) .topbar .button, #root:has(.play) .topbar button:not(.ask) { padding-inline: 0.65rem; } }
+@media (max-width: 480px) { #root:has(.play) .topbar { padding-inline: 0.5rem; gap: 0.3rem 0.5rem; } #root:has(.play) .topbar .button, #root:has(.play) .topbar button:not(.ask, .talk-button) { padding-inline: 0.65rem; } }
 .bar-buttons .ask { min-width: 44px; padding-inline: 0; font-family: var(--serif); font-size: 1.25rem; }
 .gt { font-weight: 800; color: var(--muted); }
 
@@ -785,7 +786,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 
 /* Chase the Ace: everyone's one card, with their lives. It draws the players itself, so nobody is listed twice. */
 .ace-round { --lines: 3.1rem; flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(var(--across), minmax(0, 1fr)); align-content: center; gap: 0.3rem; }
-.ace-round li { min-width: 0; display: grid; justify-items: center; gap: 0.1rem; padding: 0.25rem 0.1rem 0.15rem; border: 2px solid transparent; border-radius: 12px; text-align: center; font-size: 0.8rem; line-height: 1.2; }
+.ace-round li { position: relative; min-width: 0; display: grid; justify-items: center; gap: 0.1rem; padding: 0.25rem 0.1rem 0.15rem; border: 2px solid transparent; border-radius: 12px; text-align: center; font-size: 0.8rem; line-height: 1.2; }
 .ace-round li.turn { border-color: var(--gold); background: rgba(0, 0, 0, 0.28); }
 .ace-round li.lost { border-color: var(--cream); background: var(--oxblood); }
 .ace-round .ace-none { width: var(--w); height: calc(var(--w) * 1.42); border: 2px dashed rgba(248, 240, 220, 0.4); border-radius: 8px; }
@@ -981,3 +982,30 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .brand::before { content: ''; display: block; height: 6px; margin: -0.7rem -1rem 0.7rem; background: linear-gradient(90deg, #2563eb 20%, #e11d48 20% 40%, #f59e0b 40% 60%, #16a34a 60% 80%, #0d9488 80%); }
 .brand a { display: inline-flex; align-items: center; gap: 0.7rem; min-height: 44px; color: var(--cream); text-decoration: none; font-size: 0.95rem; }
 .brand a:hover strong { text-decoration: underline; }
+
+/* Voice chat: the button at the top, the card on the group's page, the sheet, and the mark on whoever is in it. */
+:root { --speaking: #8ff5c2; }
+.topbar .back { gap: 0.35rem; }
+/* At the table on a phone the bar has one button more, so Back gives up its word to the game's name. */
+@media (max-width: 480px) { #root:has(.play) .topbar:has(.talk-button) { column-gap: 0.4rem; } #root:has(.play) .topbar:has(.talk-button) .back { min-width: 44px; } #root:has(.play) .topbar:has(.talk-button) .back .word { display: none; } #root:has(.play) .topbar:has(.talk-button) h1 { font-size: 0.95rem; } }
+.topbar .talk-button { position: relative; flex: none; width: 44px; min-width: 44px; height: 44px; min-height: 44px; padding: 0; }
+.talk-button svg { width: 60%; height: 60%; }
+.talk-button.on, .talk-button.on:hover { background: var(--brass-btn); color: #2a1a03; border-color: var(--gold-hi); }
+.talk-count { position: absolute; top: -0.3rem; right: -0.3rem; min-width: 1.35rem; padding: 0 0.3rem; border-radius: 999px; background: var(--gold); color: #2a1a03; font-size: 0.8rem; line-height: 1.35rem; }
+.talk-card { justify-content: flex-start; gap: 0.9rem; margin-top: 0.6rem; border-radius: var(--radius); text-align: left; }
+.talk-card svg { width: 1.6rem; height: 1.6rem; flex: none; color: var(--gold-hi); }
+.talk-card strong, .talk-card .sub { display: block; }
+.talk-card .sub { font-weight: 400; font-size: 0.9rem; }
+
+.voice { width: min(1.35rem, 32px); aspect-ratio: 1; flex: none; border-radius: 50%; display: inline-grid; place-items: center; background: #071510; color: #e3ecdf; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.65); }
+.voice svg { width: 70%; height: 70%; }
+.voice.on { background: var(--cream); color: #0b1f17; }
+.voice.speaking, .talkers .speaking .voice { background: var(--speaking); color: #05291a; box-shadow: 0 0 0 4px rgba(143, 245, 194, 0.55); animation: speaking 0.7s ease-in-out infinite alternate; }
+@keyframes speaking { to { box-shadow: 0 0 0 7px rgba(143, 245, 194, 0.3); } }
+.play .voice { position: absolute; top: -0.3rem; right: -0.15rem; z-index: 1; }
+
+.talkers { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.talkers li { display: flex; align-items: center; gap: 0.7rem; padding: 0.35rem 0.7rem; border-radius: 12px; background: #f4ead0; }
+.talkers li.speaking { box-shadow: 0 0 0 3px #1b7a4e inset; }
+.talkers strong { overflow: hidden; text-overflow: ellipsis; }
+.talkers .muted { margin-left: auto; font-size: 0.85rem; white-space: nowrap; }

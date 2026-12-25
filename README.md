@@ -36,6 +36,8 @@ sit at the same table, with a dealer who has opinions.
   who's in each group, remove anyone and close any group, but can't read the chat of groups they're not in.
   An organiser can hand their group to someone else, or close it.
 - **A chat you can tidy.** Change or delete what you said. An organiser can delete anything in their group's chat.
+- **Voice chat, if a group wants it.** Talk while you play, like a phone call. It's off until the organiser turns it on, every
+  microphone starts off, and nothing is recorded: the sound goes from phone to phone, not through the server.
 - **A coach** who explains each game aloud, with pictures of the cards, and a **"Why?"** button for a refused card or a lost trick.
 - **A quick guide** behind the **?** button in every game: winning hands, special cards, and in the Twenty-Five family what
   beats what with this deal's trumps. It opens over the table, so nobody loses their place.
@@ -80,6 +82,7 @@ flowchart LR
     local --> db
     web --- solo
     solo -. "same code, in the page" .-> engine
+    other["Another phone"] <-. "voice chat" .-> web
 ```
 
 ### What happens when someone plays a card
@@ -108,6 +111,8 @@ sequenceDiagram
 - **A double tap does nothing,** because each move names the step it was made at.
 - **A lost connection loses nothing.** Each move is saved before anyone hears of it.
 - **Groups stay apart.** To anyone outside a group, everything about it answers "not found".
+- **The server never hears a voice chat.** It introduces the phones, and the sound goes
+  [straight from one to the other](docs/kubernetes/architecture.md#voice-chat-phone-to-phone), encrypted.
 
 More in [How the code fits together](docs/decisions/0000-how-the-code-fits-together.md).
 

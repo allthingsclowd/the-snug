@@ -34,6 +34,14 @@ spec:
           env:
             - {name: SNUG_URL, value: "https://{{ $host }}"}
             - {name: SNUG_PROXIES, value: {{ join "," .Values.trustedProxies | quote }}}
+            - {name: SNUG_STUN, value: {{ join "," .Values.voiceChat.stun | quote }}}
+            {{- with .Values.voiceChat.relay }}
+            {{- if .urls }}
+            - {name: SNUG_RELAY, value: {{ join "," .urls | quote }}}
+            - name: SNUG_RELAY_SECRET
+              valueFrom: {secretKeyRef: {name: {{ required "Set voiceChat.relay.existingSecret to the Secret that holds the relay's secret" .existingSecret | quote }}, key: secret}}
+            {{- end }}
+            {{- end }}
           ports:
             - {name: http, containerPort: 8080}
           # The server answers only to its own name, so the checks have to say it.

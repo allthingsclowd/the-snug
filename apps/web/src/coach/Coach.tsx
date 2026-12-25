@@ -3,6 +3,7 @@
  * lighting up each word as it is said. Text alone works just as well, for a quiet room or a phone with no voice.
  */
 import { useEffect, useRef, useState } from 'react';
+import { useTalkGroup } from '../talk/call.ts';
 import { clipName, coachLines, wordDuring } from './clips.ts';
 import { Pictures } from './Guide.tsx';
 import { PICTURES } from './pictures.ts';
@@ -22,7 +23,15 @@ export function Coach({ gameId, name, onDone }: { gameId: string; name?: string;
   const stuck = useRef<ReturnType<typeof setTimeout>>(undefined);
   const heading = useRef<HTMLHeadingElement>(null);
 
+  const inTalk = useTalkGroup() !== null;
+
   useEffect(() => { heading.current?.focus(); }, []);
+  // It would talk over everyone in a voice chat, so it says nothing there unless asked to.
+  useEffect(() => {
+    if (!inTalk) return;
+    pause();
+    setAloud(false);
+  }, [inTalk]);
   useEffect(() => () => { hush(); }, []);
 
   /** Stops whatever is being said. Its end may still be reported, a moment late, and is then ignored. */

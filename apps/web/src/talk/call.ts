@@ -1,0 +1,309 @@
+/**
+ * The voice chat this phone is in. It belongs to the page and not to a screen, so it carries on from the group to the table
+ * and back. The server says who is in it; each of the others gets a connection of their own (peer.ts).
+ */
+import { useEffect, useSyncExternalStore } from 'react';
+import { ApiError, api, onLive, whyNoGroup } from '../api.ts';
+import { connectTo } from './peer.ts';
+import type { Link, Peer, Signal } from './peer.ts';
+
+export interface Person {
+  id: string;
+  memberId: string;
+  name: string;
+  mic: boolean;
+}
+interface Room {
+  at: number;
+  people: Person[];
+}
+
+/** What the screens show. Replaced whenever it changes. */
+export interface Talk {
+  /** Who is in each group's voice chat, as far as this page has heard. */
+  rooms: Record<string, Room>;
+  /** The group whose voice chat this phone is in. */
+  groupId: string | null;
+  /** This phone's own id there. Null while it's still joining. */
+  id: string | null;
+  mic: boolean;
+  /** There is no microphone to turn on: refused, or none. */
+  listenOnly: boolean;
+  /** How the connection to each of the others is, by their id. */
+  links: Record<string, Link>;
+  /** The ids of those speaking. */
+  speaking: string[];
+  /** The phone wants a tap before it plays any voices. */
+  blocked: boolean;
+  /** Why it stopped, or didn't start. */
+  problem: string | null;
+  /** The group whose sheet is open. */
+  sheet: string | null;
+}
+
+/** How often to say "still here". The server gives up on a phone after 90 seconds. */
+const BEAT = 20_000;
+/** Often enough to catch most syllables. */
+const TICK = 100;
+/** Lit for this long after each sound, so it doesn't flicker between words. */
+const GLOW = 600;
+/** Not run for this long, the phone was asleep or in a pocket. */
+const ASLEEP = 60_000;
+
+/** One stay in a voice chat. Another replaces it, so whatever is still on its way for this one comes to nothing. */
+interface Visit {
+  groupId: string;
+  id: string | null;
+  microphone: MediaStreamTrack | null;
+  iceServers: RTCIceServer[];
+  peers: Map<string, Peer>;
+  heardAt: Map<string, number>;
+  outbox: { to: string; signal: Signal }[];
+  posting: boolean;
+  beating: boolean;
+  beatAgain: boolean;
+  tickedAt: number;
+  timers: ReturnType<typeof setInterval>[];
+  awake: WakeLockSentinel | null;
+}
+
+const NOWHERE = { groupId: null, id: null, mic: false, listenOnly: false, links: {}, speaking: [], blocked: false };
+let talk: Talk = { ...NOWHERE, rooms: {}, problem: null, sheet: null };
+let visit: Visit | null = null;
+
+const watchers = new Set<() => void>();
+const watch = (watcher: () => void) => {
+  watchers.add(watcher);
+  return () => void watchers.delete(watcher);
+};
+function show(change: Partial<Talk>): void {
+  talk = { ...talk, ...change };
+  for (const w of watchers) w();
+}
+
+export const useTalk = (): Talk => useSyncExternalStore(watch, () => talk);
+/** Only the group, for a big screen that shouldn't be drawn again each time somebody speaks. */
+export const useTalkGroup = (): string | null => useSyncExternalStore(watch, () => talk.groupId);
+
+/** Who is in a group's voice chat, kept up to date. */
+export function useRoom(groupId: string | null): Person[] {
+  const { rooms } = useTalk();
+  useEffect(() => {
+    if (!groupId) return;
+    const look = () => void api<Room>(`/api/groups/${groupId}/talk`).then((room) => takeRoom(groupId, room), () => undefined);
+    look();
+    return onLive((m) => { if (m.t === 'reconnected') look(); });
+  }, [groupId]);
+  return (groupId && rooms[groupId]?.people) || [];
+}
+
+export const openSheet = (groupId: string): void => show({ sheet: groupId });
+export const closeSheet = (): void => show({ sheet: null, problem: null });
+
+/** Turned off to start with: nobody is heard until they mean to be. Null if there's none, or it's refused. */
+async function askForMicrophone(v: Visit): Promise<void> {
+  let track: MediaStreamTrack | undefined;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    track = stream.getAudioTracks()[0];
+  } catch {
+    // Listening only.
+  }
+  if (!track) return;
+  track.enabled = false;
+  if (visit !== v) return track.stop();
+  v.microphone = track;
+  // The phone may take it back: for a call, or when its owner says so.
+  track.onended = () => {
+    if (v.microphone !== track) return;
+    v.microphone = null;
+    if (visit === v) void setMic(false);
+  };
+  for (const peer of v.peers.values()) peer.speakWith(track);
+}
+
+/** Must follow a tap: phones ask about the microphone, and let sound play, only then. */
+export async function join(groupId: string): Promise<void> {
+  leave();
+  const v: Visit = {
+    groupId, id: null, microphone: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
+    posting: false, beating: false, beatAgain: false, tickedAt: Date.now(), timers: [], awake: null,
+  };
+  visit = v;
+  show({ ...NOWHERE, groupId, problem: null });
+  await askForMicrophone(v);
+  if (visit !== v) return;
+  show({ listenOnly: !v.microphone });
+  await beat(v);
+  if (visit !== v) return;
+  v.timers.push(setInterval(() => void beat(v), BEAT), setInterval(() => tick(v), TICK));
+  void stayAwake(v);
+}
+
+export async function setMic(on: boolean): Promise<void> {
+  const v = visit;
+  if (!v) return;
+  if (on && !v.microphone) await askForMicrophone(v);
+  if (visit !== v) return;
+  if (v.microphone) v.microphone.enabled = on;
+  show({ mic: on && !!v.microphone, listenOnly: !v.microphone });
+  void beat(v);
+}
+
+/** After a tap, for a phone that wanted one. */
+export function playVoices(): void {
+  for (const peer of visit?.peers.values() ?? []) void peer.play();
+}
+
+export function leave(): void {
+  const v = visit;
+  if (!v) return;
+  hangUp(v);
+  if (v.id) sayGone(v.groupId, v.id);
+}
+
+const sayGone = (groupId: string, id: string) => void api(`/api/groups/${groupId}/talk/leave`, { id }, { evenIfClosing: true }).catch(() => undefined);
+
+function hangUp(v: Visit, problem: string | null = null): void {
+  if (visit !== v) return;
+  visit = null;
+  for (const t of v.timers) clearInterval(t);
+  closePeers(v);
+  v.microphone?.stop();
+  void v.awake?.release().catch(() => undefined);
+  show({ ...NOWHERE, problem });
+}
+
+function closePeers(v: Visit): void {
+  for (const peer of v.peers.values()) peer.close();
+  v.peers.clear();
+  v.heardAt.clear();
+  v.outbox = [];
+}
+
+/**
+ * Tells the server this phone is here, and whether its microphone is on, and learns who else is. One at a time, so that two
+ * changes can't arrive the wrong way round: one made while it's on its way is sent straight after.
+ */
+async function beat(v: Visit): Promise<void> {
+  if (v.beating) {
+    v.beatAgain = true;
+    return;
+  }
+  v.beating = true;
+  v.beatAgain = false;
+  const joining = v.id === null;
+  try {
+    const r = await api<Room & { id: string; iceServers: RTCIceServer[] }>(`/api/groups/${v.groupId}/talk`, joining ? { join: true, mic: talk.mic } : { id: v.id, mic: talk.mic });
+    if (visit !== v) return sayGone(v.groupId, r.id);
+    v.iceServers = r.iceServers;
+    // A new id: this phone had been given up on, so everything starts again.
+    if (v.id !== r.id) {
+      closePeers(v);
+      v.id = r.id;
+      show({ id: r.id, links: {}, speaking: [] });
+    }
+    takeRoom(v.groupId, { at: r.at, people: r.people });
+  } catch (e) {
+    const { status } = e as ApiError;
+    // The voices don't pass through the server, so losing it for a while needn't stop them. Being told no does.
+    if (joining || (status >= 400 && status < 500 && status !== 429)) hangUp(v, whyNoGroup(e as Error));
+  } finally {
+    v.beating = false;
+  }
+  if (v.beatAgain && visit === v) await beat(v);
+}
+
+/** Word of who is in a group's voice chat. An answer that was overtaken by a later one changes nothing. */
+function takeRoom(groupId: string, room: Room): void {
+  if (room.at >= (talk.rooms[groupId]?.at ?? 0)) show({ rooms: { ...talk.rooms, [groupId]: room } });
+  if (visit?.groupId === groupId && visit.id !== null) connectAll(visit, talk.rooms[groupId]!.people);
+}
+
+/** Gives everyone else in it a connection of their own, and hangs up on whoever has gone. */
+function connectAll(v: Visit, people: Person[]): void {
+  const mine = people.findIndex((p) => p.id === v.id);
+  if (mine < 0) {
+    // Put out, or given up on. Hang up now, and ask which.
+    closePeers(v);
+    void beat(v);
+    return;
+  }
+  for (const [id, peer] of v.peers) {
+    if (people.some((p) => p.id === id)) continue;
+    peer.close();
+    v.peers.delete(id);
+  }
+  for (const [i, { id }] of people.entries()) {
+    if (i === mine || v.peers.has(id)) continue;
+    v.peers.set(id, connectTo({
+      starts: mine > i,
+      microphone: v.microphone,
+      iceServers: () => v.iceServers,
+      send: (signal) => {
+        v.outbox.push({ to: id, signal });
+        void post(v);
+      },
+    }));
+  }
+}
+
+/** Sends what is waiting, in order. What gathers while one lot is on its way goes together in the next. */
+async function post(v: Visit): Promise<void> {
+  if (v.posting) return;
+  v.posting = true;
+  while (visit === v && v.outbox.length) {
+    const { to } = v.outbox[0]!;
+    const signals = v.outbox.filter((o) => o.to === to).slice(0, 10).map((o) => o.signal);
+    v.outbox = v.outbox.filter((o) => !signals.includes(o.signal));
+    // One that is lost is made up for by the next try.
+    await api(`/api/groups/${v.groupId}/talk/signal`, { from: v.id, to, signals }).catch(() => undefined);
+  }
+  v.posting = false;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+function tick(v: Visit): void {
+  const now = Date.now();
+  // Woken after a long sleep, nobody expects to be heard.
+  if (now - v.tickedAt > ASLEEP && talk.mic) void setMic(false);
+  v.tickedAt = now;
+  const links: Record<string, Link> = {};
+  for (const [id, peer] of v.peers) {
+    peer.tick(now);
+    links[id] = peer.link(now);
+    if (peer.loud()) v.heardAt.set(id, now);
+  }
+  const people = talk.rooms[v.groupId]?.people ?? [];
+  const speaking = people.filter((p) => p.mic && links[p.id] === 'connected' && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
+  const next = { links, speaking, blocked: [...v.peers.values()].some((p) => p.blocked()) };
+  if (!same(next, { links: talk.links, speaking: talk.speaking, blocked: talk.blocked })) show(next);
+}
+
+/** A phone that locks itself cuts the voice chat off, so don't let it while you're in one. */
+async function stayAwake(v: Visit): Promise<void> {
+  const lock = await navigator.wakeLock?.request('screen').catch(() => null);
+  if (!lock) return;
+  if (visit === v) v.awake = lock;
+  else void lock.release().catch(() => undefined);
+}
+
+onLive((m) => {
+  if (m.t === 'talk') takeRoom(m.groupId, { at: m.at, people: m.people });
+  if (m.t === 'signal' && visit?.id === m.to) for (const s of m.signals) visit.peers.get(m.from)?.receive(s);
+  if (m.t === 'reconnected' && visit?.id) void beat(visit);
+});
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || !visit?.id) return;
+    void beat(visit);
+    void stayAwake(visit);
+    playVoices();
+  });
+  // Closing the page is leaving, so the others know at once.
+  window.addEventListener('pagehide', leave);
+  // A swipe back would otherwise change the page behind the sheet and leave it open.
+  window.addEventListener('popstate', closeSheet);
+}

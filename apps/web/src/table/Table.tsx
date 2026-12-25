@@ -7,6 +7,7 @@ import { ApiError } from '../api.ts';
 import { Coach } from '../coach/Coach.tsx';
 import { QuickGuide } from '../coach/Guide.tsx';
 import { shouldCoach } from '../coach/speech.ts';
+import { Voice } from '../talk/Talk.tsx';
 import { initial, seatColour } from '../ui/cards.tsx';
 import { Sheet } from '../ui/Sheet.tsx';
 import { bubblesOn, setBubblesOn } from './bubbles.ts';
@@ -46,13 +47,15 @@ function useFit(play: React.RefObject<HTMLDivElement | null>): void {
   });
 }
 
-export function Table({ source, slower, onSlower, onLeave, onLoaded }: {
+export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
   source: TableSource;
   onLoaded?: (t: TableData) => void;
   slower: boolean;
   /** Given when the speed is set here at the table, and not in Settings. */
   onSlower?: (slower: boolean) => void;
   onLeave: () => void;
+  /** Opens the voice chat, when there is one to open. */
+  onTalk?: () => void;
 }) {
   const [data, setData] = useState<TableData | null>(null);
   const [view, setView] = useState<BaseView | null>(null);
@@ -247,6 +250,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded }: {
                 <span className="avatar" aria-hidden="true" style={{ background: seatColour(s.seat) }}>{initial(label)}</span>
                 {!noScores && <span className="pts"><strong>{(view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0)}</strong><span className="sr-only"> points</span></span>}
                 <span className="nm" title={label}>{short(label)}</span>
+                <Voice memberId={info.memberId} />
                 {note && <span className="info">{note}</span>}
                 {info.minded && <span className="info">minded</span>}
                 <span className="sr-only">{turn ? 'to play, ' : ''}{info.name.endsWith(' (computer)') ? 'computer, ' : ''}{s.tricks !== undefined ? `${s.tricks} ${s.tricks === 1 ? 'trick' : 'tricks'}, ` : ''}{s.cards} {s.cards === 1 ? 'card' : 'cards'} left</span>
@@ -336,6 +340,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded }: {
             {!board.noBubble && <label className="choice"><input type="checkbox" checked={bubbles} onChange={(e) => { setBubbles(e.target.checked); setBubblesOn(e.target.checked); }} /><span>Speech bubbles, and wait for me after each hand</span></label>}
             <button type="button" onClick={() => { setSheet(null); setCoaching(true); }}>Hear the rules again</button>
             <button type="button" onClick={() => setSheet('guide')}>Quick guide</button>
+            {onTalk && <button type="button" onClick={() => { setSheet(null); onTalk(); }}>Voice chat</button>}
             {you && !me?.minded && view.phase !== 'over' && !source.solo && (
               <button type="button" onClick={() => { setSheet(null); source.mind(you.seat).then(() => reload(false), (e) => setError(e.message)); }}>Let the computer mind my hand</button>
             )}
