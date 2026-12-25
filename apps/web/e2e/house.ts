@@ -7,6 +7,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { gameById, seededRng } from '@snug/engine';
 import type { Game, Options, Rng } from '@snug/engine';
 import { wordsFor } from '@snug/dealer';
+import { PHONES } from './family.ts';
 
 const NAMES = ['Pat', 'Mary', 'Dave', 'Aoife', 'Biddy', 'Seamus', 'Nora', 'Tadhg', 'Peig', 'Fionn'];
 
@@ -84,7 +85,9 @@ export class House {
     await page.route('**/api/games/**', async (route) => {
       const request = route.request();
       if (request.method() === 'GET') return route.fulfill({ json: this.table() });
-      const { move } = request.postDataJSON() as { move: unknown };
+      const { seq, move } = request.postDataJSON() as { seq: number; move: unknown };
+      // As on the server, a second tap or one on an old screen changes nothing.
+      if (seq !== this.seq) return route.fulfill({ json: { stale: true, frames: [], table: this.table() } });
       this.sent.push(move);
       let frames;
       try {
@@ -111,7 +114,7 @@ export class House {
 }
 
 /** Somebody signed in on a small phone, who has heard the rules of every game and needs no time to read. */
-export async function someone(browser: Browser, request: APIRequestContext, viewport = { width: 375, height: 635 }): Promise<Page> {
+export async function someone(browser: Browser, request: APIRequestContext): Promise<Page> {
   const home = new URL((await request.get('/test')).url()).origin;
   const post = async (path: string, data: unknown) => {
     const res = await request.post(path, { data, headers: { origin: home } });
@@ -120,7 +123,7 @@ export async function someone(browser: Browser, request: APIRequestContext, view
   };
   const { personId } = await post('/test/api/people', { name: 'Pat', organiser: true, timeZone: 'Europe/London' });
   const { url } = await post('/test/api/tab', { personId });
-  const page = await (await browser.newContext({ viewport })).newPage();
+  const page = await (await browser.newContext({ viewport: PHONES.small })).newPage();
   await page.addInitScript(() => {
     (window as { snugNoWait?: boolean }).snugNoWait = true;
     localStorage.setItem('snug-coach', 'never');

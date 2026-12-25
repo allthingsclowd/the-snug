@@ -3,8 +3,8 @@
  * did: `every-choice.spec.ts` makes each of them at least once, so both sides of every choice are tried.
  */
 import type { Locator, Page } from '@playwright/test';
-import { cardName, goFish, rankName, rankOf, solitaire as sol, suitName, whoAmI } from '@snug/engine';
-import type { Card, Rank, Rng, Suit } from '@snug/engine';
+import { cardName, goFish, rankName, rankOf, solitaire as sol, suitName, suitOf, whoAmI } from '@snug/engine';
+import type { Card, Rank, Rng } from '@snug/engine';
 
 export interface Choice {
   what: string;
@@ -17,8 +17,7 @@ export interface Choice {
 
 const the = (card: Card) => `the ${cardName(card)}`;
 /** The first words of a card's button: "5 of hearts", "king of spades". */
-const spoken = (card: Card) => (/^\d/.test(rankOf(card)) ? `${rankOf(card)} of ${suitName(suitOfCard(card))}` : cardName(card));
-const suitOfCard = (card: Card): Suit => card.slice(-1) as Suit;
+const spoken = (card: Card) => (/^\d/.test(rankOf(card)) ? `${rankOf(card)} of ${suitName(suitOf(card))}` : cardName(card));
 const capital = (s: string) => s[0]!.toUpperCase() + s.slice(1);
 const NUMBER = ['no', 'one', 'two', 'three', 'four'];
 

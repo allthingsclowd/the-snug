@@ -5,11 +5,11 @@
  */
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
-import { GAMES, gameById, rankOf, seededRng, suitOf } from '@snug/engine';
+import { GAMES, gameById, rankOf, readOptions, seededRng, suitOf } from '@snug/engine';
 import type { Card, Rng } from '@snug/engine';
 import { CHOICES, Screen } from './choices.ts';
 import type { Choice } from './choices.ts';
-import { settle } from './family.ts';
+import { overTheEdge, settle } from './family.ts';
 import { House, someone } from './house.ts';
 import type { Setup } from './house.ts';
 
@@ -44,11 +44,19 @@ const ginHand = (turnUp: Card, ...hand: Card[]) => (s: any) => {
   put(piles, s.discards, turnUp);
   return s;
 };
-/** You deal, and turn up an ace. */
-const aceTurnedUp = (s: any) => {
+/** Twenty-Five or Forty-Five with this card turned up by this dealer. */
+const dealt = (s: any, card: Card, dealer: number) => {
   const turnUp = [s.turnUp];
-  put([...s.hands, s.stock, turnUp], turnUp, 'AH');
-  return { ...s, turnUp: 'AH', trumps: 'H', dealer: 0, turn: 1 };
+  put([...s.hands, s.stock, turnUp], turnUp, card);
+  return { ...s, turnUp: card, trumps: suitOf(card), dealer, turn: (dealer + 1) % s.hands.length };
+};
+/** You deal, and turn up an ace. */
+const aceTurnedUp = (s: any) => dealt(s, 'AH', 0);
+/** You lead, with the ace of trumps in your hand. */
+const aceHeld = (s: any) => {
+  const out = dealt(s, '6H', s.hands.length - 1);
+  put([...out.hands, out.stock], out.hands[0], 'AH');
+  return out;
 };
 /** A pair, and the same again to come. */
 const threeOfAKind = (s: any) => {
@@ -77,6 +85,8 @@ const nearlyHome = (s: any) => {
 const ARRANGED: Omit<Setup, 'seed'>[] = [
   { gameId: 'twenty-five', players: 5, options: { ace: 'say' }, arrange: aceTurnedUp },
   { gameId: 'forty-five', players: 5, options: { ace: 'say' }, arrange: aceTurnedUp },
+  { gameId: 'twenty-five', players: 4, options: { teams: 'pairs', ace: 'say' }, arrange: aceHeld },
+  { gameId: 'forty-five', players: 4, options: { teams: 'pairs', ace: 'say' }, arrange: aceHeld },
   { gameId: 'gin-rummy', players: 2, options: {}, arrange: ginHand('4C', 'AC', '2C', '3C', '5D', '6D', '7D', '8D', '9H', '10H', 'JH') },
   { gameId: 'gin-rummy', players: 2, options: {}, arrange: ginHand('2S', 'AC', '2C', '3C', '5D', '6D', '7D', '9H', '10H', 'JH', 'AH') },
   { gameId: 'pontoon', players: 2, options: {}, arrange: threeOfAKind },
@@ -84,14 +94,21 @@ const ARRANGED: Omit<Setup, 'seed'>[] = [
   { gameId: 'solitaire', players: 1, options: { winnable: 'yes' }, arrange: nearlyHome },
 ];
 
-/** Tables that between them have every setting of every house rule, with the usual, the fewest and the most players. */
+/**
+ * Tables that between them have every setting of every house rule, and the usual, the fewest and the most players.
+ * Some settings, such as partners, are only for certain numbers of players: they get the nearest number that will do.
+ */
 function tables(gameId: string): Omit<Setup, 'seed'>[] {
   const { options, players: { min, max, best } } = gameById(gameId);
   const n = Math.max(3, ...options.map((o) => o.choices.length));
-  return Array.from({ length: n }, (_, i) => {
-    const players = [best, min, max][i % 3]!;
-    return { gameId, players, options: Object.fromEntries(options.map((o) => [o.id, o.choices[i % o.choices.length]!.value])) };
+  const out = Array.from({ length: n }, (_, i) => {
+    const rules = Object.fromEntries(options.map((o) => [o.id, o.choices[i % o.choices.length]!.value]));
+    const near = [best, min, max][i % 3]!;
+    const numbers = Array.from({ length: max - min + 1 }, (_, k) => min + k).filter((p) => options.every((o) => o.allowed?.(rules[o.id]!, p) ?? true));
+    return { gameId, players: numbers.sort((a, b) => Math.abs(a - near) - Math.abs(b - near))[0]!, options: rules };
   });
+  for (const players of [min, max]) if (!out.some((t) => t.players === players)) out.push({ gameId, players, options: {} });
+  return out;
 }
 
 /** Sometimes any choice at all, so the rare ones come up, and sometimes what a good player would do, to move the game on. */
@@ -106,15 +123,12 @@ function next(house: House, rng: Rng): Choice {
   return same[rng.below(same.length)]!;
 }
 
-/** The house rules in force: the game's own setting for one left out, or not allowed with this many players. */
-function rulesOf({ gameId, players, options }: Setup): string[] {
-  return gameById(gameId).options.map((o) => {
-    const given = options[o.id] ?? o.default;
-    return `${o.id}: ${(o.allowed?.(given, players) ?? true) ? given : o.default}`;
-  });
-}
+const rule = (id: string, value: string) => `${id}: ${value}`;
+/** The house rules in force at a table, and how many are playing. */
+const inForce = ({ gameId, players, options }: Setup) =>
+  [...Object.entries(readOptions(gameById(gameId), options, players)).map(([id, value]) => rule(id, value)), `${players} players`];
 
-/** Part of a game to play on the screen, and what it shows: every choice made in it, under each house rule in force. */
+/** Part of a game to play on the screen, and what it shows: every choice made in it, under each thing in force. */
 interface Stretch { setup: Setup; from: number; kinds: string[]; shows: string[] }
 
 function stretches(gameId: string): Stretch[] {
@@ -124,7 +138,7 @@ function stretches(gameId: string): Stretch[] {
       const setup = { ...table, seed };
       const house = new House(setup);
       const rng = seededRng(seed);
-      const rules = rulesOf(setup);
+      const rules = inForce(setup);
       const did: string[] = [];
       for (let i = 0; i < GOES && !house.over; i++) {
         const { what, move } = next(house, rng);
@@ -133,7 +147,7 @@ function stretches(gameId: string): Stretch[] {
       }
       for (let from = 0; from < did.length; from++) {
         const kinds = did.slice(from, from + STRETCH);
-        out.push({ setup, from, kinds, shows: kinds.flatMap((what) => [what, ...rules.map((rule) => `${what} (${rule})`)]) });
+        out.push({ setup, from, kinds, shows: kinds.flatMap((what) => [what, ...rules.map((r) => `${what} (${r})`)]) });
       }
     }
   }
@@ -157,15 +171,17 @@ function enough(all: Stretch[]): Stretch[] {
   return out;
 }
 
-/** Nobody should ever have to scroll to play. Notes where the page is taller than the phone, and by how much. */
-async function fits(page: Page, tall: Map<string, number>, when: string) {
+/** Nobody should ever have to scroll to play. Notes where the page is bigger than the phone, and what is over the edge of the table. */
+async function fits(page: Page, off: Map<string, string>, when: string) {
   await settle(page);
-  const over = await page.evaluate(() => {
+  const [tall, wide] = await page.evaluate(() => {
     // The one exception: seven or more at the table, asked about the turned-up card, and a card of your own picked as well.
-    if (document.querySelector('.seats > :nth-child(7)') && document.querySelector('.rob') && document.querySelector('.hand [aria-pressed="true"]')) return 0;
-    return document.documentElement.scrollHeight - innerHeight;
+    const asked = document.querySelector('.trick.many') && document.querySelector('.rob') && document.querySelector('.hand [aria-pressed="true"]');
+    const { scrollHeight, scrollWidth } = document.documentElement;
+    return [asked ? 0 : scrollHeight - innerHeight, scrollWidth - innerWidth] as const;
   });
-  if (over > 1) tall.set(when, over);
+  const beyond = await overTheEdge(page);
+  if (tall > 1 || wide > 1 || beyond.length) off.set(when, `${tall}px too tall, ${wide}px too wide, over the edge: ${beyond.join(', ') || 'nothing'}`);
 }
 
 for (const { id, name } of GAMES) {
@@ -176,7 +192,7 @@ for (const { id, name } of GAMES) {
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     const on = new Screen(page);
-    const tall = new Map<string, number>();
+    const off = new Map<string, string>();
 
     for (const { setup, from } of plan) {
       const house = new House(setup);
@@ -191,14 +207,16 @@ for (const { id, name } of GAMES) {
           await expect.poll(() => house.sent.length, { message: 'the move is made', intervals: [5, 10, 20, 50] }).toBe(1);
           if (!choice.accepts?.(house.sent[0])) expect(house.sent[0]).toEqual(choice.move);
           await house.shown(page);
-          await fits(page, tall, `${setup.players} players, after ${choice.what}`);
+          await fits(page, off, `${setup.players} players, after ${choice.what}`);
         });
       }
       await expect(page.locator('.play .error')).toHaveCount(0);
     }
     expect(problems).toEqual([]);
-    expect(Object.fromEntries(tall), 'taller than a small phone, in pixels').toEqual({});
+    expect(Object.fromEntries(off), 'what doesn’t fit on a small phone').toEqual({});
     expect(new Set(plan.flatMap((s) => s.kinds)).size, [...new Set(plan.flatMap((s) => s.kinds))].join('\n')).toBe(KINDS[id]);
+    // Every setting was played, and not only asked for: one that isn't allowed at a table gives way to the usual one.
+    expect([...new Set(plan.flatMap((s) => inForce(s.setup)))]).toEqual(expect.arrayContaining(gameById(id).options.flatMap((o) => o.choices.map((c) => rule(o.id, c.value)))));
     await page.context().close();
   });
 }
@@ -226,7 +244,7 @@ for (const { id, name } of GAMES) {
     const problems: string[] = [];
     page.on('pageerror', (e) => problems.push(e.message));
     const rng = seededRng(SEED);
-    const tall = new Map<string, number>();
+    const off = new Map<string, string>();
 
     for (const table of tables(id)) {
       const house = new House({ ...table, seed: 500 + rng.below(500) });
@@ -250,14 +268,14 @@ for (const { id, name } of GAMES) {
         // Now and then twice in quick succession, by habit.
         await page.locator(`[data-press="${one.n}"]`).click({ position: one.at, clickCount: rng.below(8) ? 1 : 2, force: true });
         await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => setTimeout(done))));
-        await fits(page, tall, `${table.players} players, after ${pressed.slice(-3).join(' → ')}`);
+        await fits(page, off, `${table.players} players, after ${pressed.slice(-3).join(' → ')}`);
         if (house.sent.length > before) moves = i;
         expect(i - moves, `nothing came of the last ${PATIENCE} presses: ${stuck}`).toBeLessThan(PATIENCE);
       }
       expect(house.refused, `refused, after ${pressed.slice(-6).join(' → ')}`).toEqual([]);
     }
     expect(problems).toEqual([]);
-    expect(Object.fromEntries(tall), 'taller than a small phone, in pixels').toEqual({});
+    expect(Object.fromEntries(off), 'what doesn’t fit on a small phone').toEqual({});
     await page.context().close();
   });
 }
