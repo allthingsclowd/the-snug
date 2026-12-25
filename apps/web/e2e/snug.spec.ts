@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { openSaved } from './family.ts';
+import { openSaved, pointsAt, settle } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -145,10 +145,11 @@ const say = { ace: 'say' };
 
 for (const { when, state, ask, take, leave, then } of [
   { when: 'you hold the ace', state: holdingTheAce(), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No', then: 'ace of clubs' },
-  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'I have the ace. Leave the turned-up card there', then: 'ace of clubs' },
+  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No, and say I have the ace', then: 'ace of clubs' },
   { when: 'you turned up the ace', state: turningUpTheAce(), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No', then: 'king of clubs' },
-  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'Leave the ace there', then: 'king of clubs' },
+  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No, leave it there', then: 'king of clubs' },
 ]) {
+  const mustSay = state.config.sayAce;
   test(`the game goes on whether you take the turned-up card or not, when ${when}`, async ({ page }) => {
     const hand = page.getByRole('region', { name: 'Your hand' });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -159,7 +160,7 @@ for (const { when, state, ask, take, leave, then } of [
       await expect(button('Yes, take it')).toBeVisible();
       await expect(button(leave)).toBeVisible();
       // One way to say no, not two.
-      if (leave !== 'No') await expect(button('No')).toHaveCount(0);
+      if (mustSay) await expect(button('No')).toHaveCount(0);
     };
     /** Your go goes on: a card can be picked and played, and one from each of you lies there. */
     const playsOn = async (card: string) => {
@@ -169,14 +170,14 @@ for (const { when, state, ask, take, leave, then } of [
       await hand.getByRole('button', { name: card }).click();
       await page.getByRole('button', { name: /^Play the / }).click();
       await expect(hand.locator('button.card')).toHaveCount(4);
-      await expect(page.getByRole('group', { name: 'On the table' }).locator('.card')).toHaveCount(2);
+      await expect(page.getByRole('group', { name: 'On the table' }).locator('figure:not(.turned-up) .card')).toHaveCount(2);
     };
 
     await asked();
     await button('Yes, take it').click();
     await expect(button('Pick a card first')).toBeDisabled();
     await hand.getByRole('button', { name: '6 of hearts' }).click();
-    await page.getByRole('button', { name: /^Give up the six of hearts and take the / }).click();
+    await button('Give up the six of hearts').click();
     await expect(hand.getByRole('button', { name: take })).toBeVisible();
     await expect(hand.getByRole('button', { name: '6 of hearts' })).toHaveCount(0);
     await playsOn(take);
@@ -191,8 +192,8 @@ for (const { when, state, ask, take, leave, then } of [
     await button('Yes, take it').click();
     await hand.getByRole('button', { name: '6 of hearts' }).click();
     await expect(button(leave)).toHaveCount(0);
-    await button('Don’t take it').click();
-    if (leave !== 'No') await button(leave).click();
+    await button(mustSay ? 'Go back' : 'Don’t take it').click();
+    if (mustSay) await button(leave).click();
     await playsOn(then);
   });
 }
@@ -212,14 +213,27 @@ test('the turned-up card stays in sight until it is too late to take it', async 
   await expect(led).toBeVisible();
   await expect(turnedUp).toBeVisible();
 
-  // Once it's yours, it is in your hand and no longer on the table.
+  // Once it's yours it is in your hand, and everyone can see which card you took until you have played.
   await page.getByRole('button', { name: 'Yes, take it' }).click();
   await expect(turnedUp).toBeVisible();
   await hand.getByRole('button', { name: '6 of hearts' }).click();
-  await page.getByRole('button', { name: 'Give up the six of hearts and take the two of clubs' }).click();
+  await page.getByRole('button', { name: 'Give up the six of hearts', exact: true }).click();
   await expect(hand.getByRole('button', { name: '2 of clubs' })).toBeVisible();
   await expect(turnedUp).toHaveCount(0);
   await expect(led).toBeVisible();
+  const taken = table.getByRole('figure', { name: 'You took it' });
+  await expect(taken.getByRole('img', { name: '2 of clubs' })).toBeVisible();
+  // What the bubble says is about that card, not the five Biddy led.
+  await pointsAt(page, /You robbed: took the two of clubs/, taken);
+  await hand.getByRole('button', { name: '4 of clubs' }).click();
+  await page.getByRole('button', { name: 'Play the four of clubs' }).click();
+  await expect(table.getByRole('img', { name: '4 of clubs' })).toBeVisible();
+  await expect(taken).toHaveCount(0);
+
+  // Leaving it is about that card too.
+  await openSaved(page, 'twenty-five', { ...state, config: holdingTheAce(say).config }, ['You', 'Biddy (computer)']);
+  await page.getByRole('button', { name: 'No, and say I have the ace' }).click();
+  await pointsAt(page, /You have the ace of trumps, and left the two of clubs turned up/, table.getByRole('figure', { name: 'Turned up' }));
 
   // Left there, it stays until everyone has played.
   await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
@@ -245,6 +259,62 @@ test('the turned-up card stays in sight until it is too late to take it', async 
   expect(new Set(cards.map((c) => c.top)).size, 'in one row').toBe(1);
   for (const [i, c] of cards.entries()) expect(c.left, 'side by side').toBeGreaterThan(i ? cards[i - 1]!.right : felt.left);
   expect(cards[4]!.right, 'on the felt').toBeLessThan(felt.right);
+});
+
+test('on a small phone nothing about the turned-up card is off the screen, with up to ten at the table', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 });
+  const hand = page.getByRole('region', { name: 'Your hand' });
+  const names = ['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].map((n) => `${n} (computer)`);
+  const off: Record<string, string> = {};
+  for (const players of [2, 5, 6, 7, 10]) for (const options of [{}, say]) for (const last of [true, false]) {
+    const fits = async (step: string) => {
+      await settle(page);
+      const over = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.scrollHeight - window.innerHeight)))));
+      const at = `${players} players, ${last ? 'last to play' : 'leading'}, ${options === say ? 'must say so, ' : ''}${step}`;
+      if (over > 1) off[at] = `${over}px too tall`;
+      const beyond = await page.evaluate(() => {
+        const felt = document.querySelector('.table')!.getBoundingClientRect();
+        return [...document.querySelectorAll('.trick figure, .seat, .turned-up figcaption')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < felt.left || r.right > felt.right || (!e.matches('figure') && e.scrollWidth > e.clientWidth + 1); }).map((e) => e.textContent);
+      });
+      if (beyond.length) off[`${at}, over the edge`] = beyond.join(', ');
+    };
+    const { state } = spoilFive.twentyFive.start({ players, options }, seededRng(1));
+    const trick = last ? (['5C', 'KH', '3S', 'QC', '10C', '4H', '8D', 'JC', '9C'] as Card[]).slice(0, players - 1).map((card, i) => ({ seat: i + 1, card })) : [];
+    const others = Array.from({ length: players - 1 }, (): Card[] => (last ? ['7D', '8S', '10D', '3H'] : ['7D', '8S', '10D', '3H', '2S']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: last ? 0 : players - 1, turn: 0, trumps: 'C', turnUp: '2C', trick, hands: [['AC', '4C', '9S', '9D', '6H'], ...others] }, ['You', ...names.slice(0, players - 1)]);
+    await expect(page.getByText('You have the ace. Take the two of clubs?')).toBeVisible();
+    await fits('asked');
+    await page.getByRole('button', { name: 'Yes, take it' }).click();
+    await fits('picking a card');
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await fits('one picked');
+    await page.getByRole('button', { name: /^Give up the six of hearts/ }).click();
+    await expect(page.locator('.bubble')).toContainText('You robbed');
+    await fits('taken');
+  }
+  expect(off).toEqual({});
+});
+
+test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 });
+  await page.clock.install();
+  const table = page.getByRole('group', { name: 'On the table' });
+  const names = ['You', ...['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].map((n) => `${n} (computer)`)];
+  for (const players of [5, 6, 10]) {
+    // You lead, and one after another the others play.
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(4));
+    await openSaved(page, 'twenty-five', { ...state, dealer: players - 1, turn: 0 }, names.slice(0, players));
+    const no = page.getByRole('button', { name: 'No', exact: true });
+    await expect(no.or(page.getByText('Your turn. Pick a card.'))).toBeVisible();
+    if (await no.isVisible()) await no.click();
+    await page.getByRole('region', { name: 'Your hand' }).locator('button.card').first().click();
+    await page.getByRole('button', { name: /^Play the / }).click();
+    // The last card wins the trick or loses it, and either way the bubble turns to the winner.
+    for (const name of names.slice(0, players - 1).map((n) => n.replace(' (computer)', ''))) {
+      await pointsAt(page, new RegExp(`^${name} (led|played)`), table.getByRole('figure', { name }));
+      await page.clock.runFor(2000);
+    }
+  }
 });
 
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {

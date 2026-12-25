@@ -1,7 +1,7 @@
-/** Shared by the Go Fish and Old Maid browser tests. */
+/** Shared by the browser tests. */
 import AxeBuilder from '@axe-core/playwright';
 import { expect } from '@playwright/test';
-import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import type { APIRequestContext, Browser, Locator, Page } from '@playwright/test';
 
 export const SHOTS = 'test-results/screens';
 export const PHONES = { small: { width: 375, height: 635 }, large: { width: 440, height: 760 } };
@@ -43,6 +43,25 @@ export function fitter(page: Page) {
       }
     },
   };
+}
+
+/** Ends whatever is still moving, so that things are measured where they come to rest. */
+export const settle = (page: Page) => page.evaluate(() => {
+  for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
+});
+
+/** Waits for the bubble to say this, and checks that its tail is at this card. */
+export async function pointsAt(page: Page, says: RegExp, card: Locator) {
+  await expect(page.locator('.bubble')).toContainText(says);
+  await settle(page);
+  const tail = await page.evaluate(() => {
+    const bubble = document.querySelector('.bubble')!;
+    const { left, width } = getComputedStyle(bubble, '::before');
+    return bubble.getBoundingClientRect().left + bubble.clientLeft + parseFloat(left) + parseFloat(width) / 2;
+  });
+  const { x, width } = (await card.boundingBox())!;
+  expect(tail, `“${says.source}” is about the card from ${x} to ${x + width}`).toBeGreaterThan(x);
+  expect(tail, `“${says.source}” is about the card from ${x} to ${x + width}`).toBeLessThan(x + width);
 }
 
 export async function axe(page: Page, label: string) {
