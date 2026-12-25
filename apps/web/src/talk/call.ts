@@ -25,7 +25,7 @@ export interface Talk {
   /** This phone's own id there. Null while it's still joining. */
   id: string | null;
   mic: boolean;
-  /** There is no microphone to turn on: refused, or none. */
+  /** This phone was asked for its microphone and gave none: refused, or there isn't one. */
   listenOnly: boolean;
   /** How the connection to each of the others is, by their id. */
   links: Record<string, Link>;
@@ -196,7 +196,7 @@ async function turnMic(v: Visit, on: boolean): Promise<void> {
   if (visit !== v) return;
   const mic = on && usable(v);
   listenTo(v, mic);
-  show({ mic, listenOnly: !v.microphone });
+  show(on ? { mic, listenOnly: !v.microphone } : { mic });
   void beat(v);
 }
 
