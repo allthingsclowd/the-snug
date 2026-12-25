@@ -39,12 +39,14 @@ export interface Talk {
 
 /** How often to say "still here". The server gives up on a phone after 90 seconds. */
 const BEAT = 20_000;
+/** How soon to say it again if it didn't get through. */
+const SOON = 3_000;
 /** Often enough to catch most syllables. */
 const TICK = 100;
 /** Lit for this long after each sound, so it doesn't flicker between words. */
 const GLOW = 600;
-/** Not run for this long, the phone was asleep or in a pocket. */
-const ASLEEP = 60_000;
+/** Away for longer than this, nobody expects to be heard when they come back. */
+const AWAY = 60_000;
 
 /** One stay in a voice chat. Another replaces it, so whatever is still on its way for this one comes to nothing. */
 interface Visit {
@@ -53,6 +55,8 @@ interface Visit {
   microphone: MediaStreamTrack | null;
   /** The phone has been asked for it, and hasn't answered yet. */
   asking: Promise<void> | null;
+  /** When the phone took it back for a while, if it was on. */
+  pausedAt: number | null;
   iceServers: RTCIceServer[];
   peers: Map<string, Peer>;
   heardAt: Map<string, number>;
@@ -62,6 +66,7 @@ interface Visit {
   beatAgain: boolean;
   tickedAt: number;
   timers: ReturnType<typeof setInterval>[];
+  retry: ReturnType<typeof setTimeout> | undefined;
   awake: WakeLockSentinel | null;
 }
 
@@ -82,6 +87,12 @@ function show(change: Partial<Talk>): void {
 export const useTalk = (): Talk => useSyncExternalStore(watch, () => talk);
 /** Only the group, for a big screen that shouldn't be drawn again each time somebody speaks. */
 export const useTalkGroup = (): string | null => useSyncExternalStore(watch, () => talk.groupId);
+
+/**
+ * Whether somebody's microphone is on, as far as this phone can tell. It knows its own best. And what the server was told of
+ * another may be out of date, but a voice that arrives comes from one that's on.
+ */
+export const micOn = ({ id, mic, speaking }: Talk, p: Talker): boolean => (p.id === id ? mic : p.mic || speaking.includes(p.id));
 
 /** Who is in a group's voice chat, kept up to date. */
 export function useTalkers(groupId: string | null): Talker[] {
@@ -111,13 +122,21 @@ async function openMicrophone(v: Visit): Promise<void> {
   track.enabled = false;
   if (visit !== v) return track.stop();
   v.microphone = track;
-  // The phone may take it back: for a call, or when its owner says so.
+  // The phone may take it back, for good or for a while. A closed one says nothing.
   track.onended = () => {
-    if (v.microphone !== track) return;
     v.microphone = null;
-    if (visit === v) void setMic(false);
+    void turnMic(v, false);
   };
+  track.onmute = () => pause(v);
+  track.onunmute = () => resume(v);
   for (const peer of v.peers.values()) peer.speakWith(track);
+}
+
+function closeMicrophone(v: Visit): void {
+  if (!v.microphone) return;
+  v.microphone.onended = v.microphone.onmute = v.microphone.onunmute = null;
+  v.microphone.stop();
+  v.microphone = null;
 }
 
 /** A second tap waits for the answer to the first. Two microphones would be one too many to turn off. */
@@ -127,8 +146,8 @@ const askForMicrophone = (v: Visit): Promise<void> => (v.asking ??= openMicropho
 export async function join(groupId: string): Promise<void> {
   leave();
   const v: Visit = {
-    groupId, id: null, microphone: null, asking: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
-    posting: false, beating: false, beatAgain: false, tickedAt: Date.now(), timers: [], awake: null,
+    groupId, id: null, microphone: null, asking: null, pausedAt: null, iceServers: [], peers: new Map(), heardAt: new Map(), outbox: [],
+    posting: false, beating: false, beatAgain: false, tickedAt: Date.now(), timers: [], retry: undefined, awake: null,
   };
   visit = v;
   show({ ...NOWHERE, groupId, problem: null });
@@ -141,14 +160,41 @@ export async function join(groupId: string): Promise<void> {
   void stayAwake(v);
 }
 
+/** A tap on the microphone. */
 export async function setMic(on: boolean): Promise<void> {
-  const v = visit;
-  if (!v) return;
+  if (!visit) return;
+  visit.pausedAt = null;
+  await turnMic(visit, on);
+}
+
+/** The phone isn't using it for something else, and The Snug is on the screen. Only then does anyone mean to be heard. */
+const usable = (v: Visit): boolean => !!v.microphone && !v.microphone.muted && document.visibilityState === 'visible';
+
+async function turnMic(v: Visit, on: boolean): Promise<void> {
+  if (visit !== v) return;
+  // One that was taken away for a phone call may stay silent for good, so ask for another.
+  if (on && v.microphone?.muted) closeMicrophone(v);
   if (on && !v.microphone) await askForMicrophone(v);
   if (visit !== v) return;
-  if (v.microphone) v.microphone.enabled = on;
-  show({ mic: on && !!v.microphone, listenOnly: !v.microphone });
+  const mic = on && usable(v);
+  if (v.microphone) v.microphone.enabled = mic;
+  show({ mic, listenOnly: !v.microphone });
   void beat(v);
+}
+
+/** The app went out of sight, or the phone wants the microphone for a call. */
+function pause(v: Visit): void {
+  if (visit !== v || !talk.mic) return;
+  v.pausedAt = Date.now();
+  void turnMic(v, false);
+}
+
+/** Back in a moment, they're still in the conversation. After longer than that, it takes a tap. */
+function resume(v: Visit): void {
+  if (visit !== v || v.pausedAt === null || !usable(v)) return;
+  const brief = Date.now() - v.pausedAt < AWAY;
+  v.pausedAt = null;
+  if (brief) void turnMic(v, true);
 }
 
 /** After a tap, for a phone that wanted one. */
@@ -169,8 +215,9 @@ function hangUp(v: Visit, problem: string | null = null): void {
   if (visit !== v) return;
   visit = null;
   for (const t of v.timers) clearInterval(t);
+  clearTimeout(v.retry);
   closePeers(v);
-  v.microphone?.stop();
+  closeMicrophone(v);
   void v.awake?.release().catch(() => undefined);
   show({ ...NOWHERE, problem });
 }
@@ -193,6 +240,7 @@ async function beat(v: Visit): Promise<void> {
   }
   v.beating = true;
   v.beatAgain = false;
+  clearTimeout(v.retry);
   const joining = v.id === null;
   try {
     const r = await api<Talking & { id: string; iceServers: RTCIceServer[] }>(`/api/groups/${v.groupId}/talk`, joining ? { join: true, mic: talk.mic } : { id: v.id, mic: talk.mic });
@@ -209,6 +257,7 @@ async function beat(v: Visit): Promise<void> {
     const { status } = e as ApiError;
     // The voices don't pass through the server, so losing it for a while needn't stop them. Being told no does.
     if (joining || (status >= 400 && status < 500 && status !== 429)) hangUp(v, whyNoGroup(e as Error));
+    else if (status !== 429) v.retry = setTimeout(() => void beat(v), SOON);
   } finally {
     v.beating = false;
   }
@@ -276,8 +325,8 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 function tick(v: Visit): void {
   const now = Date.now();
-  // Woken after a long sleep, nobody expects to be heard.
-  if (now - v.tickedAt > ASLEEP && talk.mic) void setMic(false);
+  // Asleep all that time, without a word that it was going to be.
+  if (now - v.tickedAt > AWAY && talk.mic) void turnMic(v, false);
   v.tickedAt = now;
   const links: Record<string, Link> = {};
   for (const [id, peer] of v.peers) {
@@ -286,7 +335,7 @@ function tick(v: Visit): void {
     if (peer.loud()) v.heardAt.set(id, now);
   }
   const people = talk.talking[v.groupId]?.people ?? [];
-  const speaking = people.filter((p) => p.mic && links[p.id] === 'connected' && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
+  const speaking = people.filter((p) => links[p.id] === 'connected' && now - (v.heardAt.get(p.id) ?? 0) < GLOW).map((p) => p.id);
   const next = { links, speaking, blocked: [...v.peers.values()].some((p) => p.blocked()) };
   if (!same(next, { links: talk.links, speaking: talk.speaking, blocked: talk.blocked })) show(next);
 }
@@ -308,7 +357,10 @@ onLive((m) => {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState !== 'visible' || !visit?.id) return;
+    if (!visit) return;
+    if (document.visibilityState !== 'visible') return pause(visit);
+    resume(visit);
+    if (!visit.id) return;
     void beat(visit);
     void stayAwake(visit);
     hearEveryone();

@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { Sheet } from '../ui/Sheet.tsx';
 import type { Talker } from '../api.ts';
-import { closeSheet, hearEveryone, join, leave, openSheet, setMic, useTalk, useTalkers } from './call.ts';
+import { closeSheet, hearEveryone, join, leave, micOn, openSheet, setMic, useTalk, useTalkers } from './call.ts';
 
 function Mic({ off = false }: { off?: boolean }) {
   return (
@@ -77,25 +77,27 @@ export function TalkCard({ groupId }: { groupId: string }) {
 
 /** On somebody's place at the table while they're in the voice chat. It lights up as they speak. */
 export function TalkMark({ memberId }: { memberId: string | null | undefined }) {
-  const { talking, speaking } = useTalk();
-  const person = memberId && Object.values(talking).flatMap((t) => t.people).find((p) => p.memberId === memberId);
+  const t = useTalk();
+  const person = memberId && Object.values(t.talking).flatMap(({ people }) => people).find((p) => p.memberId === memberId);
   if (!person) return null;
+  const mic = micOn(t, person);
   return (
-    <span className={`talk-mark${person.mic ? ' on' : ''}${speaking.includes(person.id) ? ' speaking' : ''}`}>
-      <Mic off={!person.mic} />
-      <span className="sr-only">in the voice chat, microphone {person.mic ? 'on' : 'off'}</span>
+    <span className={`talk-mark${mic ? ' on' : ''}${t.speaking.includes(person.id) ? ' speaking' : ''}`}>
+      <Mic off={!mic} />
+      <span className="sr-only">in the voice chat, microphone {mic ? 'on' : 'off'}</span>
     </span>
   );
 }
 
 function Someone({ p }: { p: Talker }) {
-  const { id, links, speaking } = useTalk();
-  const link = p.id === id ? 'connected' : links[p.id] ?? 'connecting';
-  const how = link === 'connecting' ? 'connecting…' : link === 'stuck' ? 'can’t connect yet' : `microphone ${p.mic ? 'on' : 'off'}`;
+  const t = useTalk();
+  const mic = micOn(t, p);
+  const link = p.id === t.id ? 'connected' : t.links[p.id] ?? 'connecting';
+  const how = link === 'connecting' ? 'connecting…' : link === 'stuck' ? 'can’t connect yet' : `microphone ${mic ? 'on' : 'off'}`;
   return (
-    <li className={speaking.includes(p.id) ? 'speaking' : undefined}>
-      <span className={`talk-mark${p.mic ? ' on' : ''}`}><Mic off={!p.mic} /></span>
-      <strong>{p.id === id ? 'You' : p.name}</strong>
+    <li className={t.speaking.includes(p.id) ? 'speaking' : undefined}>
+      <span className={`talk-mark${mic ? ' on' : ''}`}><Mic off={!mic} /></span>
+      <strong>{p.id === t.id ? 'You' : p.name}</strong>
       <span className="muted">{how}</span>
     </li>
   );
@@ -112,7 +114,7 @@ function Joined({ people }: { people: Talker[] }) {
       <button type="button" className={`wide${mic || blocked ? '' : ' primary'}`} onClick={() => void setMic(!mic)}>
         Turn my microphone {mic ? 'off' : 'on'}
       </button>
-      <p className="muted center">{mic ? 'Everyone in the voice chat can hear you.' : `Nobody can hear you${listenOnly ? '' : ', even if your phone shows its microphone in use'}.`}</p>
+      <p className="muted center">{mic ? 'Everyone in the voice chat can hear you while The Snug is on your screen.' : `Nobody can hear you${listenOnly ? '' : ', even if your phone shows its microphone in use'}.`}</p>
       <button type="button" className="wide danger" onClick={leave}>Leave the voice chat</button>
     </>
   );
