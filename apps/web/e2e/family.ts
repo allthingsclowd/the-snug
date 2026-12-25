@@ -50,6 +50,15 @@ export const settle = (page: Page) => page.evaluate(() => {
   for (const a of document.getAnimations()) if (a.effect?.getComputedTiming().endTime !== Infinity) a.finish();
 });
 
+/** What is cut short, or over the edge of the table: cards, the words under the turned-up one, and the players' tiles. */
+export const overTheEdge = (page: Page): Promise<string[]> => page.evaluate(() => {
+  const felt = document.querySelector('.table')!.getBoundingClientRect();
+  return [...document.querySelectorAll('.trick figure, .seat, .turned-up figcaption')].filter((e) => {
+    const r = e.getBoundingClientRect();
+    return r.left < felt.left || r.right > felt.right || (!e.matches('figure') && e.scrollWidth > e.clientWidth + 1);
+  }).map((e) => e.textContent!);
+});
+
 /** Waits for the bubble to say this, and checks that its tail is at this card. */
 export async function pointsAt(page: Page, says: RegExp, card: Locator) {
   await expect(page.locator('.bubble')).toContainText(says);

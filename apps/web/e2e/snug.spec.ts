@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { openSaved, pointsAt, settle } from './family.ts';
+import { openSaved, overTheEdge, pointsAt, settle } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -272,10 +272,7 @@ test('on a small phone nothing about the turned-up card is off the screen, with 
       const over = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.scrollHeight - window.innerHeight)))));
       const at = `${players} players, ${last ? 'last to play' : 'leading'}, ${options === say ? 'must say so, ' : ''}${step}`;
       if (over > 1) off[at] = `${over}px too tall`;
-      const beyond = await page.evaluate(() => {
-        const felt = document.querySelector('.table')!.getBoundingClientRect();
-        return [...document.querySelectorAll('.trick figure, .seat, .turned-up figcaption')].filter((e) => { const r = e.getBoundingClientRect(); return r.left < felt.left || r.right > felt.right || (!e.matches('figure') && e.scrollWidth > e.clientWidth + 1); }).map((e) => e.textContent);
-      });
+      const beyond = await overTheEdge(page);
       if (beyond.length) off[`${at}, over the edge`] = beyond.join(', ');
     };
     const { state } = spoilFive.twentyFive.start({ players, options }, seededRng(1));
@@ -293,6 +290,61 @@ test('on a small phone nothing about the turned-up card is off the screen, with 
     await fits('taken');
   }
   expect(off).toEqual({});
+});
+
+test('every card stays on the table when somebody else takes the turned-up one, phone or tablet', async ({ page }) => {
+  await page.clock.install();
+  const off: Record<string, string> = {};
+  for (const [width, height] of [[375, 635], [820, 1180]] as const) for (const players of [2, 5, 6, 7, 10]) {
+    await page.setViewportSize({ width, height });
+    // You lead. Christopher dealt, turned up the ace, and plays last.
+    const names = ['You', ...['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].slice(0, players - 2), 'Christopher'].map((n, i) => (i ? `${n} (computer)` : n));
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(1));
+    const spades: Card[] = ['7S', '4S', '9S', 'QS', '10S', '8S', '6S', 'JS', '5S'];
+    const hands = Array.from({ length: players }, (_, i): Card[] => (i < players - 1 ? [spades[i]!, '7D', '8D', '10D', '3H'] : ['KC', '4C', '2S', '3S', '6H']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: players - 1, turn: 0, trumps: 'C', turnUp: 'AC', hands }, names);
+    await page.getByRole('region', { name: 'Your hand' }).getByRole('button', { name: '7 of spades' }).click();
+    await page.getByRole('button', { name: 'Play the seven of spades' }).click();
+    await expect(async () => {
+      await page.clock.runFor(900);
+      await expect(page.locator('.bubble')).toContainText('Christopher robbed', { timeout: 50 });
+    }).toPass({ intervals: [10] });
+    await settle(page);
+    const at = `${players} players, ${width} × ${height}`;
+    const beyond = await overTheEdge(page);
+    if (beyond.length) off[at] = beyond.join(', ');
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+    if (Math.max(...over) > 1) off[`${at}, the page`] = `${over[0]}px too wide, ${over[1]}px too tall`;
+  }
+  expect(off).toEqual({});
+});
+
+test('on a tablet everyone’s card is as big as there is room for, with a name under it', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const names = ['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac', 'Brid'];
+  for (const [players, least] of [[5, 100], [6, 80], [7, 100], [10, 90]] as const) {
+    const others = names.slice(0, players - 1);
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(1));
+    const trick = (['7S', '4S', '9S', 'QS', '10S', '4H', '8D', 'JD', '9D'] as Card[]).slice(0, players - 1).map((card, i) => ({ seat: i + 1, card }));
+    const hands = Array.from({ length: players }, (_, i): Card[] => (i ? ['7D', '8H', '10D', '3H'] : ['KS', '4C', '2S', '3S', '6H']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: 0, turn: 0, trumps: 'C', turnUp: '9C', trick, hands }, ['You', ...others.map((n) => `${n} (computer)`)]);
+    await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+    await settle(page);
+    expect(await overTheEdge(page), `${players} players`).toEqual([]);
+    const widths = await page.locator('.trick .card').evaluateAll((all) => all.map((c) => (c as HTMLElement).offsetWidth));
+    expect(Math.min(...widths), `${players} players: ${widths}`).toBeGreaterThanOrEqual(least);
+    for (const name of others) expect((await page.locator('.trick').getByText(name, { exact: true }).boundingBox())!.width, `${name}’s name, with ${players} players`).toBeGreaterThan(20);
+  }
+});
+
+test('at One Hundred and Ten a tablet goes on showing what everyone bid, however many play', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const { state } = spoilFive.oneHundredAndTen.start({ players: 7, options: {} }, seededRng(1));
+  const hands = Array.from({ length: 7 }, (): Card[] => ['7D', '8S', '10D', '3H', 'KC']);
+  await openSaved(page, 'one-hundred-and-ten', { ...state, phase: 'play', dealer: 6, turn: 0, trumps: 'C', high: { seat: 0, amount: 20 }, bids: [20, 15, 'pass', 'pass', 'pass', 'pass', 'pass'], hands }, ['You', ...['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus'].map((n) => `${n} (computer)`)]);
+  await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+  await expect(page.locator('.seat').filter({ hasText: 'Biddy' })).toContainText('bid 15');
+  await expect(page.locator('.seat .info').first()).toBeVisible();
 });
 
 test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {
