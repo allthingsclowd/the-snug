@@ -1,0 +1,308 @@
+/** Voice chat between real browsers, each with a made-up microphone that murmurs. What counts is the sound that arrives. */
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { join as path } from 'node:path';
+import { expect, test } from '@playwright/test';
+import type { APIRequestContext, Browser, Page } from '@playwright/test';
+import { PHONES, SHOTS, axe } from './family.ts';
+
+/** Two seconds of something like talking: four low hums a second with a breath between. The browser's own beep is too short. */
+function murmur(): string {
+  const rate = 48_000;
+  const wav = Buffer.alloc(44 + 2 * rate * 2);
+  wav.write('RIFF', 0); wav.writeUInt32LE(wav.length - 8, 4); wav.write('WAVEfmt ', 8); wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20); wav.writeUInt16LE(1, 22); wav.writeUInt32LE(rate, 24); wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32); wav.writeUInt16LE(16, 34); wav.write('data', 36); wav.writeUInt32LE(wav.length - 44, 40);
+  for (let i = 0; i < 2 * rate; i++) {
+    const t = i / rate;
+    const swell = Math.max(0, Math.sin(2 * Math.PI * 4 * t));
+    const pitch = 130 + 25 * Math.sin(2 * Math.PI * t);
+    const hum = [1, 2, 3, 5, 8].reduce((sum, n) => sum + Math.sin(2 * Math.PI * pitch * n * t) / n, 0);
+    wav.writeInt16LE(Math.round(9000 * swell * hum / 2), 44 + i * 2);
+  }
+  const dir = path(import.meta.dirname, '../../../test-results/made-up');
+  mkdirSync(dir, { recursive: true });
+  const file = path(dir, `murmur-${process.pid}.wav`);
+  writeFileSync(file, wav);
+  return file;
+}
+test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${murmur()}`] } });
+
+interface Phone { name: string; page: Page; token: string; memberId: string }
+
+/** Keeps hold of the page's connections and microphones, so a test can look at them. */
+function watch() {
+  const w = window as any;
+  w.pcs = [];
+  w.mics = [];
+  const Real = window.RTCPeerConnection;
+  window.RTCPeerConnection = class extends Real {
+    constructor(config?: RTCConfiguration) { super(config); w.pcs.push(this); }
+  } as typeof RTCPeerConnection;
+  const ask = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (want) => {
+    if (w.refuse) throw new DOMException('Refused', 'NotAllowedError');
+    const stream = await ask(want);
+    w.mics.push(...stream.getTracks());
+    return stream;
+  };
+}
+
+/** Everyone in one group, each on their own phone and on the group's page. The first runs it. */
+async function phones(browser: Browser, request: APIRequestContext, group: string, { names = ['Pat', 'Mary'], talk = true } = {}) {
+  const origin = new URL((await request.get('/test')).url()).origin;
+  const post = async (path: string, data: unknown, token?: string) => {
+    const res = await request.post(path, { data, headers: { origin, ...(token ? { authorization: `Bearer ${token}` } : {}) } });
+    expect(res.ok(), `${path}: ${await res.text()}`).toBe(true);
+    return res.json();
+  };
+  const ids: string[] = [];
+  for (const [i, name] of names.entries()) ids.push((await post('/test/api/people', { name, organiser: i === 0, timeZone: 'Europe/London' })).personId);
+  await post('/test/api/groups', { personId: ids[0], name: group });
+  const state = await (await request.get('/test/api/state')).json();
+  const groupId: string = state.people.find((p: any) => p.personId === ids[0]).groups.find((g: any) => g.name === group).id;
+  const all: Phone[] = [];
+  for (const [i, personId] of ids.entries()) {
+    const { memberId } = await post('/test/api/join', { personId, groupId });
+    const { url } = await post('/test/api/tab', { personId });
+    const token = url.split('/').at(-1);
+    if (i === 0 && talk) await post(`/api/groups/${groupId}`, { talk: true }, token);
+    const page = await (await browser.newContext({ viewport: PHONES.small, permissions: ['microphone'] })).newPage();
+    await page.addInitScript(watch);
+    await page.goto(url);
+    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await page.goto(`/#/g/${groupId}`);
+    await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
+    all.push({ name: names[i]!, page, token, memberId });
+  }
+  const deal = async (gameId: string, eachLesson?: (page: Page) => Promise<void>) => {
+    const { id } = await post(`/api/groups/${groupId}/games`, { gameId, pace: 'live', seats: all.map((p) => p.memberId) }, all[0]!.token);
+    for (const { page } of all) {
+      await page.goto(`/#/game/${id}`);
+      await eachLesson?.(page);
+      await page.getByRole('button', { name: 'Skip', exact: true }).click();
+      await expect(page.getByRole('button', { name: 'Menu' })).toBeVisible();
+    }
+  };
+  return { all, groupId, post, deal };
+}
+
+const sheet = (page: Page) => page.getByRole('dialog', { name: 'Voice chat' });
+const row = (page: Page, name: string) => sheet(page).getByRole('listitem').filter({ hasText: name });
+const close = (page: Page) => sheet(page).getByRole('button', { name: 'Close' }).click();
+
+async function join({ page }: Phone) {
+  await page.getByRole('button', { name: /^Voice chat/ }).click();
+  await sheet(page).getByRole('button', { name: 'Join the voice chat' }).click();
+  await expect(sheet(page).getByRole('button', { name: 'Leave the voice chat' })).toBeVisible();
+}
+const connected = (page: Page) => page.evaluate(() => (window as any).pcs.filter((pc: RTCPeerConnection) => pc.connectionState === 'connected').length);
+const made = (page: Page) => page.evaluate(() => (window as any).pcs.length);
+/** All the sound that has arrived on this phone, as energy. It only ever grows, and silence adds nothing. */
+const heard = (page: Page) => page.evaluate(async () => {
+  let total = 0;
+  for (const pc of (window as any).pcs as RTCPeerConnection[]) {
+    if (pc.connectionState === 'connected') (await pc.getStats()).forEach((s) => { if (s.type === 'inbound-rtp') total += s.totalAudioEnergy ?? 0; });
+  }
+  return total;
+});
+/** How much arrives in a second and a half. */
+async function arriving(page: Page): Promise<number> {
+  const before = await heard(page);
+  await page.waitForTimeout(1500);
+  return (await heard(page)) - before;
+}
+const SILENCE = 1e-6;
+const fits = async (page: Page, what: string) => {
+  const over = await page.evaluate(() => [document.documentElement.scrollWidth - window.innerWidth, document.documentElement.scrollHeight - window.innerHeight]);
+  expect(over[0], `${what}: too wide`).toBeLessThanOrEqual(1);
+  return over[1]!;
+};
+
+test('people hear each other only while a microphone is on, and it carries on from page to page', async ({ browser, request }) => {
+  const { all, groupId, deal } = await phones(browser, request, 'Snug bar');
+  const [pat, mary] = all as [Phone, Phone];
+  await expect(pat.page.getByRole('button', { name: /^Voice chat/ })).toContainText('Nobody is in it yet');
+  await pat.page.getByRole('button', { name: /^Voice chat/ }).click();
+  await axe(pat.page, 'before joining');
+  await pat.page.screenshot({ path: `${SHOTS}/voice-join.png` });
+  // Going back to the page before closes it too.
+  await pat.page.goBack();
+  await expect(sheet(pat.page)).toHaveCount(0);
+  await pat.page.goForward();
+
+  await join(mary);
+  await expect(pat.page.getByRole('button', { name: /^Voice chat/ })).toContainText('Mary is in it');
+  await expect(mary.page.locator('.talk-card')).toContainText('Only you are in it so far');
+  await join(pat);
+  await expect(mary.page.locator('.talk-card')).toContainText('Pat and you are in it');
+  for (const [me, other] of [[pat, 'Mary'], [mary, 'Pat']] as const) {
+    await expect(row(me.page, other)).toContainText('microphone off');
+    await expect(row(me.page, 'You')).toBeVisible();
+    await expect.poll(() => connected(me.page)).toBe(1);
+  }
+
+  // Everyone starts with their microphone off, and nothing is heard.
+  expect(await arriving(pat.page)).toBeLessThan(SILENCE);
+  expect(await arriving(mary.page)).toBeLessThan(SILENCE);
+
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  await expect(row(pat.page, 'Mary')).toContainText('microphone on');
+  await expect(row(pat.page, 'Mary')).toHaveClass(/speaking/);
+  // Pat’s is still off, so Mary hears nothing.
+  expect(await arriving(mary.page)).toBeLessThan(SILENCE);
+  await axe(pat.page, 'in the voice chat');
+  await fits(pat.page, 'the sheet');
+  await pat.page.screenshot({ path: `${SHOTS}/voice-sheet.png` });
+
+  // On to the table: the same connection, still talking, and Mary's place at the table shows it.
+  for (const { page } of all) await close(page);
+  const before = await made(pat.page);
+  // The coach would talk over them, so it keeps quiet unless it's asked.
+  await deal('twenty-five', async (page) => {
+    await expect(page.getByRole('checkbox', { name: 'Speak out loud' })).not.toBeChecked();
+    await expect(page.getByRole('button', { name: 'Read it to me' })).toHaveCount(0);
+  });
+  expect(await arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+  expect(await made(pat.page)).toBe(before);
+  const seat = pat.page.locator('.seat').filter({ hasText: 'Mary' });
+  await expect(seat.locator('.voice')).toHaveClass(/speaking/);
+  await expect(seat).toContainText('in the voice chat, microphone on');
+  await pat.page.screenshot({ path: `${SHOTS}/voice-table.png` });
+
+  // One tap at the table turns a microphone off and on.
+  await mary.page.getByRole('button', { name: 'Microphone on. Turn it off' }).click();
+  await expect(seat).toContainText('in the voice chat, microphone off');
+  await expect(seat.locator('.voice')).not.toHaveClass(/speaking/);
+  // What was already on its way, then silence.
+  await expect.poll(() => arriving(pat.page)).toBeLessThan(SILENCE);
+  await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+
+  // The menu leads to the rest. Leaving turns the microphone off for good.
+  await mary.page.getByRole('button', { name: 'Menu' }).click();
+  await mary.page.getByRole('button', { name: 'Voice chat' }).click();
+  await sheet(mary.page).getByRole('button', { name: 'Leave the voice chat' }).click();
+  await expect(sheet(mary.page).getByRole('button', { name: 'Join the voice chat' })).toBeVisible();
+  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  await expect(seat.locator('.voice')).toHaveCount(0);
+  await expect.poll(() => pat.page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
+
+  // Closing the app counts as leaving, and the others know at once.
+  await pat.page.reload();
+  await mary.page.goto(`/#/g/${groupId}`);
+  await expect(mary.page.getByRole('button', { name: /^Voice chat/ })).toContainText('Nobody is in it yet');
+});
+
+test('it’s off until the organiser turns it on, and stops when they turn it off', async ({ browser, request }) => {
+  const { all, groupId, deal } = await phones(browser, request, 'Back room', { talk: false });
+  const [pat, mary] = all as [Phone, Phone];
+  await expect(mary.page.getByRole('button', { name: /voice chat/i })).toHaveCount(0);
+  await deal('twenty-five');
+  await expect(mary.page.getByRole('button', { name: /voice chat/i })).toHaveCount(0);
+  await mary.page.getByRole('button', { name: 'Menu' }).click();
+  await expect(mary.page.getByRole('button', { name: /voice chat/i })).toHaveCount(0);
+  await mary.page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  const turn = async () => {
+    await pat.page.goto(`/#/g/${groupId}/settings`);
+    await pat.page.getByRole('checkbox', { name: /^Voice chat/ }).click();
+    await pat.page.getByRole('button', { name: 'Save' }).click();
+    await expect(pat.page.getByRole('status')).toContainText('Saved');
+  };
+  await turn();
+  await axe(pat.page, 'the settings');
+  // It appears at Mary's table by itself.
+  await expect(mary.page.getByRole('button', { name: 'Voice chat' })).toBeVisible();
+  await join(mary);
+  await close(mary.page);
+  await expect(mary.page.getByRole('button', { name: 'Microphone off. Turn it on' })).toBeVisible();
+
+  await pat.page.goto(`/#/g/${groupId}`);
+  await turn();
+  await expect(mary.page.getByRole('button', { name: /microphone|voice chat/i })).toHaveCount(0);
+  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+});
+
+test('someone who won’t share their microphone can still listen, and can change their mind', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Quiet corner');
+  const [pat, mary] = all as [Phone, Phone];
+  await pat.page.evaluate(() => { (window as any).refuse = true; });
+  await join(pat);
+  await expect(sheet(pat.page)).toContainText('you can listen');
+  await axe(pat.page, 'listening only');
+  await pat.page.screenshot({ path: `${SHOTS}/voice-listen.png` });
+  await join(mary);
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect.poll(() => arriving(pat.page)).toBeGreaterThan(SILENCE * 100);
+
+  await pat.page.evaluate(() => { (window as any).refuse = false; });
+  await pat.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(sheet(pat.page)).not.toContainText('you can listen');
+  await expect.poll(() => arriving(mary.page)).toBeGreaterThan(SILENCE * 100);
+});
+
+test('someone put out of the group is hung up on at once', async ({ browser, request }) => {
+  const { all, groupId, post } = await phones(browser, request, 'Front door');
+  const [pat, mary] = all as [Phone, Phone];
+  await join(pat);
+  await join(mary);
+  for (const { page } of all) await expect.poll(() => connected(page)).toBe(1);
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await post(`/api/groups/${groupId}/members/${mary.memberId}/remove`, {}, pat.token);
+  for (const { page } of all) await expect.poll(() => page.evaluate(() => (window as any).pcs.map((pc: RTCPeerConnection) => pc.connectionState))).toEqual(['closed']);
+  expect(await mary.page.evaluate(() => (window as any).mics.map((t: MediaStreamTrack) => t.readyState))).toEqual(['ended']);
+  await expect(row(pat.page, 'Mary')).toHaveCount(0);
+});
+
+test('introductions that never arrive are made again', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Lost post', { names: ['Pat', 'Mary', 'Dave'] });
+  const [pat, mary, dave] = all as [Phone, Phone, Phone];
+  // Mary comes last, so she makes the introductions. Her first few never arrive.
+  let lost = 0;
+  await mary.page.route('**/talk/signal', (route) => (lost < 3 ? (lost++, route.abort()) : route.continue()));
+  for (const phone of [pat, dave, mary]) await join(phone);
+  await expect(row(mary.page, 'Pat')).toContainText('connecting');
+  for (const { page } of all) await expect.poll(() => connected(page), { timeout: 30_000 }).toBe(2);
+  expect(lost).toBe(3);
+});
+
+test('a line that goes dead mends itself', async ({ browser, request }) => {
+  const { all, post } = await phones(browser, request, 'Bad line', { names: ['Pat', 'Mary', 'Dave'] });
+  const [pat, mary, dave] = all as [Phone, Phone, Phone];
+  for (const phone of all) await join(phone);
+  for (const { page } of all) await expect.poll(() => connected(page)).toBe(2);
+  // Pat's end goes dead without a word, as when a phone moves from Wi-Fi to mobile. Then his live channel drops as well.
+  await pat.page.evaluate(() => { for (const pc of (window as any).pcs) pc.close(); });
+  const state = await (await request.get('/test/api/state')).json();
+  await post('/test/api/drop', { personId: state.people.filter((p: any) => p.name === 'Pat').at(-1).personId });
+  for (const { page } of all) await expect.poll(() => connected(page), { timeout: 60_000 }).toBe(2);
+  await dave.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  for (const { page } of [pat, mary]) await expect.poll(() => arriving(page)).toBeGreaterThan(SILENCE * 100);
+});
+
+test('it fits at the table on a small phone, whichever way the game shows its players', async ({ browser, request }) => {
+  const { all, deal } = await phones(browser, request, 'Tight squeeze', { names: ['Pat', 'Mary', 'Dave'] });
+  const [pat, mary] = all as [Phone, Phone];
+  await deal('one-hundred-and-ten');
+  const button = pat.page.getByRole('button', { name: 'Voice chat' });
+  const bar = () => pat.page.locator('.topbar').evaluate((e) => e.getBoundingClientRect().height);
+  await expect(button).toBeVisible();
+  expect(await bar(), 'the bar before joining').toBeLessThan(60);
+  for (const phone of [pat, mary]) await join(phone);
+  await axe(pat.page, 'the sheet at the table');
+  for (const { page } of [pat, mary]) await close(page);
+  await mary.page.getByRole('button', { name: 'Microphone off. Turn it on' }).click();
+  for (const game of ['one-hundred-and-ten', 'chase-the-ace', 'who-am-i', 'go-fish']) {
+    if (game !== 'one-hundred-and-ten') await deal(game);
+    const voices = pat.page.locator('.play .voice');
+    await expect(voices, game).toHaveCount(2);
+    await expect(pat.page.locator('.play .voice.speaking'), game).toHaveCount(1);
+    expect(await bar(), `${game}: the bar`).toBeLessThan(60);
+    expect(await fits(pat.page, game), `${game}: too tall`).toBeLessThanOrEqual(1);
+    const toggle = await pat.page.getByRole('button', { name: /^Microphone off/ }).boundingBox();
+    expect(Math.min(toggle!.width, toggle!.height), game).toBeGreaterThanOrEqual(44);
+    await axe(pat.page, `${game} in a voice chat`);
+    await pat.page.screenshot({ path: `${SHOTS}/voice-${game}.png` });
+  }
+});

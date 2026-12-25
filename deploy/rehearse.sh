@@ -73,10 +73,12 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=$INSIDE" -addext "s
 kubectl -n the-snug create secret tls the-snug-tls --key "$TMP/key" --cert "$TMP/crt" >/dev/null
 cp "$TMP/crt" "$CERT"
 rm -rf "$TMP"
+kubectl -n the-snug create secret generic relay --from-literal=secret=shared-with-the-relay >/dev/null
 install() {
   helm upgrade --install snug deploy/helm/the-snug -n the-snug \
     --set host="$HOST" --set ingress.tls.name="$INSIDE" --set image.repository=the-snug --set image.tag=rehearsal --set image.pullPolicy=Never \
-    --set "trustedProxies={$PODS,$OUTSIDE}" --set 'ingress.annotations.traefik\.ingress\.kubernetes\.io/router\.entrypoints=websecure' "$@" >/dev/null
+    --set "trustedProxies={$PODS,$OUTSIDE}" --set 'ingress.annotations.traefik\.ingress\.kubernetes\.io/router\.entrypoints=websecure' \
+    --set 'voiceChat.stun={stun:stun.example:3478}' --set 'voiceChat.relay.urls={turns:turn.example:443?transport=tcp}' --set voiceChat.relay.existingSecret=relay "$@" >/dev/null
   kubectl -n the-snug rollout status deploy/snug --timeout=3m >/dev/null || bad 'the game did not start'
 }
 install
@@ -104,6 +106,12 @@ sat=$(ask -c - -o /dev/null -H "$H" -H "Origin: https://$HOST" -H 'Content-Type:
 [ -n "$sat" ] || bad 'the owner could not sit down'
 me() { code -H "$H" -H "Cookie: snug=$sat" "https://$INSIDE:$PORT/api/me"; }
 same 'the owner sits down' "$(me)" 200
+tell() { ask -H "$H" -H "Cookie: snug=$sat" -H "Origin: https://$HOST" -H 'Content-Type: application/json' -d "$2" "https://$INSIDE:$PORT/api/groups$1"; }
+group=$(tell '' '{"name":"Family"}' | sed -E 's/.*"id":"([^"]+)".*/\1/')
+tell "/$group" '{"talk":true}' >/dev/null
+help=$(tell "/$group/talk" '{"join":true}')
+case $help in *shared-with-the-relay*) bad 'a phone was told the secret of the relay' ;; esac
+case $help in *'"stun:stun.example:3478"'*'"turns:turn.example:443?transport=tcp"'*'"credential":'*) ok 'a phone joining a voice chat is told what can help it' ;; *) bad "a phone joining a voice chat was told: $help" ;; esac
 # A WebSocket through Traefik: 101 is "yes, stay connected". curl then waits, so give it two seconds.
 up=$( (ask --http1.1 --max-time 2 -D - -o /dev/null -H "$H" -H "Origin: https://$HOST" -H "Cookie: snug=$sat" -H 'Connection: Upgrade' -H 'Upgrade: websocket' \
   -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlLXNudWctc2l4dGVlbg==' "https://$INSIDE:$PORT/live" 2>/dev/null || true) | awk 'NR == 1 { print $2 }')

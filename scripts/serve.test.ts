@@ -33,11 +33,11 @@ function serve(env: Record<string, string>) {
   return { child, exit, open, out: () => out };
 }
 
-const get = (port: number, path: string, method = 'GET', body?: string) => new Promise<{ status: number; body: string }>((done, fail) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers: { host: 'cards.example', origin: 'https://cards.example', 'x-forwarded-proto': 'https' } }, (res) => {
+const get = (port: number, path: string, method = 'GET', body?: string, cookie = '') => new Promise<{ status: number; body: string; cookie: string }>((done, fail) => {
+  const req = request({ host: '127.0.0.1', port, path, method, headers: { host: 'cards.example', origin: 'https://cards.example', 'x-forwarded-proto': 'https', cookie } }, (res) => {
     let text = '';
     res.on('data', (d) => (text += String(d)));
-    res.on('end', () => done({ status: res.statusCode!, body: text }));
+    res.on('end', () => done({ status: res.statusCode!, body: text, cookie: (res.headers['set-cookie']?.[0] ?? '').split(';')[0]! }));
   });
   req.on('error', fail);
   req.end(body);
@@ -53,6 +53,26 @@ describe('the production server', () => {
     }
   });
 
+  it('gives phones in a voice chat the helpers it was told of, and won’t start with ones it can’t use', async () => {
+    const env = { SNUG_DATA: mkdtempSync(join(tmpdir(), 'snug-serve-')), SNUG_URL: 'https://cards.example' };
+    for (const bad of [{ SNUG_STUN: 'https://stun.example' }, { SNUG_RELAY: 'turns:turn.example:443?transport=tcp' }] as Record<string, string>[]) {
+      const s = serve({ ...env, ...bad });
+      expect(await s.exit).toBe(1);
+      expect(s.out()).toMatch(/did not start/);
+    }
+    const s = serve({ ...env, SNUG_STUN: 'stun:one.example:3478, stun:two.example:3478', SNUG_RELAY: 'turns:turn.example:443?transport=tcp', SNUG_RELAY_SECRET: 'a secret for the test' });
+    const port = await s.open;
+    const secret = readFileSync(join(env.SNUG_DATA, 'owner-link'), 'utf8').trim().split('/').at(-1)!;
+    const cookie = (await get(port, `/api/invites/${secret}/sit`, 'POST', '{"device":"Phone","name":"Pat"}')).cookie;
+    const post = async (path: string, body: unknown) => JSON.parse((await get(port, path, 'POST', JSON.stringify(body), cookie)).body);
+    const { id } = await post('/api/groups', { name: 'Family' });
+    await post(`/api/groups/${id}`, { talk: true });
+    const { iceServers } = await post(`/api/groups/${id}/talk`, { join: true });
+    expect(iceServers[0]).toEqual({ urls: ['stun:one.example:3478', 'stun:two.example:3478'] });
+    expect(iceServers[1]).toEqual({ urls: ['turns:turn.example:443?transport=tcp'], username: expect.stringMatching(/^\d+:/), credential: expect.any(String) });
+    expect(JSON.stringify(iceServers) + s.out()).not.toContain('a secret for the test');
+  });
+
   it('keeps the owner link in a private file and out of the log, and stops cleanly', async () => {
     const data = mkdtempSync(join(tmpdir(), 'snug-serve-'));
     const env = { SNUG_DATA: data, SNUG_URL: 'https://cards.example' };
@@ -64,7 +84,7 @@ describe('the production server', () => {
     expect(statSync(file).mode & 0o077).toBe(0);
     const secret = link.split('/').at(-1)!;
     expect(s.out()).not.toContain(secret);
-    expect(await get(port, '/healthz')).toEqual({ status: 200, body: '{"ok":true}' });
+    expect(await get(port, '/healthz')).toMatchObject({ status: 200, body: '{"ok":true}' });
     expect((await get(port, '/test')).status).toBe(404);
     expect((await get(port, `/api/invites/${secret}/sit`, 'POST', '{"device":"Phone","name":"Pat"}')).status).toBe(200);
     s.child.kill('SIGTERM');

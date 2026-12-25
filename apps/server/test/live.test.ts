@@ -2,7 +2,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket } from 'ws';
 import { pretend } from '../src/core/index.ts';
 import { startLocal } from '../src/local/server.ts';
@@ -12,6 +12,7 @@ let running: Local[] = [];
 afterEach(async () => {
   for (const s of running) await s.close();
   running = [];
+  vi.useRealTimers();
 });
 
 async function start(web: string | null = null): Promise<Local> {
@@ -80,6 +81,40 @@ describe('the live channel', () => {
     expect(await c.closed).toBe(4003);
     expect((await api(s, null, 'GET', '/api/me')).status).toBe(401);
   }, 10_000);
+});
+
+describe('voice chat', () => {
+  it('passes introductions over the live channel, and notices by itself when a phone has gone quiet', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const s = await start();
+    const pat = await pretend.person(s.ports, 'Pat', { owner: true });
+    const mary = await pretend.person(s.ports, 'Mary');
+    const g = (await api(s, pat.token, 'POST', '/api/groups', { name: 'Family' })).body.id as string;
+    await pretend.addToGroup(s.ports, g, mary);
+    await api(s, pat.token, 'POST', `/api/groups/${g}`, { talk: true });
+    const phone = connect(s, pat.token);
+    await phone.ready;
+    const patIn = (await api(s, pat.token, 'POST', `/api/groups/${g}/talk`, { join: true })).body;
+    const maryIn = (await api(s, mary.token, 'POST', `/api/groups/${g}/talk`, { join: true })).body;
+    const signals = [{ try: 1, description: { type: 'offer', sdp: 'v=0' } }];
+    await api(s, mary.token, 'POST', `/api/groups/${g}/talk/signal`, { from: maryIn.id, to: patIn.id, signals });
+    await settle();
+    expect(phone.got.filter((m) => m.t === 'signal')).toEqual([{ t: 'signal', groupId: g, from: maryIn.id, to: patIn.id, signals }]);
+    expect(phone.got.filter((m) => m.t === 'talk').at(-1).people).toHaveLength(2);
+
+    s.clock.skip(2 * 60_000);
+    await api(s, pat.token, 'POST', `/api/groups/${g}/talk`, { id: patIn.id });
+    vi.advanceTimersByTime(10_000);
+    await settle();
+    expect(phone.got.filter((m) => m.t === 'talk').at(-1).people.map((p: any) => p.name)).toEqual(['Pat']);
+  });
+
+  it('lets this site use the microphone, and nobody use the camera', async () => {
+    const s = await start();
+    const policy = (await fetch(`http://127.0.0.1:${s.port}/`)).headers.get('permissions-policy');
+    expect(policy).toContain('microphone=(self)');
+    expect(policy).toContain('camera=()');
+  });
 });
 
 describe('the local web server', () => {

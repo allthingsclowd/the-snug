@@ -38,6 +38,8 @@ export function harness(start = Date.UTC(2026, 11, 24, 12, 0)) {
       at: async (key, time) => void due.set(key, time),
       cancel: async (key) => void due.delete(key),
     },
+    talking: new Map(),
+    iceServers: () => [],
   };
 
   async function call(token: string | null, method: string, path: string, body?: unknown, extra: Record<string, string> = {}) {
