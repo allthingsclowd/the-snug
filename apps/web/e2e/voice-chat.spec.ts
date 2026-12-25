@@ -416,6 +416,31 @@ test('someone put out of the group is hung up on at once', async ({ browser, req
   await expect(row(pat.page, 'Mary')).toHaveCount(0);
 });
 
+test('an answer that comes after being put out doesn’t bring anyone back', async ({ browser, request }) => {
+  const { all, groupId, post } = await phones(browser, request, 'Slow post');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  for (const { page } of all) await expect.poll(() => connected(page)).toBe(1);
+  // The answer to her tap was written while she was still in it, and comes last. Being told no after that takes a while too.
+  let arrive = () => {};
+  const held = new Promise<void>((done) => { arrive = done; });
+  let asked = 0;
+  await mary.page.route('**/talk', async (route) => {
+    const first = asked++ === 0;
+    const response = await route.fetch();
+    await (first ? held : new Promise((done) => setTimeout(done, 800)));
+    await route.fulfill({ response });
+  });
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await expect(row(pat.page, 'Mary')).toContainText('microphone on');
+  await post(`/api/groups/${groupId}/members/${mary.memberId}/remove`, {}, pat.token);
+  await expect(row(pat.page, 'Mary')).toHaveCount(0);
+  await expect.poll(() => connected(mary.page)).toBe(0);
+  arrive();
+  await expect.poll(() => mics(mary.page)).toEqual(['ended']);
+  expect(await made(mary.page), 'her phone doesn’t try to come back').toBe(1);
+});
+
 test('when it stops by itself, the phone says why, and is hung up on at once', async ({ browser, request }) => {
   const { all, groupId, post, deal } = await phones(browser, request, 'Two phones');
   const [pat, mary] = all as [Phone, Phone];

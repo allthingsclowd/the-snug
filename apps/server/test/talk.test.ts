@@ -162,6 +162,17 @@ describe('phones that come and go', () => {
     expect((await join(mary.token)).status).toBe(200);
   });
 
+  it('dates it later than anything said before, so that it can’t be taken for old news', async () => {
+    const { h, pat, mary, family, join, still, told } = await setup();
+    const { id } = (await join(mary.token)).body;
+    // All within the same moment.
+    const on = (await still(mary.token, id, { mic: true })).body;
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/remove`);
+    const last = (await told(mary.token))!;
+    expect(last.people).toEqual([]);
+    expect(last.at).toBeGreaterThan(on.at);
+  });
+
   it('puts someone out at once when they leave the group or are put out of it', async () => {
     for (const how of ['removed', 'left'] as const) {
       const { h, pat, mary, dave, family, join, still, told, names } = await setup();
