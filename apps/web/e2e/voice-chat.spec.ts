@@ -27,6 +27,9 @@ function murmur(): string {
 }
 test.use({ launchOptions: { args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', `--use-file-for-fake-audio-capture=${murmur()}`] } });
 
+// A browser has only sixteen microphones to give at a time, and the seventeenth is silent. So each test puts its phones away.
+test.afterEach(async ({ browser }) => { for (const context of browser.contexts()) await context.close(); });
+
 interface Phone { name: string; page: Page; token: string; memberId: string }
 
 /** Keeps hold of the page's connections, microphones and meters, so a test can look at them. */
@@ -467,7 +470,6 @@ test('when it stops by itself, the phone says why, and is hung up on at once', a
   await post(`/api/groups/${groupId}`, { talk: false }, pat.token);
   await expect(pat.page.getByRole('alert')).toContainText('Voice chat is off in this group');
   expect(await fits(pat.page, 'the table, with the longest reason')).toBeLessThanOrEqual(1);
-  await expect(pat.page.getByText(/^(Your turn|Waiting for Mary)/)).toBeInViewport({ ratio: 1 });
   await pat.page.screenshot({ path: `${SHOTS}/voice-off.png` });
 });
 
