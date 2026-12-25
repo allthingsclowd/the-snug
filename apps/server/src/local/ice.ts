@@ -17,10 +17,15 @@ export interface ConnectHelp {
 /** How long a phone may go on using a relay. Longer than a night's cards. */
 const LASTS = 12 * 3_600_000;
 
-const STUN = /^stuns?:[\w.-]+(:\d{1,5})?$/;
-const RELAY = /^turns?:[\w.-]+(:\d{1,5})?(\?transport=(udp|tcp))?$/;
+const STUN = /^stuns?:[\w.-]+(?::(?<port>\d+))?$/;
+const RELAY = /^turns?:[\w.-]+(?::(?<port>\d+))?(?:\?transport=(?:udp|tcp))?$/;
+/** A phone given one it can't use won't make any connection at all, even to a phone beside it. */
 const check = (urls: string[], shape: RegExp): string[] => {
-  for (const url of urls) if (!shape.test(url)) throw new Error(`Not an address phones can use: ${url}`);
+  for (const url of urls) {
+    const found = shape.exec(url);
+    const port = Number(found?.groups?.port ?? 3478);
+    if (!found || port < 1 || port > 65_535) throw new Error(`Not an address phones can use: ${url}`);
+  }
   return urls;
 };
 
