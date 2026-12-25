@@ -382,7 +382,14 @@ test('the table says who can hear you, wherever they are', async ({ browser, req
   await post(`/api/groups/${cousins}`, { talk: true }, pat.token);
   const { members } = await (await request.get(`/api/groups/${cousins}`, { headers: { authorization: `Bearer ${pat.token}` } })).json();
   const { id } = await post(`/api/groups/${cousins}/games`, { gameId: 'twenty-five', pace: 'live', seats: [members[0].memberId, 'gentle'] }, pat.token);
+  // Nor while that table is on its way, when the screen can't know yet whose it is.
+  let arrive = () => {};
+  const held = new Promise<void>((done) => { arrive = done; });
+  await pat.page.route(`**/api/games/${id}`, async (route) => { await held; await route.continue(); });
   await pat.page.goto(`/#/game/${id}`);
+  await expect(pat.page.getByRole('button', { name: 'Voice chat with Family, microphone on' })).toBeVisible();
+  arrive();
+  await expect(pat.page.getByRole('button', { name: 'Menu' })).toBeVisible();
   await pat.page.getByRole('button', { name: 'Voice chat with Family, microphone on' }).click();
   await expect(pat.page.getByRole('dialog', { name: 'Voice chat: Family' })).toBeVisible();
   await expect(row(pat.page, 'You')).toContainText('microphone on');
@@ -459,6 +466,28 @@ test('when it stops by itself, the phone says why, and is hung up on at once', a
   // And when the organiser turns voice chat off, whoever was in it is told.
   await post(`/api/groups/${groupId}`, { talk: false }, pat.token);
   await expect(pat.page.getByRole('alert')).toContainText('Voice chat is off in this group');
+  expect(await fits(pat.page, 'the table, with the longest reason')).toBeLessThanOrEqual(1);
+  await expect(pat.page.getByText(/^(Your turn|Waiting for Mary)/)).toBeInViewport({ ratio: 1 });
+  await pat.page.screenshot({ path: `${SHOTS}/voice-off.png` });
+});
+
+test('a phone that has left stays gone, whatever was still on its way', async ({ browser, request }) => {
+  const { all } = await phones(browser, request, 'Goodbye');
+  const [pat, mary] = all as [Phone, Phone];
+  for (const phone of all) await join(phone);
+  // Word of her microphone is still on its way when she leaves, and then it's lost.
+  let lose = () => {};
+  const held = new Promise<void>((done) => { lose = done; });
+  await mary.page.route('**/talk', async (route) => { await held; await route.abort(); }, { times: 1 });
+  await mary.page.getByRole('button', { name: 'Turn my microphone on' }).click();
+  await mary.page.getByRole('button', { name: 'Leave the voice chat' }).click();
+  await expect(row(pat.page, 'Mary')).toHaveCount(0);
+  let said = 0;
+  mary.page.on('request', (r) => { if (r.method() === 'POST' && r.url().endsWith('/talk')) said++; });
+  lose();
+  await mary.page.waitForTimeout(4000);
+  expect(said, 'nothing more is said after goodbye').toBe(0);
+  await expect(row(pat.page, 'Mary')).toHaveCount(0);
 });
 
 test('introductions that never arrive are made again', async ({ browser, request }) => {
