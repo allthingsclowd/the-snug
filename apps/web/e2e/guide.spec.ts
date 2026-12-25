@@ -12,6 +12,8 @@ for (const game of GAMES) {
     await page.goto('/#/solo');
     await page.getByRole('radio', { name: new RegExp(`^${game.name}`) }).check({ force: true });
     await page.getByRole('button', { name: 'Deal me in' }).click();
+    // Until it opens, the long page of games to choose from is still there.
+    await expect(page.locator('.coach')).toBeVisible();
     let pictures = 0;
     const next = page.getByRole('button', { name: 'Next', exact: true });
     for (let step = 1; ; step++) {

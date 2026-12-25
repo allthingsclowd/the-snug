@@ -118,18 +118,21 @@ export function RummyHand({ hand, melds, drawn, selected, onTap }: {
 
 // ---------- The pack and the pile ----------
 
-export function Piles({ pack, top, side, onPack, onPile }: {
+export function Piles({ pack, top, side, about, onPack, onPile }: {
   pack: number; top: Card | null; side?: boolean; onPack?: (() => void) | undefined; onPile?: (() => void) | undefined;
+  /** Which of the two the bubble talks about. */
+  about?: 'pack' | 'pile' | null | undefined;
 }) {
+  const [aboutPack, aboutPile] = [about === 'pack' || undefined, about === 'pile' || undefined];
   const face = top ? <CardFace key={top} card={top} /> : <span className="card rk-empty" />;
   return (
     <div className={`rk-piles${side ? ' side' : ''}`}>
       {onPack
-        ? <button type="button" className="rk-pile go" aria-label={`Take from the pack, ${pack} left`} onClick={onPack}><CardBack /><span className="rk-cap">{side ? pack : `Pack: ${pack}`}</span></button>
-        : <div className="rk-pile">{pack ? <CardBack /> : <span className="card rk-empty" />}<span className="rk-cap"><span className={side ? 'sr-only' : undefined}>Pack: </span>{pack}</span></div>}
+        ? <button type="button" className="rk-pile go" data-about={aboutPack} aria-label={`Take from the pack, ${pack} left`} onClick={onPack}><CardBack /><span className="rk-cap">{side ? pack : `Pack: ${pack}`}</span></button>
+        : <div className="rk-pile" data-about={aboutPack}>{pack ? <CardBack /> : <span className="card rk-empty" />}<span className="rk-cap"><span className={side ? 'sr-only' : undefined}>Pack: </span>{pack}</span></div>}
       {onPile && top
-        ? <button type="button" className="rk-pile go" aria-label={`Take the ${spoken(top)} from the pile`} onClick={onPile}>{face}{!side && <span className="rk-cap">Pile</span>}</button>
-        : <div className="rk-pile">{face}{!side && <span className="rk-cap">Pile</span>}</div>}
+        ? <button type="button" className="rk-pile go" data-about={aboutPile} aria-label={`Take the ${spoken(top)} from the pile`} onClick={onPile}>{face}{!side && <span className="rk-cap">Pile</span>}</button>
+        : <div className="rk-pile" data-about={aboutPile}>{face}{!side && <span className="rk-cap">Pile</span>}</div>}
     </div>
   );
 }
@@ -143,7 +146,7 @@ export interface SpreadGroup {
   label: string;
   /** A word or two above the cards. */
   caption?: string;
-  /** Cards to point out, such as the ones just added. */
+  /** Cards to point out, such as the ones just added: what the bubble talks about. */
   marked?: Card[];
   loose?: boolean;
 }
@@ -193,7 +196,7 @@ export function Spread({ groups, most = 76, children }: { groups: SpreadGroup[];
           {groups.map((g) => (
             <div key={g.key} className={`rk-meld${g.loose ? ' loose' : ''}`} role="group" aria-label={g.label}>
               {captions && <span className="rk-cap">{g.caption ?? ''}</span>}
-              <div className="rk-fan">{g.cards.map((c) => <span key={c} className={g.marked?.includes(c) ? 'marked' : undefined}><CardFace card={c} /></span>)}</div>
+              <div className="rk-fan">{g.cards.map((c) => <span key={c} className={g.marked?.includes(c) ? 'marked' : undefined} data-about={g.marked?.includes(c) || undefined}><CardFace card={c} /></span>)}</div>
             </div>
           ))}
           {children}

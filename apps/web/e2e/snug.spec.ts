@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { openSaved } from './family.ts';
+import { openSaved, overTheEdge, PHONES, pointsAt, settle } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -145,10 +145,11 @@ const say = { ace: 'say' };
 
 for (const { when, state, ask, take, leave, then } of [
   { when: 'you hold the ace', state: holdingTheAce(), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No', then: 'ace of clubs' },
-  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'I have the ace. Leave the turned-up card there', then: 'ace of clubs' },
+  { when: 'you hold the ace and must say so', state: holdingTheAce(say), ask: 'You have the ace. Take the four of clubs?', take: '4 of clubs', leave: 'No, and say I have the ace', then: 'ace of clubs' },
   { when: 'you turned up the ace', state: turningUpTheAce(), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No', then: 'king of clubs' },
-  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'Leave the ace there', then: 'king of clubs' },
+  { when: 'you turned up the ace and must answer', state: turningUpTheAce(say), ask: 'You turned up the ace of clubs. Take it?', take: 'ace of clubs', leave: 'No, leave it there', then: 'king of clubs' },
 ]) {
+  const mustSay = state.config.sayAce;
   test(`the game goes on whether you take the turned-up card or not, when ${when}`, async ({ page }) => {
     const hand = page.getByRole('region', { name: 'Your hand' });
     const button = (name: string) => page.getByRole('button', { name, exact: true });
@@ -159,7 +160,7 @@ for (const { when, state, ask, take, leave, then } of [
       await expect(button('Yes, take it')).toBeVisible();
       await expect(button(leave)).toBeVisible();
       // One way to say no, not two.
-      if (leave !== 'No') await expect(button('No')).toHaveCount(0);
+      if (mustSay) await expect(button('No')).toHaveCount(0);
     };
     /** Your go goes on: a card can be picked and played, and one from each of you lies there. */
     const playsOn = async (card: string) => {
@@ -169,14 +170,14 @@ for (const { when, state, ask, take, leave, then } of [
       await hand.getByRole('button', { name: card }).click();
       await page.getByRole('button', { name: /^Play the / }).click();
       await expect(hand.locator('button.card')).toHaveCount(4);
-      await expect(page.getByRole('group', { name: 'On the table' }).locator('.card')).toHaveCount(2);
+      await expect(page.getByRole('group', { name: 'On the table' }).locator('figure:not(.turned-up) .card')).toHaveCount(2);
     };
 
     await asked();
     await button('Yes, take it').click();
     await expect(button('Pick a card first')).toBeDisabled();
     await hand.getByRole('button', { name: '6 of hearts' }).click();
-    await page.getByRole('button', { name: /^Give up the six of hearts and take the / }).click();
+    await button('Give up the six of hearts').click();
     await expect(hand.getByRole('button', { name: take })).toBeVisible();
     await expect(hand.getByRole('button', { name: '6 of hearts' })).toHaveCount(0);
     await playsOn(take);
@@ -191,8 +192,8 @@ for (const { when, state, ask, take, leave, then } of [
     await button('Yes, take it').click();
     await hand.getByRole('button', { name: '6 of hearts' }).click();
     await expect(button(leave)).toHaveCount(0);
-    await button('Don’t take it').click();
-    if (leave !== 'No') await button(leave).click();
+    await button(mustSay ? 'Go back' : 'Don’t take it').click();
+    if (mustSay) await button(leave).click();
     await playsOn(then);
   });
 }
@@ -212,14 +213,27 @@ test('the turned-up card stays in sight until it is too late to take it', async 
   await expect(led).toBeVisible();
   await expect(turnedUp).toBeVisible();
 
-  // Once it's yours, it is in your hand and no longer on the table.
+  // Once it's yours it is in your hand, and everyone can see which card you took until you have played.
   await page.getByRole('button', { name: 'Yes, take it' }).click();
   await expect(turnedUp).toBeVisible();
   await hand.getByRole('button', { name: '6 of hearts' }).click();
-  await page.getByRole('button', { name: 'Give up the six of hearts and take the two of clubs' }).click();
+  await page.getByRole('button', { name: 'Give up the six of hearts', exact: true }).click();
   await expect(hand.getByRole('button', { name: '2 of clubs' })).toBeVisible();
   await expect(turnedUp).toHaveCount(0);
   await expect(led).toBeVisible();
+  const taken = table.getByRole('figure', { name: 'You took it' });
+  await expect(taken.getByRole('img', { name: '2 of clubs' })).toBeVisible();
+  // What the bubble says is about that card, not the five Biddy led.
+  await pointsAt(page, /You robbed: took the two of clubs/, taken);
+  await hand.getByRole('button', { name: '4 of clubs' }).click();
+  await page.getByRole('button', { name: 'Play the four of clubs' }).click();
+  await expect(table.getByRole('img', { name: '4 of clubs' })).toBeVisible();
+  await expect(taken).toHaveCount(0);
+
+  // Leaving it is about that card too.
+  await openSaved(page, 'twenty-five', { ...state, config: holdingTheAce(say).config }, ['You', 'Biddy (computer)']);
+  await page.getByRole('button', { name: 'No, and say I have the ace' }).click();
+  await pointsAt(page, /You have the ace of trumps, and left the two of clubs turned up/, table.getByRole('figure', { name: 'Turned up' }));
 
   // Left there, it stays until everyone has played.
   await openSaved(page, 'twenty-five', state, ['You', 'Biddy (computer)']);
@@ -245,6 +259,125 @@ test('the turned-up card stays in sight until it is too late to take it', async 
   expect(new Set(cards.map((c) => c.top)).size, 'in one row').toBe(1);
   for (const [i, c] of cards.entries()) expect(c.left, 'side by side').toBeGreaterThan(i ? cards[i - 1]!.right : felt.left);
   expect(cards[4]!.right, 'on the felt').toBeLessThan(felt.right);
+});
+
+test('on a small phone nothing about the turned-up card is off the screen, with up to ten at the table', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 });
+  const hand = page.getByRole('region', { name: 'Your hand' });
+  const names = ['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].map((n) => `${n} (computer)`);
+  const off: Record<string, string> = {};
+  for (const players of [2, 5, 6, 7, 10]) for (const options of [{}, say]) for (const last of [true, false]) {
+    const fits = async (step: string) => {
+      await settle(page);
+      const over = await page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(document.documentElement.scrollHeight - window.innerHeight)))));
+      const at = `${players} players, ${last ? 'last to play' : 'leading'}, ${options === say ? 'must say so, ' : ''}${step}`;
+      if (over > 1) off[at] = `${over}px too tall`;
+      const beyond = await overTheEdge(page);
+      if (beyond.length) off[`${at}, over the edge`] = beyond.join(', ');
+    };
+    const { state } = spoilFive.twentyFive.start({ players, options }, seededRng(1));
+    const trick = last ? (['5C', 'KH', '3S', 'QC', '10C', '4H', '8D', 'JC', '9C'] as Card[]).slice(0, players - 1).map((card, i) => ({ seat: i + 1, card })) : [];
+    const others = Array.from({ length: players - 1 }, (): Card[] => (last ? ['7D', '8S', '10D', '3H'] : ['7D', '8S', '10D', '3H', '2S']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: last ? 0 : players - 1, turn: 0, trumps: 'C', turnUp: '2C', trick, hands: [['AC', '4C', '9S', '9D', '6H'], ...others] }, ['You', ...names.slice(0, players - 1)]);
+    await expect(page.getByText('You have the ace. Take the two of clubs?')).toBeVisible();
+    await fits('asked');
+    await page.getByRole('button', { name: 'Yes, take it' }).click();
+    await fits('picking a card');
+    await hand.getByRole('button', { name: '6 of hearts' }).click();
+    await fits('one picked');
+    await page.getByRole('button', { name: /^Give up the six of hearts/ }).click();
+    await expect(page.locator('.bubble')).toContainText('You robbed');
+    await fits('taken');
+  }
+  expect(off).toEqual({});
+});
+
+test('every card stays on the table when somebody else takes the turned-up one, phone or tablet', async ({ page }) => {
+  await page.clock.install();
+  const off: Record<string, string> = {};
+  for (const [width, height] of [[375, 635], [820, 1180]] as const) for (const players of [2, 5, 6, 7, 10]) {
+    await page.setViewportSize({ width, height });
+    // You lead. Christopher dealt, turned up the ace, and plays last.
+    const names = ['You', ...['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].slice(0, players - 2), 'Christopher'].map((n, i) => (i ? `${n} (computer)` : n));
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(1));
+    const spades: Card[] = ['7S', '4S', '9S', 'QS', '10S', '8S', '6S', 'JS', '5S'];
+    const hands = Array.from({ length: players }, (_, i): Card[] => (i < players - 1 ? [spades[i]!, '7D', '8D', '10D', '3H'] : ['KC', '4C', '2S', '3S', '6H']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: players - 1, turn: 0, trumps: 'C', turnUp: 'AC', hands }, names);
+    await page.getByRole('region', { name: 'Your hand' }).getByRole('button', { name: '7 of spades' }).click();
+    await page.getByRole('button', { name: 'Play the seven of spades' }).click();
+    await expect(async () => {
+      await page.clock.runFor(900);
+      await expect(page.locator('.bubble')).toContainText('Christopher robbed', { timeout: 50 });
+    }).toPass({ intervals: [10] });
+    await settle(page);
+    const at = `${players} players, ${width} × ${height}`;
+    const beyond = await overTheEdge(page);
+    if (beyond.length) off[at] = beyond.join(', ');
+    const over = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, document.documentElement.scrollHeight - innerHeight]);
+    if (Math.max(...over) > 1) off[`${at}, the page`] = `${over[0]}px too wide, ${over[1]}px too tall`;
+  }
+  expect(off).toEqual({});
+});
+
+test('on a tablet everyone’s card is as big as there is room for, with a name under it', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const names = ['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac', 'Brid'];
+  for (const [players, least] of [[5, 100], [6, 80], [7, 100], [10, 90]] as const) {
+    const others = names.slice(0, players - 1);
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(1));
+    const trick = (['7S', '4S', '9S', 'QS', '10S', '4H', '8D', 'JD', '9D'] as Card[]).slice(0, players - 1).map((card, i) => ({ seat: i + 1, card }));
+    const hands = Array.from({ length: players }, (_, i): Card[] => (i ? ['7D', '8H', '10D', '3H'] : ['KS', '4C', '2S', '3S', '6H']));
+    await openSaved(page, 'twenty-five', { ...state, dealer: 0, turn: 0, trumps: 'C', turnUp: '9C', trick, hands }, ['You', ...others.map((n) => `${n} (computer)`)]);
+    await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+    await settle(page);
+    expect(await overTheEdge(page), `${players} players`).toEqual([]);
+    const widths = await page.locator('.trick .card').evaluateAll((all) => all.map((c) => (c as HTMLElement).offsetWidth));
+    expect(Math.min(...widths), `${players} players: ${widths}`).toBeGreaterThanOrEqual(least);
+    for (const name of others) expect((await page.locator('.trick').getByText(name, { exact: true }).boundingBox())!.width, `${name}’s name, with ${players} players`).toBeGreaterThan(20);
+  }
+});
+
+test('at One Hundred and Ten a tablet goes on showing what everyone bid, however many play', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 1180 });
+  const { state } = spoilFive.oneHundredAndTen.start({ players: 7, options: {} }, seededRng(1));
+  const hands = Array.from({ length: 7 }, (): Card[] => ['7D', '8S', '10D', '3H', 'KC']);
+  await openSaved(page, 'one-hundred-and-ten', { ...state, phase: 'play', dealer: 6, turn: 0, trumps: 'C', high: { seat: 0, amount: 20 }, bids: [20, 15, 'pass', 'pass', 'pass', 'pass', 'pass'], hands }, ['You', ...['Biddy', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus'].map((n) => `${n} (computer)`)]);
+  await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+  await expect(page.locator('.seat').filter({ hasText: 'Biddy' })).toContainText('bid 15');
+  await expect(page.locator('.seat .info').first()).toBeVisible();
+});
+
+test('a score such as -145 fits its tile on a small phone, however many play', async ({ page }) => {
+  await page.setViewportSize(PHONES.small);
+  const names = ['You', ...['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve'].map((n) => `${n} (computer)`)];
+  for (const players of [2, 5, 6, 7, 9]) {
+    const { state } = spoilFive.oneHundredAndTen.start({ players, options: {} }, seededRng(1));
+    await openSaved(page, 'one-hundred-and-ten', { ...state, scores: state.scores.map(() => -145) }, names.slice(0, players));
+    await expect(page.locator('.seat').getByText('-145')).toHaveCount(players);
+    expect(await overTheEdge(page), `${players} players`).toEqual([]);
+  }
+});
+
+test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 635 });
+  await page.clock.install();
+  const table = page.getByRole('group', { name: 'On the table' });
+  const names = ['You', ...['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve', 'Cormac'].map((n) => `${n} (computer)`)];
+  for (const players of [5, 6, 10]) {
+    // You lead, and one after another the others play.
+    const { state } = spoilFive.twentyFive.start({ players, options: {} }, seededRng(4));
+    await openSaved(page, 'twenty-five', { ...state, dealer: players - 1, turn: 0 }, names.slice(0, players));
+    const no = page.getByRole('button', { name: 'No', exact: true });
+    await expect(no.or(page.getByText('Your turn. Pick a card.'))).toBeVisible();
+    if (await no.isVisible()) await no.click();
+    await page.getByRole('region', { name: 'Your hand' }).locator('button.card').first().click();
+    await page.getByRole('button', { name: /^Play the / }).click();
+    // The last card wins the trick or loses it, and either way the bubble turns to the winner.
+    for (const name of names.slice(0, players - 1).map((n) => n.replace(' (computer)', ''))) {
+      await pointsAt(page, new RegExp(`^${name} (led|played)`), table.getByRole('figure', { name }));
+      await page.clock.runFor(2000);
+    }
+  }
 });
 
 test('a slow game nudges whoever’s go it is, the next day', async ({ browser, request }) => {

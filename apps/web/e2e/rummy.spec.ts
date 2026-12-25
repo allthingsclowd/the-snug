@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { rummy } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { carryOn } from './family.ts';
+import { carryOn, pointsAt } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 const PHONES = [['large', { width: 440, height: 760 }], ['small', { width: 375, height: 635 }]] as const;
@@ -151,6 +151,10 @@ for (const [slug, viewport] of PHONES) {
     await page.waitForTimeout(600);
     await page.screenshot({ path: `${SHOTS}/${slug}-Rummy-crowded-bubble.png` });
     expect(await tooBig(page), 'crowded, with something to say').toBe('');
+    await pointsAt(page, /You added the seven of hearts/, page.locator('.rk-spread').getByRole('img', { name: '7 of hearts' }));
+    await page.getByRole('button', { name: 'king of clubs' }).click();
+    await page.getByRole('button', { name: 'Throw away the king of clubs' }).click();
+    await pointsAt(page, /You threw away the king of clubs/, page.locator('.rk-piles').getByRole('img', { name: 'king of clubs' }));
     await setUp(6, '7H KC 2S', [], 'six-counted', 'shown');
     await setUp(2, 'KC KD QH QS 2S 2H 5S 8S 9S AC AD', runs('3C 4C 5C 6C 7C 8C 9C, 3D 4D 5D 6D, 7D 8D 9D 10D, 3H 4H 5H'), 'full-hand');
     await axe(page, 'a crowded table');

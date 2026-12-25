@@ -248,6 +248,10 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .chip-info { background: rgba(0, 0, 0, 0.28); border-radius: 999px; padding: 0.2rem 0.7rem; font-size: 0.82rem; }
 
 .since { min-height: 44px; padding: 0.2rem 0.8rem; font-size: 0.85rem; }
+.since + .bubble-spot { flex: none; padding: 0; }
+/* Who bid what is one line: a long name is cut short, never the bid. */
+.chip-info.high { flex: 1 1 6.5rem; min-width: 0; max-width: max-content; display: flex; gap: 0.3em; white-space: nowrap; }
+.chip-info.high .who { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 
 /* Players: small tiles, up to five across, so ten people still fit. */
 .seats { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
@@ -258,8 +262,20 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
   background: rgba(4, 25, 15, 0.45); border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.12);
 }
 .seat.turn { border-color: var(--gold); background: rgba(4, 25, 15, 0.75); box-shadow: 0 0 0 3px rgba(233, 191, 76, 0.45), 0 0 22px rgba(233, 191, 76, 0.45); }
-.seat .avatar { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--serif); font-size: 0.8rem; font-weight: 800; color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
+.seat .avatar, .trick .avatar { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--serif); font-size: 0.8rem; font-weight: 800; color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
 .seat .pts { font-size: 1rem; line-height: 1.2; color: var(--gold-hi); }
+@media (max-width: 699px) {
+  /* A score such as -45 or 105 needs the room, with five or more at a table of tricks. */
+  .table:has(.trick) .seats:has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
+  .table:has(.trick) .seats:has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+  .seats:has(> :nth-child(5)) .pts.long { font-size: 0.85rem; }
+  /* Six of them sit in one row. */
+  .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat { flex: 1 1 0; min-width: 0; padding-inline: 0; }
+  .table:has(.trick) .seats:has(> :last-child:nth-child(6)) .avatar { display: none; }
+  .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat:not(:has(.talk-mark)) .pts { grid-column: 1 / -1; text-align: center; }
+  /* With two rows of them, there's room for what each bid only while it's news. */
+  .table:has(.trick.many:not([data-phase='bid'])) .seat .info { display: none; }
+}
 .seat .nm, .seat .info { grid-column: 1 / -1; text-align: center; line-height: 1.25; }
 .seat .nm { font-size: 0.78rem; font-weight: 800; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .seat .info { font-size: 0.75rem; color: #e3ecdf; }
@@ -269,17 +285,56 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 @media (min-width: 700px) { .play .table { --tw: min(6rem, 12dvh); } }
 /* The cards on the table shrink to the height that is left, so the game never outgrows the screen. */
 .middle { flex: 1; container-type: size; min-height: max(0px, calc(var(--least, 5rem) - var(--squeeze, 0px))); display: flex; flex-direction: column; }
-.play .trick { --cw: min(var(--tw), calc((100cqh - 1.9rem - var(--spot, 0rem)) / 1.42)); }
-.play .trick.many { --cw: min(3.4rem, 13vw, calc((50cqh - 1.8rem - var(--spot, 0rem) / 2) / 1.42)); }
+.play .trick { --cw: min(var(--tw), calc((100cqh - 1.6rem - var(--spot, 0rem)) / 1.42)); }
 .play .trick .card { --w: var(--cw); }
-/* Up to five cards lie in one row, however long the names under them. */
-.play .trick:not(.many) { flex-wrap: nowrap; }
-.play .trick:not(.many) figure { min-width: var(--cw); }
-.play .trick:not(.many) figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.play .trick .turned-up { flex-shrink: 0; }
-/* "Turned up" is wider than a card on a phone, so with four beside it the cards give a little. */
-@media (max-width: 699px) { .play .trick:not(.many):has(.turned-up):has(figure:nth-child(5)) { --tw: min(4.4rem, 14.3vw, 11dvh); } }
+/* The cards left over from the deal are only for show, so they go when there's no room for them. */
+@container (max-height: 4rem) { .play .trick > .card.back { display: none; } }
+.trick .avatar { display: none; }
+/* The cards lie in one row, and only the longest names are cut. With very large text they take the rows they need. */
+@container (min-width: 14rem) {
+  .play .trick { flex-wrap: nowrap; }
+  .play .trick figure { flex: 1 1 0; min-width: var(--cw); max-width: max-content; }
+  .play .trick figcaption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .play .trick figure.turned-up { flex: none; }
+}
+/* On anything wider than a phone they are as big as leaves room for everyone's: in one row, or in two for more than six. */
+@container (min-width: 30rem) {
+  .play .trick {
+    --one-row: min(var(--tw), calc((100cqh - 1.9rem - var(--spot, 0rem)) / 1.42), calc(100cqw / var(--most) - 0.5rem));
+    --cw: var(--one-row);
+  }
+  .play .trick.many {
+    flex-wrap: wrap;
+    --cw: max(var(--one-row), min(var(--tw), calc((50cqh - 2rem - var(--spot, 0rem) / 2) / 1.42), calc(200cqw / (var(--most) + 1) - 0.5rem)));
+  }
+}
+/* On a phone, more than six lie over one another's edges, as many as ten of them, and an initial stands in for the name. */
+@container (min-width: 14rem) and (max-width: 29.99rem) {
+  .play .trick.many { gap: 0; --cw: min(3.4rem, 13vw, calc((100cqh - 1.75rem - var(--spot, 0rem)) / 1.42)); }
+  .play .trick.many figure:not(.turned-up) { flex: 0 1 calc(var(--cw) + 0.5rem); min-width: 0; }
+  .play .trick.many figure:last-child:not(.turned-up) { flex-shrink: 0; }
+  .play .trick.many .won { position: relative; z-index: 1; }
+  .play .trick.many .turned-up { margin-right: 0.4rem; }
+  /* Straight, so every number shows. */
+  .play .trick.many .card { transform: none; }
+  .play .trick.many figcaption { display: grid; place-items: center; overflow: visible; }
+  .play .trick.many .avatar { display: grid; }
+  .play .trick.many .who { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); }
+}
+/* On a phone, five beside the wide words "Turned up", or any six, are a little smaller, and lie closer. */
+@media (max-width: 699px) {
+  .play .trick:has(> .turned-up ~ :last-child:nth-child(5)) { --tw: min(4.4rem, 14.3vw, 11dvh); }
+  .play .trick:has(> :last-child:nth-child(6)) { --tw: min(4.4rem, 11.4vw, 11dvh); }
+  .play .trick:not(.many):has(> :nth-child(6)) { column-gap: 0.25rem; }
+}
 .trick:has(+ .last-spot) { --spot: 2.2rem; }
+/* When the cards on the table would be too small to read, your own give up a little, and then the last trick goes: see useFit. */
+.play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand .card { --w: max(44px, 8.5dvh); }
+.play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand.many .card { --w: max(44px, 7.5dvh); }
+.play:is([data-tight='1'], [data-tight='2']) .maid-you .kin-hand { --tall: 14dvh; }
+.play[data-tight='2']:has(.trick) .hand .card { --w: max(44px, 7.5dvh); }
+.play[data-tight='2'] .trick { --spot: 0rem; }
+.play[data-tight='2'] .last-spot { display: none; }
 .carry { flex-wrap: nowrap; }
 .carry .carry-on { flex: 1; }
 /* The last trick, small, under the one being played. */
@@ -303,7 +358,9 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 /* A cartoon speech bubble, its tail at the card it talks about; gold when someone wins the trick. */
 .bubble-spot { flex: 1; min-width: 0; padding-top: 0.6rem; }
 .bubble {
-  --fill: #fffdf5; position: relative; padding: 0.4rem 0.9rem; width: fit-content; max-width: min(32rem, 100%); min-width: min(17rem, 60vw); margin: 0 auto;
+  /* Wide enough for the tail to reach its card, however few the words. */
+  --reach: calc(2 * max(var(--off, 0px), -1 * var(--off, 0px)) + 60px);
+  --fill: #fffdf5; position: relative; padding: 0.4rem 0.9rem; width: fit-content; max-width: min(32rem, 100%); min-width: min(100%, max(min(17rem, 60vw), var(--reach))); margin: 0 auto;
   background: var(--fill); color: var(--ink); border: 3px solid var(--ink); border-radius: 22px; box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.35);
   font-family: var(--serif); font-weight: 600; line-height: 1.25; text-align: center;
   display: flex; align-items: center; justify-content: center; gap: 0.6rem;
@@ -312,7 +369,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .bubble p { margin: 0; }
 .bubble::before {
   content: ''; position: absolute; top: -11px; width: 16px; height: 16px;
-  left: clamp(20px, calc(50% - 8px + var(--at) * (var(--tw) + 0.5rem)), calc(100% - 38px));
+  left: clamp(20px, calc(50% - 8px + var(--off, 0px)), calc(100% - 38px));
   background: var(--fill); border: solid var(--ink); border-width: 3px 0 0 3px; transform: rotate(45deg);
 }
 .bubble.won { --fill: #ffe08a; }
@@ -331,13 +388,20 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .play .hand.many { max-width: calc(5 * min(4.2rem, 9.5dvh) + 5 * var(--gap)); margin-inline: auto; }
 .actions { display: flex; flex-direction: column; justify-content: center; gap: 0.4rem; align-items: stretch; max-width: 34rem; min-height: calc(var(--tap) + 6px); margin: 0 auto; }
 .actions p { margin: 0; }
+/* A full table on the smallest phone: a little less is said, a little smaller. */
+@media (max-height: 650px) {
+  .table:has(.trick.many) .bubble, .table:has(.trick.many) .win { font-size: 0.92rem; }
+  .play:has(.trick.many) .spare-line { display: none; }
+}
 .actions .row { justify-content: center; }
 .actions .row button { min-height: 48px; padding-inline: 0.9rem; }
 .actions-more { display: flex; flex-direction: column; gap: 0.4rem; max-width: 34rem; margin: 0 auto; }
 .actions-more p { margin: 0; }
 .actions-more .prompt { min-height: calc(var(--tap) + 6px); display: grid; place-content: center; }
 .actions:empty { display: none; }
-.rob > .row { margin-top: 0.4rem; }
+/* Side by side, so both ways to answer are on the screen. The longer one takes two lines. */
+.rob > .row { margin-top: 0.4rem; flex-wrap: nowrap; }
+.rob > .row button { flex: 1 1 0; max-width: max-content; }
 .prompt { text-align: center; font-family: var(--serif); font-size: 1.2rem; font-weight: 600; }
 .why { background: var(--paper); color: var(--ink); border-radius: 14px; padding: 0.7rem 0.9rem; border-left: 6px solid var(--gold); }
 
@@ -582,6 +646,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .play .shed-rows.rows-2 .card { --w: var(--rw); }
 .shed-rows.rows-2 .shed-hand + .shed-hand { position: relative; margin-top: calc(var(--rw) * -0.42); }
 .shed-hand .shed-stack { position: relative; display: block; }
+.shed-hand .shed-stack > .card { display: block; }
 .shed-hand .shed-pick, .shed-hand .shed-pick:hover { display: block; position: relative; min-height: 0; padding: 0; border: 0; background: none; box-shadow: none; border-radius: 8px; transition: transform 0.14s; }
 .shed-hand .shed-pick .card { display: block; }
 .shed-hand .several .shed-pick .card { box-shadow: 3px -3px 0 -1px #fffaf0, 3px -3px 0 0 #a8986c, 0 3px 0 rgba(0, 0, 0, 0.18), 0 6px 14px rgba(0, 0, 0, 0.35); }
@@ -961,7 +1026,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 
 .kl-below { width: 100%; max-width: 34rem; margin: 0 auto; }
 .kl-say { display: flex; align-items: center; justify-content: center; gap: 0.5rem; height: 3.1rem; margin-bottom: 0.4rem; }
-.kl-say .bubble { --at: 0; --tw: 0rem; flex: 0 1 auto; min-width: 0; padding: 0.15rem 0.8rem; font-size: 0.86rem; line-height: 1.2; min-height: 2.2rem; }
+.kl-say .bubble { flex: 0 1 auto; min-width: 0; padding: 0.15rem 0.8rem; font-size: 0.86rem; line-height: 1.2; min-height: 2.2rem; }
 .kl-say .bubble::before { top: -9px; width: 12px; height: 12px; }
 .kl-say button { flex: none; min-height: 48px; padding: 0.2rem 0.9rem; font-size: 0.95rem; }
 .kl-buttons { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: 0.5rem; padding: 0 0.2rem 4px; }
@@ -1029,7 +1094,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 /* Naming .seats too outdoes Rummy's rule for six players, which gives the score a whole row. */
 .play .seats .seat:has(.talk-mark) .pts { grid-column: 2; font-size: var(--score, 1rem); }
 /* Both are smaller where a long score has little room: four figures of chips from five players up, and three figures with six in a row. */
-.play :is(.table:has(.pontoon-spots, .holdem-mid) .seats:has(> :nth-child(5)), .table:has(.switch-table, .rk-piles, .rk-count) .seats:has(> :nth-child(6))) .seat:has(.talk-mark) { --mark: 1.05rem; --score: 0.8rem; column-gap: 0.1rem; }
+.play :is(.table:has(.pontoon-spots, .holdem-mid) .seats:has(> :nth-child(5)), .table:has(.switch-table, .rk-piles, .rk-count) .seats:has(> :nth-child(6)), .table:has(.trick) .seats:has(> :last-child:nth-child(6))) .seat:has(.talk-mark) { --mark: 1.05rem; --score: 0.8rem; column-gap: 0.1rem; }
 /* So is the one in the corner of a note on somebody's forehead. */
 .play li:has(.wai-note) .talk-mark { width: 1.1rem; top: -0.35rem; right: -0.2rem; }
 
