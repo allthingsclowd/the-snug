@@ -138,5 +138,7 @@ export async function someone(browser: Browser, request: APIRequestContext, pack
   await lookOn(page, pack);
   await page.goto(url);
   await page.waitForURL(/#\/(g\/|groups|$)/);
+  // Until a font arrives, another stands in for it, and that one may be too wide.
+  await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load())));
   return page;
 }

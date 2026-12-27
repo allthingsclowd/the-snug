@@ -7,7 +7,8 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { openSaved, overTheEdge, PHONES, pointsAt, settle } from './family.ts';
+import { looks, openSaved, overTheEdge, pointsAt, settle } from './family.ts';
+import { House, someone } from './house.ts';
 
 const SHOTS = 'test-results/screens';
 
@@ -347,15 +348,38 @@ test('at One Hundred and Ten a tablet goes on showing what everyone bid, however
   await expect(page.locator('.seat .info').first()).toBeVisible();
 });
 
-test('a score such as -145 fits its tile on a small phone, however many play', async ({ page }) => {
-  await page.setViewportSize(PHONES.small);
-  const names = ['You', ...['Biddy', 'Christopher', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Seamus', 'Maeve'].map((n) => `${n} (computer)`)];
-  for (const players of [2, 5, 6, 7, 9]) {
-    const { state } = spoilFive.oneHundredAndTen.start({ players, options: {} }, seededRng(1));
-    await openSaved(page, 'one-hundred-and-ten', { ...state, scores: state.scores.map(() => -145) }, names.slice(0, players));
-    await expect(page.locator('.seat').getByText('-145')).toHaveCount(players);
-    expect(await overTheEdge(page), `${players} players`).toEqual([]);
+test('a score such as -145 fits its tile on a small phone, however many play, and still does when the game is over', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  for (const players of [2, 5, 6, 7, 9]) for (const score of [-60, -145]) for (const end of [{}, { phase: 'over' }]) {
+    const house = new House({ gameId: 'one-hundred-and-ten', players, options: {}, seed: 1, arrange: (s) => ({ ...s, scores: s.scores.map(() => score), ...end }) });
+    await house.open(page);
+    await expect(page.locator('.seat').getByText(String(score))).toHaveCount(players);
+    await expect(page.getByRole('button', { name: 'Back to the group' })).toHaveCount(house.over ? 1 : 0);
+    expect(await overTheEdge(page), `${players} players${house.over ? ', at the end' : ''}`).toEqual([]);
   }
+  await page.context().close();
+});
+
+test('a full table fits every phone, and your cards hold still while a trick is played', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  for (const [width, height] of [[360, 640], [360, 720], [360, 780], [375, 750], [390, 664], [390, 745], [430, 830]] as const) for (const players of [9, 10]) {
+    await page.setViewportSize({ width, height });
+    const house = new House({ gameId: 'twenty-five', players, options: {}, seed: 3 });
+    await house.open(page);
+    const when = `${players} players at ${width} by ${height}`;
+    for (let trick = 1; trick <= 2; trick++) {
+      await page.getByRole('region', { name: 'Your hand' }).locator('button.card:not(.dim)').first().click();
+      await looks(page);
+      await page.getByRole('button', { name: /^(No, p|P)lay the / }).click();
+      await house.shown(page);
+      const seen = await looks(page);
+      expect(Math.max(...seen.map((l) => l.tall)), `${when}: how far the page goes beyond the screen`).toBeLessThanOrEqual(1);
+      expect(Math.min(...seen.map((l) => l.narrowest)), `${when}: the narrowest card`).toBeGreaterThanOrEqual(24);
+      const yours = seen.map((l) => l.yours);
+      expect(Math.max(...yours) - Math.min(...yours), `${when}: how much your cards change size, in trick ${trick}: ${yours.join(' ')}`).toBeLessThan(5);
+    }
+  }
+  await page.context().close();
 });
 
 test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {

@@ -59,6 +59,8 @@ export interface Look {
   wide: number;
   /** The width of the narrowest card on the table. */
   narrowest: number;
+  /** The width of your own cards. */
+  yours: number;
   /** What is cut short, or over the edge of the table: cards, the words under the turned-up one, and the players' tiles. */
   beyond: string[];
   /** What the bubble says, where its tail is across the screen, and from where to where the cards it names lie. */
@@ -81,6 +83,7 @@ const lookNow = (pack: Spoken[]): Look => {
     tall: scrollHeight - innerHeight,
     wide: scrollWidth - innerWidth,
     narrowest: Math.min(999, ...all('.middle .card').map((c) => c.offsetWidth).filter((w) => w > 0)),
+    yours: document.querySelector<HTMLElement>('.your-hand .card')?.offsetWidth ?? 0,
     beyond: all('.trick figure, .seat, .turned-up figcaption').filter((e) => {
       const r = e.getBoundingClientRect();
       return r.left < felt.left || r.right > felt.right || (e.tagName !== 'FIGURE' && e.scrollWidth > e.clientWidth + 1);

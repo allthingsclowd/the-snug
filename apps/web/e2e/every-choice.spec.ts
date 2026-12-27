@@ -280,6 +280,8 @@ for (const { id, name } of GAMES) {
         if (house.sent.length > before) moves = i;
         expect(i - moves, `nothing came of the last ${PATIENCE} presses: ${stuck}`).toBeLessThan(PATIENCE);
       }
+      await house.shown(page);
+      await noteFaults(page, wrong, `${table.players} players, at the end`);
       expect(house.refused, `refused, after ${pressed.slice(-6).join(' → ')}`).toEqual([]);
     }
     expect(problems).toEqual([]);
