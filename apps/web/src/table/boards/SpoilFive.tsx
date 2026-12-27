@@ -173,7 +173,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
             <div className="row">
               <button type="button" className="primary" onClick={() => { setRobAsked('pick'); setSelected([]); }}>Yes, take it</button>
               {mustSay
-                ? <button type="button" disabled={busy} onClick={() => send({ t: 'keep' })}>{aceUp ? 'No, leave it there' : 'No, and say I have the ace'}</button>
+                ? <button type="button" disabled={busy} onClick={() => { setSelected([]); send({ t: 'keep' }); }}>{aceUp ? 'No, leave it there' : 'No, and say I have the ace'}</button>
                 : chosen && playable.has(chosen)
                   ? <button type="button" disabled={busy} onClick={() => send({ t: 'play', card: chosen })}>No, play {the(chosen)}</button>
                   : <button type="button" onClick={() => setRobAsked('no')}>No</button>}

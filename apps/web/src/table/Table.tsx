@@ -126,28 +126,44 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
     setQueue((q) => [...q, ...fresh]);
   }, []);
 
+  /** This step is on the screen now, and so no longer one you missed. */
+  const showing = (step: number) => {
+    setSeq(step);
+    shownSeq.current = step;
+    source.seen?.(step);
+  };
+
   /**
-   * A full reload replaces the table, for a first look or after a dropped connection. A light one only refreshes who
-   * is at the table, and leaves frames that are still playing alone.
+   * The table as it stands. In full, it replaces the one on show, for a first look or after a dropped connection.
+   * Otherwise it only refreshes who is at the table. Either way, if all that has happened is here already and still
+   * playing, it goes on playing.
    */
+  const take = (t: TableData, full: boolean) => {
+    const playing = t.seq === newest.current && t.seq > shownSeq.current;
+    const jump = (full && !playing) || t.seq > newest.current;
+    // Not what is still to be played, nor what was played while this was on its way.
+    const missed = jump ? t.recent.filter((r) => r.seq > shownSeq.current) : [];
+    // With nothing new, what you came back to is still there to read.
+    setData((d) => ({ ...t, recent: missed.length ? missed : d?.recent ?? [] }));
+    if (!jump) return;
+    // The table has moved on without you: the last words here are about cards that have gone.
+    if (t.seq !== shownSeq.current) setFacts([]);
+    setView(t.view);
+    showing(t.seq);
+    setQueue([]);
+    newest.current = t.seq;
+    holdUntil.current = Date.now() + holdFor(BOARDS[t.gameId], t.view, slower);
+    if (t.opening) enqueue(t.opening);
+  };
+
   const reload = useCallback(async (full = true) => {
     try {
-      const t = await source.load();
+      let t = await source.load();
+      // Somebody played while that was on its way. Behind twice means the server went back, and then it is right.
+      if (full && !source.solo && t.seq < newest.current) t = await source.load();
       onLoaded?.(t);
-      // A light look may find nothing new, but what you came back to is still there to read.
-      setData((d) => (d && !t.recent.length ? { ...t, recent: d.recent } : t));
       setError(null);
-      if (full || (t.seq > newest.current)) {
-        // The table has moved on without you: the last words here are about cards that have gone.
-        if (t.seq !== shownSeq.current) setFacts([]);
-        setView(t.view);
-        setSeq(t.seq);
-        setQueue([]);
-        newest.current = t.seq;
-        shownSeq.current = t.seq;
-        holdUntil.current = Date.now() + holdFor(BOARDS[t.gameId], t.view, slower);
-        if (t.opening) enqueue(t.opening);
-      }
+      take(t, full);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) setGone(true);
       else setError((e as Error).message);
@@ -176,10 +192,9 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
     const [frame, ...rest] = queue;
     const board = data ? BOARDS[data.gameId] : undefined;
     const show = () => {
-      shownSeq.current = frame!.seq;
       holdUntil.current = Date.now() + Math.max(holdFor(board, frame!.view, slower), rest[0]?.view.phase === 'over' && !board?.holdMs ? hold('won', slower) : 0);
       setView(frame!.view);
-      setSeq(frame!.seq);
+      showing(frame!.seq);
       if (frame!.facts.length) setFacts(frame!.facts);
       setLine(frame!.line);
       // Not `rest`: a move that came in since this was drawn would be lost, and the table would wait for it for ever.
@@ -218,12 +233,8 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
     holdUntil.current = 0;
     try {
       const res = await source.move(seq, move);
-      if (res.stale && res.table) {
-        setData(res.table);
-        setView(res.table.view);
-        setSeq(res.table.seq);
-        newest.current = Math.max(newest.current, res.table.seq);
-      } else {
+      if (res.stale && res.table) take(res.table, false);
+      else {
         setData((d) => d && { ...d, recent: [] });
         enqueue(res.frames);
       }
