@@ -929,11 +929,11 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .holdem-mid .pot strong { color: var(--gold-hi); }
 .holdem-mid .pot .parts { font-family: var(--sans); font-size: 0.85rem; }
 .holdem-mid .shared { display: flex; justify-content: center; gap: 0.35rem; --w: min(4.4rem, calc((100cqw - 2rem) / 5), calc((100cqh - 2.6rem) / 1.42)); }
-.holdem-mid.showing .shared { --w: min(4rem, calc((100cqw - 2rem) / 5), calc((100cqh - 4.6rem) / 2.7)); }
+.holdem-mid.showing .shared { --w: min(4rem, calc((100cqw - 2rem) / 5), calc((100cqh - var(--words, 4.6rem)) / 2.7)); }
 .holdem-mid .shared > span { width: var(--w); height: calc(var(--w) * 1.42); transition: transform 0.2s; }
 .holdem-mid .shared .card { --w: inherit; animation: put-down 0.45s cubic-bezier(0.2, 0.8, 0.3, 1); }
 .holdem-mid .space { border: 2px dashed rgba(248, 240, 220, 0.3); border-radius: 8px; }
-.holdem-mid .others { display: flex; justify-content: center; gap: 0.4rem; max-width: 100%; --w: min(4rem, calc((100cqh - 4.6rem) / 2.7), calc((100cqw / var(--up) - 0.5rem) / 1.6)); }
+.holdem-mid .others { display: flex; justify-content: center; gap: 0.4rem; max-width: 100%; --w: min(4rem, calc((100cqh - var(--words, 4.6rem)) / 2.7), calc((100cqw / var(--up) - 0.5rem) / 1.6)); }
 .holdem-mid .others .card { --w: inherit; }
 .holdem-mid .others figure { margin: 0; min-width: 0; text-align: center; }
 .holdem-mid .fan-row > span + span { margin-left: calc(var(--w) * -0.42); }
@@ -970,6 +970,11 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
   .play:has(.pontoon-spots, .holdem-mid) .bubble { font-size: 0.92rem; padding-block: 0.25rem; }
   .play:has(.pontoon-spots, .holdem-mid) .actions-more .prompt { min-height: 2.2rem; }
   .play:has(.pontoon-spots, .holdem-mid):has(.seat:nth-child(6)) .own .card { --w: min(3rem, 8dvh); }
+  /* Very little room (see useFit), such as when a side pot is shared: there's a lot to say, and hands are face up. */
+  .play:is([data-tight='1'], [data-tight='2']):has(.holdem-mid) .bubble { font-size: 0.85rem; line-height: 1.25; }
+  .play:is([data-tight='1'], [data-tight='2']) .holdem-mid { --words: 3.9rem; }
+  .play:is([data-tight='1'], [data-tight='2']) .holdem-mid .pot { font-size: 1.1rem; line-height: 1.15; }
+  .play:is([data-tight='1'], [data-tight='2']):has(.holdem-mid):has(.seat:nth-child(6)) .own .card { --w: max(40px, 6.5dvh); }
 }
 @media (max-height: 700px) {
   .play:has(.pontoon-spots, .holdem-mid):has(.seat:nth-child(6)) .status-line { display: none; }
