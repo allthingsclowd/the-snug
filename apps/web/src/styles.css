@@ -267,7 +267,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 @media (max-width: 699px) {
   /* A score such as -45 or 105 needs the room, with five or more at the table. */
   .seats:has(.pts):has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
-  .seats:has(.pts):has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+  .seats:has(.pts):has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; }
   .seats:has(> :nth-child(5)) .pts.long { font-size: 0.85rem; }
   /* Six of them sit in one row. */
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat { flex: 1 1 0; min-width: 0; padding-inline: 0; }
