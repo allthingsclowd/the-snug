@@ -382,6 +382,18 @@ test('a full table fits every phone, and your cards hold still while a trick is 
   await page.context().close();
 });
 
+test('two quick taps on “No, and say I have the ace” say it once, and play nothing', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  const house = new House({ gameId: 'twenty-five', players: 2, options: say, seed: 1, arrange: () => holdingTheAce(say) });
+  await house.open(page);
+  await page.getByRole('region', { name: 'Your hand' }).locator('button.card:not(.dim)').first().click();
+  await page.getByRole('button', { name: 'No, and say I have the ace' }).dblclick({ delay: 40 });
+  await house.shown(page);
+  await expect(page.getByText('Your turn. Pick a card.')).toBeVisible();
+  expect(house.sent).toEqual([{ t: 'keep' }]);
+  await page.context().close();
+});
+
 test('the bubble points at the card it talks about, wherever it lies', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 635 });
   await page.clock.install();
