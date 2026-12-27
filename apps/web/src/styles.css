@@ -257,7 +257,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .seats { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 0.3rem; }
 .seat {
   position: relative;
-  flex: 0 1 calc(100% / var(--across) - 0.3rem); max-width: 9rem; min-width: min(3.2rem, 100%); padding: 0.25rem 0.2rem;
+  flex: 0 1 calc(100% / var(--across) - 0.3rem); max-width: 9rem; min-width: min(2.7rem, 100%); padding: 0.25rem 0.2rem;
   display: grid; grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 0 0.25rem;
   background: rgba(4, 25, 15, 0.45); border-radius: 14px; border: 2px solid rgba(255, 255, 255, 0.12);
 }
@@ -265,9 +265,9 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .seat .avatar, .trick .avatar { width: 1.4rem; height: 1.4rem; border-radius: 50%; display: grid; place-items: center; font-family: var(--serif); font-size: 0.8rem; font-weight: 800; color: #fff; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.7); }
 .seat .pts { font-size: 1rem; line-height: 1.2; color: var(--gold-hi); }
 @media (max-width: 699px) {
-  /* A score such as -45 or 105 needs the room, with five or more at a table of tricks. */
-  .table:has(.trick) .seats:has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
-  .table:has(.trick) .seats:has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
+  /* A score such as -45 or 105 needs the room, with five or more at the table. */
+  .seats:has(.pts):has(> :nth-child(5)) > .seat { column-gap: 0.1rem; }
+  .seats:has(.pts):has(> :nth-child(5)) .avatar { width: 1.2rem; height: 1.2rem; font-size: 0.72rem; }
   .seats:has(> :nth-child(5)) .pts.long { font-size: 0.85rem; }
   /* Six of them sit in one row. */
   .table:has(.trick) .seats:has(> :last-child:nth-child(6)) > .seat { flex: 1 1 0; min-width: 0; padding-inline: 0; }
@@ -332,6 +332,8 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand .card { --w: max(44px, 8.5dvh); }
 .play:is([data-tight='1'], [data-tight='2']):has(.trick) .hand.many .card { --w: max(44px, 7.5dvh); }
 .play:is([data-tight='1'], [data-tight='2']) .maid-you .kin-hand { --tall: 14dvh; }
+.play:is([data-tight='1'], [data-tight='2']) .why { padding-block: 0.4rem; }
+.play:is([data-tight='1'], [data-tight='2']) .table:has(.trick.many) :is(.bubble, .win) { font-size: 0.92rem; }
 .play[data-tight='2']:has(.trick) .hand .card { --w: max(44px, 7.5dvh); }
 .play[data-tight='2'] .trick { --spot: 0rem; }
 .play[data-tight='2'] .last-spot { display: none; }
@@ -830,6 +832,10 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .fish-scene .fish-cards { display: flex; }
 .fish-scene .fish-cards .card + .card { margin-left: calc(var(--fw) * -0.45); }
 .fish-scene .fish-shout { font-family: var(--serif); font-weight: 800; font-size: min(1.8rem, 9cqw); color: var(--gold-hi); text-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+/* Very little room (see useFit): how many are left goes on the pool instead of under it, so every card here is bigger. */
+.play:is([data-tight='1'], [data-tight='2']) .fish-felt { --fw: min(4.6rem, 15cqw, calc((100cqh - 0.6rem) / 1.42)); }
+.play:is([data-tight='1'], [data-tight='2']) .fish-pool { position: relative; }
+.play:is([data-tight='1'], [data-tight='2']) .fish-pool figcaption { position: absolute; left: calc(50% + 0.25rem); bottom: 0.3rem; transform: translateX(-50%); margin: 0; padding: 0 5px; border-radius: 8px; background: var(--paper); color: var(--ink); white-space: nowrap; }
 /* Two rows of buttons: the cards give up a little height. */
 .fish-you[data-rows='2'] .kin-hand { --tall: max(18dvh, 6.8rem); }
 /* The buttons, and the line shown while others play, take the same height, so your cards stay where they are. */
