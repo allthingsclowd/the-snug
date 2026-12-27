@@ -183,7 +183,8 @@ const faults = ({ tall, wide, narrowest, beyond, says, tail, named }: Look): str
   wide > 1 && `${wide}px too wide`,
   narrowest < SPECK && `a card on the table is ${narrowest}px wide`,
   beyond.length > 0 && `over the edge: ${beyond.join(', ')}`,
-  named && (tail < named[0] || tail > named[1]) && `the tail is somewhere else: “${says}”`,
+  // Give or take a pixel, as where it points is rounded.
+  named && (tail < named[0] - 1 || tail > named[1] + 1) && `the tail is somewhere else: “${says}”`,
 ].filter((s) => typeof s === 'string');
 /** Notes what was wrong with any screen shown since this was last asked. */
 async function noteFaults(page: Page, wrong: Set<string>, when: string) {
