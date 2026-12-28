@@ -1,6 +1,7 @@
-/** "Just me": play the computer. Everything runs in this page; nothing is sent anywhere. */
-import { useState } from 'react';
+/** "Just me": play the computer. Everything runs in this page. `follows`: a copy goes with them to their other devices. */
+import { useEffect, useState } from 'react';
 import { GAMES } from '@snug/engine';
+import { onArrival } from '../table/kept.ts';
 import { clearSolo, newSolo, savedSolo } from '../table/source.ts';
 import { Fan } from '../ui/cards.tsx';
 import { GamePicker } from '../ui/GamePicker.tsx';
@@ -17,7 +18,9 @@ function lastGame(): string {
   return 'twenty-five';
 }
 
-export function SoloSetup({ onStart }: { onStart: () => void }) {
+export function SoloSetup({ onStart, follows = false }: { onStart: () => void; follows?: boolean }) {
+  const [, again] = useState(0);
+  useEffect(() => onArrival(() => again((n) => n + 1)), []);
   // A game that has ended isn't on the go.
   const kept = savedSolo();
   const saved = kept && !GAMES.find((g) => g.id === kept.setup.gameId)?.isOver(kept.state) ? kept : null;
@@ -46,7 +49,7 @@ export function SoloSetup({ onStart }: { onStart: () => void }) {
         <div className="hero">
           <Fan cards={['5H', 'JH', 'AH']} />
           <h2>Pull up a stool</h2>
-          <p className="muted-light">A few hands against the computer. Nothing leaves this page.</p>
+          <p className="muted-light">A few hands against the computer.{!follows && ' Nothing leaves this page.'}</p>
         </div>
       )}
       {saved && (
@@ -54,7 +57,7 @@ export function SoloSetup({ onStart }: { onStart: () => void }) {
           <span>You have a game of {GAMES.find((g) => g.id === saved.setup.gameId)?.name} on the go.</span>
           <span className="row">
             <button type="button" className="primary" onClick={onStart}>Carry on</button>
-            <button type="button" className="quiet" onClick={() => { clearSolo(); location.reload(); }}>Start afresh</button>
+            <button type="button" className="quiet" onClick={() => { clearSolo(); again((n) => n + 1); }}>Start afresh</button>
           </span>
         </div>
       )}
@@ -87,7 +90,7 @@ export function SoloSetup({ onStart }: { onStart: () => void }) {
         </fieldset>
         <button className="primary wide">Deal me in</button>
       </form>
-      <p className="muted-light">This game stays on this phone. Nothing is sent anywhere.</p>
+      <p className="muted-light">{follows ? 'The Snug keeps your place, so you can carry on with this game on your other devices.' : 'This game stays on this device. Nothing is sent anywhere.'}</p>
     </div>
   );
 }

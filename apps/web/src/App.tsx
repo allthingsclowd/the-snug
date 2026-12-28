@@ -6,13 +6,16 @@ import { GroupPage } from './screens/Group.tsx';
 import { GroupList } from './screens/Groups.tsx';
 import { AllGroups, GroupSettings, NewGame, People } from './screens/GroupAdmin.tsx';
 import { HowToPlay, WhatBeatsWhat } from './screens/Help.tsx';
+import { Added, BothPage, IsItYours, UseBoth } from './screens/Both.tsx';
 import { Join, Waiting, Welcome } from './screens/Join.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
+import { follow, heard, look } from './table/progress.ts';
 import { serverSource, soloSource } from './table/source.ts';
 import type { TableSource } from './table/source.ts';
 import { TalkButton, TalkSheet, TalkStopped } from './talk/Talk.tsx';
+import { sayWhenTouched, touched } from './quiet.ts';
 import { openSheet, useTalkGroup } from './talk/call.ts';
 
 export interface Me {
@@ -24,6 +27,9 @@ export interface Me {
   devices: { id: string; label: string; pending: boolean; main: boolean; you: boolean; lastSeen: number }[];
   groups: { id: string; name: string; waiting: boolean; yourGo: boolean; live: boolean; unread: number; muted: boolean; talk: boolean; games: { id: string; name: string; last: string | null; yourGo: boolean }[] }[];
 }
+
+/** Long enough for a good connection, and short enough not to keep anybody waiting on a bad one. */
+const SOON = 1500;
 
 function useHash(): string[] {
   const [hash, setHash] = useState(location.hash);
@@ -69,18 +75,25 @@ export function App() {
 
   const loadMe = useCallback(async () => {
     try {
-      setMe(await api<Me>('/api/me'));
+      const m = await api<Me>('/api/me');
+      // What they were playing elsewhere is here before anything shows, if it comes soon.
+      await Promise.race([follow(m.device.main && !m.device.pending ? m.device.id : null), new Promise((done) => setTimeout(done, SOON))]);
+      setMe(m);
       setSignedOut(false);
       setError(null);
       goLive();
     } catch (e) {
-      if (e instanceof ApiError && e.status === 401) setSignedOut(true);
+      if (e instanceof ApiError && e.status === 401) {
+        void follow(null);
+        setMe(null);
+        setSignedOut(true);
+      }
       else setError((e as Error).message);
     }
   }, []);
 
   useEffect(() => {
-    if (route[0] !== 'join' && route[0] !== 'link' && route[0] !== 'solo') void loadMe();
+    if (route[0] !== 'join' && route[0] !== 'link') void loadMe();
   }, [route[0]]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => onLive((m) => {
@@ -88,9 +101,24 @@ export function App() {
       void loadMe();
       setTick((t) => t + 1);
     }
+    if (m.t === 'ready') void look();
+    if (m.t === 'progress') void heard(m.rev);
     if (m.t === 'nudge') setNudge({ text: m.text, gameId: m.gameId });
     if (m.t === 'message') setTick((t) => t + 1);
   }), [loadMe]);
+
+  const here = me?.device.id;
+  const several = (me?.devices.filter((d) => !d.pending).length ?? 0) > 1;
+  useEffect(() => {
+    if (!several || !here) return;
+    const off = [onLive((m) => { if (m.t === 'here') touched(m.device, here); }), sayWhenTouched()];
+    return () => off.forEach((stop) => stop());
+  }, [several, here]);
+
+  /** One of their own devices, waiting for a yes on this one. */
+  const asking = me?.device.main && !me.device.pending ? me.devices.find((d) => d.pending && d.main) : undefined;
+  /** The one they have just said yes to. */
+  const [added, setAdded] = useState<string | null>(null);
 
   const slower = me?.settings.slower ?? false;
   const [section, id, sub, extra] = route;
@@ -125,6 +153,14 @@ export function App() {
 
   if (section === 'join' || section === 'link') {
     body = <Join secret={id ?? ''} onDone={() => { setSignedOut(false); goInstead('#/'); }} />;
+  } else if (asking) {
+    body = <IsItYours key={asking.id} device={asking} onDone={(word) => { setAdded(word); void loadMe(); }} />;
+  } else if (added) {
+    body = <Added word={added} onDone={() => { setAdded(null); if (section === 'both') go('#/'); }} />;
+  } else if (section === 'both' && (signedOut || (me && !me.device.pending))) {
+    title = 'Phone and tablet';
+    back = '#/';
+    body = <BothPage me={signedOut ? null : me} />;
   } else if (section === 'rules') {
     title = 'What beats what';
     back = '#/';
@@ -139,13 +175,13 @@ export function App() {
     if (id === 'play' && soloTable) {
       title = tableTitle(soloTable);
       body = <Table source={soloTable} slower={slower} onLoaded={(t) => showTable(soloTable, t)} onLeave={() => go('#/solo')} onTalk={onTalk} />;
-    } else body = <SoloSetup onStart={() => go('#/solo/play')} />;
+    } else body = <SoloSetup follows={!!me?.device.main && !me.device.pending} onStart={() => go('#/solo/play')} />;
   } else if (signedOut) {
     body = <Welcome />;
   } else if (!me) {
     body = error ? <p className="error" role="alert">{error}</p> : <p>Opening the door…</p>;
   } else if (me.device.pending) {
-    body = <Waiting what="phone" />;
+    body = <Waiting what={me.device.main ? 'own' : 'phone'} />;
   } else if (section === 'settings') {
     title = 'Settings';
     back = '#/';
@@ -162,7 +198,7 @@ export function App() {
     else if (sub === 'people') { title = `${title}: people`; back = `#/g/${id}`; body = <People groupId={id} tick={tick} />; }
     else if (sub === 'new') { title = 'Start a game'; back = `#/g/${id}`; body = <NewGame groupId={id} tick={tick} onStarted={(gid) => go(`#/game/${gid}`)} />; }
     else if (sub === 'settings') { title = `${title}: settings`; back = `#/g/${id}`; body = <GroupSettings groupId={id} />; }
-    else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} />;
+    else body = <GroupPage groupId={id} withMember={sub === 'chat' ? extra ?? null : null} tick={tick} offer={me.groups.length === 1 && <UseBoth me={me} />} />;
   } else if (section === 'game' && gameSource) {
     title = tableTitle(gameSource);
     back = gameGroup ? `#/g/${gameGroup}` : '#/';

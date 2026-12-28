@@ -14,7 +14,7 @@ interface GroupData {
   games: { id: string; name: string; pace: string; turn: string[]; over: boolean; result: string | null; last: string | null; seats: { memberId: string | null; name: string }[] }[];
 }
 
-export function GroupPage({ groupId, withMember, tick }: { groupId: string; withMember: string | null; tick: number }) {
+export function GroupPage({ groupId, withMember, tick, offer }: { groupId: string; withMember: string | null; tick: number; offer?: React.ReactNode }) {
   const [data, setData] = useState<GroupData | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -51,6 +51,7 @@ export function GroupPage({ groupId, withMember, tick }: { groupId: string; with
           })}
         </ul>
         <a className="button primary wide" href={`#/g/${groupId}/new`}>Start a game</a>
+        {offer}
         {data.group.talk && <TalkCard groupId={groupId} />}
         {finished.length > 0 && (
           <details className="panel">

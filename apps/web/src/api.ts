@@ -62,6 +62,10 @@ export type LiveMessage =
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
+  /** What this person plays alone has changed on one of their devices. */
+  | { t: 'progress'; rev: number }
+  /** The device of theirs that was touched last. */
+  | { t: 'here'; device: string }
   | { t: 'talk'; groupId: string; at: number; people: Talker[] }
   | { t: 'signal'; groupId: string; from: string; to: string; signals: any[] }
   /** The live channel has just opened, for the first time or again. Nothing before this was heard, so look again. */

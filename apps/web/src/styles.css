@@ -1114,3 +1114,19 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .talkers li.speaking { box-shadow: 0 0 0 3px #1b7a4e inset; }
 .talkers strong { overflow: hidden; text-overflow: ellipsis; }
 .talkers .muted { margin-left: auto; font-size: 0.85rem; white-space: nowrap; }
+
+/* Playing on two devices. */
+.both > .row { justify-content: space-between; }
+.both .now { background: #fff3c4; border-radius: 8px; box-shadow: 0 0 0 5px #fff3c4; }
+.both .said { background: var(--gold); color: #2a1a03; border-radius: 4px; box-shadow: 0 0 0 2px var(--gold); }
+.both > .both-steps { margin-top: 1.4rem; }
+.stack > .panel + .groups { margin-top: 1rem; }
+.both-steps { list-style: none; counter-reset: both; margin: 0; padding: 0; display: grid; gap: 1.2rem; }
+.both-steps li { counter-increment: both; display: grid; grid-template-columns: 11rem minmax(0, 1fr); align-items: center; gap: 0.4rem 1.2rem; }
+.both-steps p { margin: 0; font-size: 1.1rem; }
+.both-steps p::before { content: counter(both); display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; margin-right: 0.5rem; border-radius: 50%; background: var(--oxblood); color: #fff; font-weight: 700; }
+.both-drawing { width: 100%; height: auto; display: block; }
+.both-steps .qr { width: 100%; padding: 0.3rem; }
+@media (max-width: 559px) { .both-steps li { grid-template-columns: 1fr; } .both-steps :is(.both-drawing, .qr) { width: min(13rem, 100%); margin: 0 auto; } }
+.yours { max-width: 34rem; margin: 0 auto; text-align: center; }
+.yours .primary { font-size: 1.3rem; min-height: 5rem; }

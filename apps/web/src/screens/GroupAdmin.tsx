@@ -1,9 +1,9 @@
 /** People in a group, starting a game, and the group's settings. */
 import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
 import { GAMES, gameName } from '@snug/engine';
 import { GamePicker } from '../ui/GamePicker.tsx';
 import { Left, inWords, useLeft } from '../ui/Left.tsx';
+import { Qr } from '../ui/Qr.tsx';
 import { api, whyNoGroup } from '../api.ts';
 
 interface Member { memberId: string; name: string; status: string; organiser: boolean }
@@ -22,7 +22,7 @@ function useGroup(groupId: string, tick = 0) {
   return { data, error, reload };
 }
 
-interface Link { id?: string; secret: string; left: number; kind: 'join' | 'new-phone'; who: string }
+interface Link { id?: string; secret: string; left: number; kind: 'join' | 'new-phone' | 'tablet'; who: string }
 
 /** The message to send. WhatsApp and Messages open with it ready; the person sending picks who it goes to. */
 const invitation = (who: string, link: string, left: number): string =>
@@ -30,13 +30,14 @@ const invitation = (who: string, link: string, left: number): string =>
 
 function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () => void }) {
   const link = `${location.origin}/#/join/${secret}`;
-  const [svg, setSvg] = useState('');
   const [copied, setCopied] = useState(false);
   const now = useLeft(left);
-  useEffect(() => {
-    QRCode.toString(link, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }).then(setSvg, () => setSvg(''));
-  }, [link]);
-  const text = encodeURIComponent(kind === 'join' ? invitation(who, link, left) : `${who}, this puts you back in The Snug on your new phone: ${link}`);
+  const text = encodeURIComponent({
+    join: invitation(who, link, left),
+    'new-phone': `${who}, this puts you back in The Snug on your new phone: ${link}`,
+    tablet: `${who}, open this on your iPad or tablet, not on your phone, and tap “Sit down”. Then open The Snug on your phone and tap “Yes”: ${link}`,
+  }[kind]);
+  const on = kind === 'tablet' ? 'tablet' : 'phone';
 
   if (now === 0) {
     return (
@@ -49,16 +50,16 @@ function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () =>
   }
   return (
     <div className="panel stack">
-      <h3>{kind === 'join' ? `An invite for ${who}` : `A new-phone link for ${who}`}</h3>
-      <p>{kind === 'join' && <><strong>Awaiting {who}: {inWords(now)} left.</strong> </>}Send it to {who} only. It works once, on {who}’s own phone and not this one.</p>
+      <h3>{{ join: `An invite for ${who}`, 'new-phone': `A new-phone link for ${who}`, tablet: `A tablet for ${who}` }[kind]}</h3>
+      <p>{kind === 'join' && <><strong>Awaiting {who}: {inWords(now)} left.</strong> </>}Send it to {who} only. It works once, on {who}’s own {on} and not this one.</p>
+      {kind === 'tablet' && <p>{who} opens it on the tablet, then says yes on their phone. The phone goes on working, and any game is on both.</p>}
       <div className="row">
         <a className="button primary" href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer">WhatsApp</a>
         <a className="button primary" href={`sms:?&body=${text}`}>Text message</a>
         <button type="button" onClick={() => navigator.clipboard?.writeText(link).then(() => setCopied(true))}>{copied ? 'Copied' : 'Copy the link'}</button>
       </div>
-      <p>Together? {who} can point their phone’s camera at this.</p>
-      {/* The QR code is drawn by a library from the link alone. */}
-      {svg && <div className="qr" role="img" aria-label="QR code for the link" dangerouslySetInnerHTML={{ __html: svg }} />}
+      <p>Together? {who} can point their {on}’s camera at this.</p>
+      <Qr link={link} />
     </div>
   );
 }
@@ -130,6 +131,9 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
               {org && m.status === 'waiting' && <button type="button" className="primary" onClick={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/approve`, {}))}>Let {m.name} in</button>}
               {org && m.status === 'active' && m.memberId !== data.you.memberId && (
                 <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, left: 7 * 86_400_000, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
+              )}
+              {org && m.status === 'active' && m.memberId !== data.you.memberId && (
+                <button type="button" className="quiet" onClick={() => { setProblem(null); api<{ secret: string; left: number }>(`/api/groups/${groupId}/members/${m.memberId}/tablet`, {}).then((r) => setLink({ ...r, kind: 'tablet', who: m.name }), (e) => { setLink(null); setProblem(e.message); }); }}>Add a tablet for {m.name}</button>
               )}
               {data.you.canRemove && m.memberId !== data.you.memberId && (
                 <Remove m={m} members={data.members} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))} />
