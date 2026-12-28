@@ -34,11 +34,21 @@ const cardsIn = (said: string[]): ReadonlySet<Card> =>
 function point(play: HTMLElement): void {
   const bubble = play.querySelector<HTMLElement>('.bubble');
   if (!bubble) return;
-  const about = [...play.querySelectorAll('.middle [data-about]')].map((e) => e.getBoundingClientRect());
-  // From the middle of the bubble's place, which holds still while the bubble pops up.
-  const place = bubble.parentElement!.getBoundingClientRect();
-  const off = about.length ? (Math.min(...about.map((r) => r.left)) + Math.max(...about.map((r) => r.right)) - place.left - place.right) / 2 : 0;
-  bubble.style.setProperty('--off', `${Math.round(off)}px`);
+  const aim = (): string => {
+    const about = [...play.querySelectorAll('.middle [data-about]')].map((e) => e.getBoundingClientRect());
+    // From the middle of the bubble's place, which holds still while the bubble pops up.
+    const place = bubble.parentElement!.getBoundingClientRect();
+    const off = about.length ? (Math.min(...about.map((r) => r.left)) + Math.max(...about.map((r) => r.right)) - place.left - place.right) / 2 : 0;
+    return `${Math.round(off)}px`;
+  };
+  bubble.style.removeProperty('--reach');
+  const off = aim();
+  bubble.style.setProperty('--off', off);
+  if (aim() === off) return;
+  // Reaching for the card made the bubble wider and so less tall, and the cards moved into the room that left. At its
+  // widest it stays the same size wherever it points, so the cards hold still.
+  bubble.style.setProperty('--reach', '100%');
+  bubble.style.setProperty('--off', aim());
 }
 
 /** The narrowest a card on the table should be, in pixels, for its number and suit to be read. */
