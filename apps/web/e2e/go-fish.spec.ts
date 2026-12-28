@@ -2,8 +2,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { goFish, seededRng } from '@snug/engine';
-import { PHONES, SHOTS, axe, fitter, openSaved, solo, together } from './family.ts';
+import { PHONES, SHOTS, axe, fitter, looks, openSaved, solo, together } from './family.ts';
 import type { Phone } from './family.ts';
+import { House, someone } from './house.ts';
 
 /** Asks somebody for something, if it's this person's go. */
 async function ask(page: Page, turn: number): Promise<boolean> {
@@ -100,4 +101,24 @@ test('two people play a whole game of Go Fish together', async ({ browser, reque
     await expect(page.locator('.result h2')).toHaveText(/won|tied/);
   }
   expect(turn).toBeGreaterThan(5);
+});
+
+test('while you choose what to ask for next, the cards on the table stay big enough to read', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  for (const players of [2, 3, 4, 5, 6]) {
+    const hands = [['QC', '2S', '5C', '8C', '8H', 'AC', '10S'], ['QH', '3C'], ['3D', '4C'], ['4D', '6C'], ['6D', '7C'], ['7D', '9C']].slice(0, players);
+    const house = new House({ gameId: 'go-fish', players, options: {}, seed: 1, arrange: (state) => (
+      { ...state, turn: 0, hands, pool: [...state.hands.flat(), ...state.pool].filter((c) => !hands.flat().includes(c)) }
+    ) });
+    await house.open(page);
+    await page.getByRole('button', { name: /queen of clubs/ }).click();
+    await page.getByRole('button', { name: 'Ask Christopher for queens' }).click();
+    await house.shown(page);
+    await expect(page.locator('.bubble')).toContainText('Christopher gave you one queen. Ask again!');
+    await page.getByRole('button', { name: /5 of clubs/ }).click();
+    await expect(page.getByRole('button', { name: 'Ask Christopher for fives' })).toBeVisible();
+    const small = (await looks(page)).filter((l) => l.narrowest < 24 || l.tall > 1).map((l) => `${l.narrowest}px wide, ${l.tall}px too tall`);
+    expect(small, `${players} players`).toEqual([]);
+  }
+  await page.context().close();
 });

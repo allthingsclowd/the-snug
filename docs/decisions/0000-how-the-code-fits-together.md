@@ -51,6 +51,12 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
   takes it for a call. Back within a minute it comes on again; after that it takes another tap.
 - What the screen says about a microphone comes from the microphone. The server's word is for the others, and can be late.
 
+## Tests
+
+- Every choice is made on the screen, both ways, under every house rule: `apps/web/e2e/every-choice.spec.ts`. A new kind of move
+  has to say how it is made with taps, in `choices.ts` beside it, or its game's test fails. A new house rule is found by itself.
+- The other side of a choice is where a game stopped dead on Christmas Day. The tests had only ever said "No".
+
 ## Secrets
 
 - `view(state, seat)` is the only way game state leaves the engine. It never contains another hand, the undealt cards,

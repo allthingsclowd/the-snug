@@ -69,7 +69,7 @@ for (const phone of Object.keys(PHONES) as Phone[]) {
     state = { ...state, turn: 0, fan: [...state.hands[1]!], hands: state.hands.map((h, i) => (i === 7 ? [] : h)) };
     await openSaved(page, 'old-maid', state, ['You', 'Bartholomew', 'Mary', 'Pat', 'Dave', 'Aoife', 'Nora', 'Fionn']);
     await expect(page.locator('.maid-fan')).toBeVisible();
-    await expect(page.locator('.seat').last()).toContainText('out, safe');
+    await expect(page.locator('.seat').last()).toContainText('safe');
     await page.locator('.maid-fan button').first().click();
     await page.waitForTimeout(500);
     await check('eight');

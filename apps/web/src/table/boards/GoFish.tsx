@@ -106,7 +106,7 @@ export const goFishBoard: Board<View, goFish.Move> = {
   needsWords: true,
   seatNote: (view, seat) => {
     const n = view.seats[seat]!.cards;
-    return n === 0 ? 'no cards' : `${n} ${n === 1 ? 'card' : 'cards'}`;
+    return n === 0 ? 'none' : `${n} ${n === 1 ? 'card' : 'cards'}`;
   },
   middleMin: (view) => (view.seats.length > 4 ? 'min(5rem, 11dvh)' : 'min(5rem, 13dvh)'),
   won: (view) => view.last.t === 'book',

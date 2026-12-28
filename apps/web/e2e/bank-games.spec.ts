@@ -3,7 +3,8 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { gameById, seededRng } from '../../../packages/engine/src/index.ts';
-import { carryOn } from './family.ts';
+import { carryOn, looks } from './family.ts';
+import { House, someone } from './house.ts';
 
 const SHOTS = 'test-results/screens';
 test.use({ actionTimeout: 15_000 });
@@ -263,4 +264,41 @@ test('two people play each game over the network', async ({ browser, request, ba
     expect(Math.min(...goes), `${name}: both people took several goes`).toBeGreaterThanOrEqual(5);
     expect(watches.map((w) => Object.fromEntries(w.wrong))).toEqual([{}, {}]);
   }
+});
+
+test('the hands face up at Texas Hold’em can be read on a small phone, however much there is to say', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  const open = async (seed: number, chips: number[], put: number[]) => {
+    const arrange = (s: any) => {
+      const holes: string[][] = s.holes.map((h: string[]) => [...h]);
+      const piles = [...holes, [...s.stock] as string[]];
+      // Christopher and Seamus are as good as each other, so they share what they win.
+      for (const [seat, cards] of [[1, ['AS', 'KD']], [6, ['AD', 'KS']]] as const) {
+        cards.forEach((card, i) => {
+          const from = piles.find((p) => p.includes(card))!;
+          from[from.indexOf(card)] = holes[seat]![i]!;
+          holes[seat]![i] = card;
+        });
+      }
+      return { ...s, holes, stock: piles.at(-1), chips, bets: put, put, level: Math.max(...put), folded: put.map((_, i) => i > 0 && chips[i]! > 0) };
+    };
+    await new House({ gameId: 'texas-holdem', players: 8, options: {}, seed, arrange }).open(page);
+    await looks(page);
+  };
+  const seen = async (others: number) => {
+    await page.getByRole('button', { name: /^Call/ }).click();
+    await expect.poll(async () => { all.push(...(await looks(page))); return all.map((l) => l.says).join(' '); }).toMatch(/share a side pot.*Why/);
+    expect(all.some((l) => l.narrowest < 999), 'cards were shown').toBe(true);
+    expect(Math.min(...all.map((l) => l.narrowest)), `the narrowest card, with ${others} others face up`).toBeGreaterThanOrEqual(24);
+    expect(Math.max(...all.map((l) => l.tall)), 'too tall by').toBeLessThanOrEqual(1);
+  };
+  let all: Awaited<ReturnType<typeof looks>> = [];
+  // Everyone has their last chips in already, so when you call, all eight hands are turned over.
+  await open(7, [1000, 0, 0, 0, 0, 0, 0, 0], [0, 20, 10, 20, 20, 20, 20, 20]);
+  await seen(7);
+  all = [];
+  // Only three are left in, and you with less than the others: the longest there is to say.
+  await open(2, [250, 0, 1000, 1000, 1000, 1000, 0, 1000], [0, 500, 20, 20, 20, 20, 500, 20]);
+  await seen(2);
+  await page.context().close();
 });

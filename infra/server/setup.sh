@@ -84,8 +84,9 @@ activate() {
   host=$(. /etc/the-snug.env && printf '%s' "${SNUG_URL#https://}")
 
   sed "s/SNUG_HOST/$host/" "$files/Caddyfile" > "$WORK/Caddyfile"
-  # For a rehearsal away from the real address: certificates Caddy makes itself.
-  if [ -f /etc/the-snug.local-certs ]; then sed -i 's/# LOCAL_CERTS/local_certs\n\tskip_install_trust/' "$WORK/Caddyfile"; fi
+  # For a rehearsal away from the real address: certificates Caddy makes itself, for this machine only. GitHub's machines
+  # may have a proxy of their own at 127.0.0.2:443, and then nothing can listen on every address at once.
+  if [ -f /etc/the-snug.local-certs ]; then sed -i 's/# LOCAL_CERTS/local_certs\n\tskip_install_trust\n\tdefault_bind 127.0.0.1/' "$WORK/Caddyfile"; fi
   caddy validate --adapter caddyfile --config "$WORK/Caddyfile" >"$WORK/caddy.log" 2>&1 || { cat "$WORK/caddy.log" >&2; die 'the Caddy settings are not valid'; }
 
   install -m 644 "$files/the-snug.service" "$files/the-snug-backup.service" "$files/the-snug-backup.timer" /etc/systemd/system/

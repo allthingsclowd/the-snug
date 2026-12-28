@@ -78,6 +78,8 @@ export interface TableSource {
   leave(): Promise<void>;
   /** Deals a new game with the same settings. Only in the page, where nobody else has to agree. */
   again?(): Promise<void>;
+  /** The step now on show. The next `load` tells what has happened since. Only on the server, where games go on without you. */
+  seen?(seq: number): void;
 }
 
 function readSeen(gameId: string): number | null {
@@ -104,22 +106,13 @@ export function serverSource(gameId: string): TableSource {
       const seen = readSeen(gameId);
       const t = await api<TableData>(`/api/games/${gameId}${seen === null ? '' : `?since=${seen}`}`);
       if (seen === null) t.recent = [];
-      writeSeen(gameId, t.seq);
       return t;
     },
-    async move(seq, move) {
-      const res = await api<{ frames: Frame[]; stale: boolean; table?: TableData }>(`/api/games/${gameId}/move`, { seq, move });
-      const last = res.frames.at(-1)?.seq ?? res.table?.seq;
-      if (last !== undefined) writeSeen(gameId, last);
-      return res;
-    },
+    seen: (seq) => writeSeen(gameId, seq),
+    move: (seq, move) => api(`/api/games/${gameId}/move`, { seq, move }),
     listen(onFrames, reload) {
       return onLive((m) => {
-        if (m.t === 'frames' && m.gameId === gameId) {
-          const frames = m.frames as Frame[];
-          if (frames.length) writeSeen(gameId, frames[frames.length - 1]!.seq);
-          onFrames(frames);
-        }
+        if (m.t === 'frames' && m.gameId === gameId) onFrames(m.frames as Frame[]);
         if (m.t === 'reconnected') reload(true);
         if (m.t === 'changed') reload(false);
       });
