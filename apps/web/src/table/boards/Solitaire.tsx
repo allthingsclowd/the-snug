@@ -9,7 +9,7 @@ import type { Card, Suit } from '@snug/engine';
 import { CardBack, CardFace, SuitIcon, spoken, suitWords, the } from '../../ui/cards.tsx';
 import { Sheet } from '../../ui/Sheet.tsx';
 import type { Board, BoardProps } from '../board.ts';
-import { tally } from './solitaire-tally.ts';
+import { tally, total } from './solitaire-tally.ts';
 
 type View = sol.View;
 type Move = sol.Move;
@@ -293,7 +293,7 @@ function Hand({ view, facts, send, again }: Props) {
 }
 
 function Over({ view, again, leave }: Props & { leave: () => void }) {
-  const [counts] = useState(() => tally(view));
+  const [counts] = useState(() => total(view));
   const won = view.winner !== null;
   return (
     <div className="kl-over">
@@ -305,7 +305,7 @@ function Over({ view, again, leave }: Props & { leave: () => void }) {
       <div className="kl-kings" aria-hidden="true">{SUITS.map((s) => <CardFace key={s} card={won ? `K${s}` : `A${s}`} />)}</div>
       <h2>{won ? 'You won!' : 'Not this time'}</h2>
       <p>{won ? `The whole pack is home, in ${view.moveCount} moves. Lovely work.` : `You sent ${view.scores[0]} of the 52 cards home.`}</p>
-      {counts && <p>Games played on this phone: <strong>{counts.played}</strong>. Won: <strong>{counts.won}</strong>.</p>}
+      {counts && <p>Games played: <strong>{counts.played}</strong>. Won: <strong>{counts.won}</strong>.</p>}
       <div className="menu">
         {again && <button type="button" className="primary" onClick={again}>Deal again</button>}
         <button type="button" onClick={leave}>Choose another game</button>

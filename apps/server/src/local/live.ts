@@ -7,7 +7,8 @@ import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocket, WebSocketServer } from 'ws';
 import { report } from '../core/errors.ts';
-import type { Hearing } from '../core/people.ts';
+import { audienceOf } from '../core/people.ts';
+import type { Audience, Hearing } from '../core/people.ts';
 import type { Live, LiveMessage } from '../core/ports.ts';
 
 export interface LocalLive extends Live {
@@ -42,7 +43,7 @@ interface Conn {
 export function localLive(opts: {
   allowed: (req: IncomingMessage) => boolean;
   signIn: (token: string | null, req: IncomingMessage) => Promise<{ personId: string; deviceId: string } | null>;
-  mayHear: (personId: string, deviceId: string, groupId: string | null) => Promise<Hearing>;
+  mayHear: (personId: string, deviceId: string, audience: Audience) => Promise<Hearing>;
   address: (req: IncomingMessage) => string;
   limits?: Partial<SocketLimits>;
 }): LocalLive {
@@ -54,10 +55,10 @@ export function localLive(opts: {
   const waitingFrom = (address: string) => [...waiting.values()].filter((a) => a === address).length;
 
   function deliver(conn: Conn, message: LiveMessage, text: string): void {
-    const groupId = 'groupId' in message ? message.groupId : null;
+    const audience = audienceOf(message);
     conn.queue = conn.queue.then(async () => {
       try {
-        const hearing = await opts.mayHear(conn.personId, conn.deviceId, groupId);
+        const hearing = await opts.mayHear(conn.personId, conn.deviceId, audience);
         if (hearing === 'gone') {
           conn.ws.close(4003, 'Signed out');
           byPerson.get(conn.personId)?.delete(conn);

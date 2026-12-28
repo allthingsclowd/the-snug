@@ -61,6 +61,8 @@ export interface Device {
   tokenHash?: string;
   /** For a "new phone": the organiser whose link it came by. It can be let in only while they still are the organiser. */
   sentBy?: string | null;
+  /** For a second device by an organiser's link: the group it was made in. It, too, can be let in only while `sentBy` runs that. */
+  sentIn?: string;
 }
 
 export interface TokenBody {
@@ -150,7 +152,7 @@ export interface GameSummary {
 
 export interface InviteBody {
   kind: 'owner' | 'join' | 'new-phone' | 'device';
-  /** For join and new-phone. */
+  /** For join and new-phone, and for device when an organiser made the link. */
   groupId: string | null;
   /** The name the organiser typed, for join. */
   name: string;

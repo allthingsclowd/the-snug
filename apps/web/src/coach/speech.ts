@@ -1,4 +1,5 @@
 /** The coach's voice and its settings. Speech is the phone's own (speechSynthesis): nothing is sent anywhere. */
+import { changed } from '../table/kept.ts';
 
 export type Word = { text: string; at: number };
 
@@ -31,10 +32,16 @@ export const setCoachWhen = (when: CoachWhen): void => write(WHEN, when);
 export const coachSpeaks = (): boolean => read(VOICE) !== 'off';
 export const setCoachSpeaks = (on: boolean): void => write(VOICE, on ? 'on' : 'off');
 
-function coached(): string[] {
+export function coached(): string[] {
   try { return JSON.parse(read(DONE) ?? '[]') as string[]; } catch { return []; }
 }
-export const markCoached = (gameId: string): void => write(DONE, JSON.stringify([...new Set([...coached(), gameId])]));
+/** Adds games the coach has explained, here or on another of this person's devices. */
+export const setCoached = (ids: string[]): void => write(DONE, JSON.stringify([...new Set([...coached(), ...ids])]));
+export function markCoached(gameId: string): void {
+  if (coached().includes(gameId)) return;
+  setCoached([gameId]);
+  changed();
+}
 export function shouldCoach(gameId: string): boolean {
   const when = coachWhen();
   return when === 'always' || (when === 'first' && !coached().includes(gameId));

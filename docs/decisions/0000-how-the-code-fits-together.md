@@ -34,6 +34,22 @@ The AWS version (Stage 4) is a second set of ports beside `local`. The core must
    people can follow. The server never waits.
 5. State, log and group summary are saved together, only if nothing else changed them first.
 
+## One person, two devices
+
+- A second device comes by a link its person makes, or an organiser makes for them. Either way it waits, and only a yes on a
+  device they already use lets it in. Then it reaches all their groups, so an organiser can't make one for whoever runs The
+  Snug. Their link is no good once they stop running the group, even if the device has sat down. A "new phone" is different:
+  the organiser lets it in, it reaches one group, and the old phone loses that group. A tablet they had already keeps it.
+- A group's game is on the server, so both devices always show it.
+- A game played alone still runs in the page, and works with no internet. The page sends the server a copy after each move,
+  and the server passes it to the person's other devices (`core/progress.ts`, `web/src/table/progress.ts`). The server never
+  looks inside it. It is the player's own game, so it may hold the state and not only a view.
+- When two copies have gone their own ways, nobody is asked. Of one game, the copy further on wins. Of two games, the one
+  played last.
+- Each device counts its own games of Solitaire, and the totals are added up, so none is counted twice.
+- Sound, speech bubbles and how a hand is sorted stay with the device. The one touched last is the only one to make a sound.
+- The sign-in cookie lasts 400 days and is renewed each time the app opens.
+
 ## Voice chat
 
 It is `talk` in the code, because `voice` there is the coach's recordings.
@@ -69,7 +85,7 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
 - To someone who isn't in a group, everything about it answers "not found". One exception: whoever runs The Snug can see
   which groups there are and who is in them, take anyone out, and close any of them, but not what is said or played.
 - That power counts only on their own main phone. Any organiser can make a "new phone" link for someone in their group, so a
-  phone that came that way never has it.
+  phone that came that way never has it. Nor can an organiser make the owner a link for a second device.
 
 ## Style
 

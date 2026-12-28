@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { GAMES } from '@snug/engine';
 import { HOW } from '../src/coach/rules-text.ts';
 import { clipName, coachLines, wordDuring } from '../src/coach/clips.ts';
+import { BOTH_PAIRS, bothLines } from '../src/coach/both-lines.ts';
 import { words } from '../src/coach/speech.ts';
+import { otherWord, wordFor } from '../src/device.ts';
 
 describe('the coach', () => {
   it('has rules to explain for every game', () => {
@@ -25,5 +27,16 @@ describe('the coach', () => {
     expect(at[0]).toBe(0);
     expect(at[100]).toBe(list.length - 1);
     expect(at).toEqual([...at].sort((a, b) => a - b));
+  });
+});
+
+describe('the page about playing on two devices', () => {
+  it('has a recording made of every sentence it can say', () => {
+    const recorded = new Set(BOTH_PAIRS.flatMap(([has, adding]) => bothLines(has, adding)));
+    const labels = ['iPhone', 'Android phone', 'iPad', 'Android tablet', 'Mac', 'Computer'];
+    for (const here of labels) {
+      const [me, other] = [wordFor(here), otherWord(here)];
+      for (const line of [...bothLines(me, other), ...bothLines(other, me)]) expect(recorded.has(line), `${here}: ${line}`).toBe(true);
+    }
   });
 });

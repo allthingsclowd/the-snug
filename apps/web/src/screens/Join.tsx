@@ -1,10 +1,13 @@
 /** Getting in: only ever by a link made for you by name, used up by one tap on "Sit down". */
 import { useEffect, useState } from 'react';
 import { api } from '../api.ts';
+import { deviceLabel, otherWord, wordFor } from '../device.ts';
 import { secretIn } from '../invite-link.ts';
 import { inWords, useLeft } from '../ui/Left.tsx';
 
 export function Welcome() {
+  const here = wordFor(deviceLabel());
+  const other = otherWord(deviceLabel());
   return (
     <div className="stack" style={{ maxWidth: '36rem', margin: '0 auto' }}>
       <div className="panel">
@@ -12,6 +15,11 @@ export function Welcome() {
         <p>A private card room for family and friends. There are no adverts, no strangers and nothing to buy.</p>
         <p>To come in, you need an invite link sent to you by someone in your family or group. Tap the link, or copy it and paste it here.</p>
         <PasteInvite />
+      </div>
+      <div className="panel stack">
+        <h2>Already play on your {other}?</h2>
+        <p>Open The Snug on your {other}, and tap “Use my {here} too”. It shows you a code to scan with this {here}.</p>
+        <a className="button wide" href="#/both">Show me how</a>
       </div>
       <a className="button wide" href="#/solo">Play the computer while you wait</a>
       <p className="muted-light">The Snug never asks for money, passwords or codes.</p>
@@ -50,12 +58,16 @@ function PasteInvite() {
 /** The Home Screen app has no back button of its own. */
 const TryAnother = () => <a className="button wide" href="#/">Back to the front door</a>;
 
-export function Waiting({ what, name }: { what: 'phone' | 'group'; name?: string }) {
+export function Waiting({ what, name }: { what: 'phone' | 'own' | 'group'; name?: string }) {
+  const here = wordFor(deviceLabel());
+  const other = otherWord(deviceLabel());
   return (
     <div className="panel" role="status">
       <h2>Nearly there</h2>
-      {what === 'phone' ? (
-        <p>This phone is waiting to be approved. Ask the organiser of your group, or open The Snug on your other phone and approve it in Settings.</p>
+      {what === 'own' ? (
+        <p>Open The Snug on your {other}, or wherever you already play, and tap <strong>“Yes, that’s my {here}”</strong>. This page will open by itself when you do.</p>
+      ) : what === 'phone' ? (
+        <p>This {here} is waiting for the organiser of your group to say it’s yours. This page will open by itself when they do.</p>
       ) : (
         <p>You’re waiting for the organiser of {name} to let you in. This page will open by itself when they do.</p>
       )}
@@ -74,15 +86,6 @@ interface Invite {
   left: number;
 }
 
-const deviceLabel = (): string => {
-  const ua = navigator.userAgent;
-  if (/iPad/.test(ua)) return 'iPad';
-  if (/iPhone/.test(ua)) return 'iPhone';
-  if (/Android/.test(ua)) return 'Android phone';
-  if (/Mac/.test(ua)) return 'Mac';
-  return 'Computer';
-};
-
 export function Join({ secret, onDone }: { secret: string; onDone: () => void }) {
   const [invite, setInvite] = useState<Invite | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -100,6 +103,7 @@ export function Join({ secret, onDone }: { secret: string; onDone: () => void })
 function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: string; onDone: () => void; onError: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
   const left = useLeft(invite.left);
+  const here = wordFor(deviceLabel());
 
   async function sit() {
     setBusy(true);
@@ -115,7 +119,9 @@ function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: st
     return (
       <div className="panel stack">
         <h2>This link is for {invite.name}</h2>
-        <p>This phone is already {invite.already}’s, and each phone is one person. Open the link on {invite.kind === 'join' ? `${invite.name}’s phone` : 'the new phone, not this one'}. It hasn’t been used up.</p>
+        {invite.kind === 'device'
+          ? <p>{invite.already === invite.name ? `You already play on this ${here}` : `This ${here} is already ${invite.already}’s`}. Open the link on the other device, not this one. It hasn’t been used up.</p>
+          : <p>This phone is already {invite.already}’s, and each phone is one person. Open the link on {invite.kind === 'join' ? `${invite.name}’s phone` : 'the new phone, not this one'}. It hasn’t been used up.</p>}
         <a className="button primary wide" href="#/">Go to The Snug</a>
       </div>
     );
@@ -127,13 +133,13 @@ function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: st
     owner: 'Set up The Snug',
     join: `${invite.name}, you’re invited`,
     'new-phone': `A new phone for ${invite.name}`,
-    device: 'Add this phone or tablet',
+    device: `${invite.name}, play on this ${here} too`,
   }[invite.kind];
   const text = {
     owner: 'This link makes you the owner of this Snug. It works once.',
     join: `${invite.by ?? 'Someone'} has invited you to ${invite.group ?? 'their group'}. Tap “Sit down” to come in. They’ll then let you in.`,
     'new-phone': `This puts ${invite.name} back in ${invite.group ?? 'the group'} on this phone, once the organiser says yes.`,
-    device: `This adds this device for ${invite.name}. Approve it on your other phone afterwards.`,
+    device: `Tap “Sit down”. Then tap “Yes, that’s my ${here}” on your ${otherWord(deviceLabel())}, or wherever you already play.`,
   }[invite.kind];
 
   return (

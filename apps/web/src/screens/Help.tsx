@@ -26,6 +26,7 @@ export function HowToPlay({ gameId }: { gameId: string }) {
   const game = GAMES.find((g) => g.id === gameId) ?? GAMES[0]!;
   return (
     <div className="stack">
+      <a className="button wide" href="#/both">Play on your phone and your iPad</a>
       <div className="row">
         {GAMES.map((g) => <a key={g.id} className={`button${g.id === game.id ? ' primary' : ' quiet'}`} href={`#/how/${g.id}`} aria-current={g.id === game.id ? 'page' : undefined}>{g.name}</a>)}
       </div>

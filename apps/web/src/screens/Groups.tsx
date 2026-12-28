@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Me } from '../App.tsx';
 import { go } from '../App.tsx';
+import { UseBoth } from './Both.tsx';
 
 export function GroupList({ me }: { me: Me }) {
   const [naming, setNaming] = useState(false);
@@ -51,6 +52,7 @@ export function GroupList({ me }: { me: Me }) {
           </a>
         </li>
       </ul>
+      <UseBoth me={me} />
       {me.canStartGroups && (
         naming ? (
           <form className="panel stack" onSubmit={create}>

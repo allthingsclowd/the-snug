@@ -7,6 +7,7 @@ import * as chat from './chat.ts';
 import * as games from './games.ts';
 import * as groups from './groups.ts';
 import * as people from './people.ts';
+import * as progress from './progress.ts';
 import * as talk from './talk.ts';
 import type { Who } from './people.ts';
 import type { Ports } from './ports.ts';
@@ -82,13 +83,10 @@ const on = (method: string, path: string, handler: Handler) =>
 on('GET', '/api/invites/:id', ({ ports, who, p }) => people.peekInvite(ports, p[0], who));
 on('GET', '/api/me', async ({ ports, who }) => {
   const w = people.needWho(who);
-  const mine = await people.devices(ports, w.person.id);
   return {
     name: w.person.name, owner: people.isOwner(w), canStartGroups: await groups.mayStartGroups(ports, w), settings: w.person.settings,
     device: { id: w.device.id, pending: w.device.pending, main: w.device.groups === 'all' },
-    devices: people.isMain(w.device)
-      ? mine.map((d) => ({ id: d.id, label: d.label, pending: d.pending, main: d.groups === 'all', you: d.id === w.device.id, lastSeen: d.lastSeen }))
-      : [],
+    devices: people.isMain(w.device) ? await people.listDevices(ports, w) : [],
     groups: await groups.myGroups(ports, who),
   };
 });
@@ -96,6 +94,10 @@ on('POST', '/api/me', ({ ports, who, req }) => people.updateSettings(ports, who,
 on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.linkDevice(ports, who) }));
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => talk.recheck(ports)).then(() => ({ ok: true })));
+
+on('POST', '/api/me/here', async ({ ports, who }) => { people.touch(ports, who); return { ok: true }; });
+on('GET', '/api/me/progress', ({ ports, who }) => progress.getProgress(ports, who));
+on('POST', '/api/me/progress', ({ ports, who, req }) => progress.saveProgress(ports, who, req.body));
 
 // Groups
 
@@ -115,6 +117,7 @@ on('POST', '/api/groups/:id/invites/:id/cancel', ({ ports, who, p }) => groups.c
 on('GET', '/api/groups/:id/phones', ({ ports, who, p }) => groups.waitingPhones(ports, who, p[0]!));
 on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.approveMember(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));
+on('POST', '/api/groups/:id/members/:id/device', ({ ports, who, p }) => groups.addDevice(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', thenHangUp(({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!)));
 on('POST', '/api/groups/:id/members/:id/remove', thenHangUp(async ({ ports, who, req, p }) => {
   const { asOwner } = await groups.requireInCharge(ports, who, p[0]!);
@@ -173,7 +176,11 @@ export async function handle(ports: Ports, req: Request): Promise<Response> {
       if (route.method !== req.method) continue;
       const m = route.pattern.exec(req.path);
       if (!m) continue;
-      return { status: 200, body: await route.handler({ ports, who, req, p: m.slice(1) }) };
+      const body = await route.handler({ ports, who, req, p: m.slice(1) });
+      // Opening the app starts the cookie's 400 days again. Every time, as Safari and the Home Screen each have a copy of their own.
+      const renew = who && req.path === '/api/me' && req.method === 'GET' && !req.headers.authorization ? tokenOf(req.headers) : null;
+      if (renew) await people.noteSeen(ports, who!);
+      return { status: 200, body, ...(renew ? { setToken: renew } : {}) };
     }
     throw notFound();
   } catch (error) {
