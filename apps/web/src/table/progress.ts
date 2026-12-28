@@ -95,9 +95,13 @@ export const settled = async (): Promise<void> => {
   while (timer || work) await (work ?? look());
 };
 
+/** Goes up with each change here, to tell one made while an answer was on its way. */
+let changes = 0;
 onChange((played) => {
-  if (!me) return;
+  changes++;
+  // Even with nobody to send it for yet: the table shows before the server has said who this is.
   mark({ unsent: true, ...(played ? { at: Date.now() } : {}) });
+  if (!me) return;
   // A move often changes the count of games as well, a moment later.
   clearTimeout(timer);
   timer = setTimeout(() => void look(), 100);
@@ -107,28 +111,25 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden' && timer) void look(); });
 }
 
-const same = (a: SoloSaved | null, b: SoloSaved | null) => a?.id === b?.id && a?.seq === b?.seq && a?.minded === b?.minded;
+const same = (a: SoloSaved | null, b: SoloSaved | null) => JSON.stringify(a) === JSON.stringify(b);
 
 async function exchange(): Promise<void> {
   const before = marker();
   if (!before) return;
   const game = savedSolo();
-  let answer: Answer;
-  mark({ unsent: false });
-  try {
-    answer = before.unsent
-      ? await api<Answer>('/api/me/progress', { rev: before.rev, at: before.at, game, tally: ownTally(), coached: coached() }, { evenIfClosing: true })
-      : await api<Answer>('/api/me/progress');
-  } catch (e) {
-    if (before.unsent) mark({ unsent: true });
-    throw e;
-  }
-  const played = marker()?.unsent;
+  const sofar = changes;
+  // Stays unsent until there is an answer, in case the page is closed first.
+  const answer = before.unsent
+    ? await api<Answer>('/api/me/progress', { rev: before.rev, at: before.at, game, tally: ownTally(), coached: coached() }, { evenIfClosing: true })
+    : await api<Answer>('/api/me/progress');
   setOthers(answer.others);
   setCoached(answer.coached);
-  if (played && (before.unsent ? same(answer.game, game) : true)) {
+  const taken = same(answer.game, game);
+  // Whatever the marker says, a game that is further on here than there is worth sending.
+  const ahead = !before.unsent && !!game && game.id === answer.game?.id && game.seq > answer.game!.seq;
+  if ((changes !== sofar && (taken || !before.unsent)) || ahead) {
     // Somebody played on here meanwhile. That goes next, from what was sent, or to be settled against what is there.
-    if (before.unsent) mark({ rev: answer.rev });
+    mark({ unsent: true, ...(before.unsent ? { rev: answer.rev } : {}) });
     again = true;
     return;
   }

@@ -12,7 +12,7 @@ async function setup() {
   const pat = await h.person('Pat', { owner: true });
   const mary = await h.person('Mary');
   const family = await h.group('Family', pat, [mary]);
-  const addTablet = (token = pat.token, member = family.members.Mary) => h.call(token, 'POST', `/api/groups/${family.id}/members/${member}/tablet`, {});
+  const addTablet = (token = pat.token, member = family.members.Mary) => h.call(token, 'POST', `/api/groups/${family.id}/members/${member}/device`, {});
   return { h, pat, mary, family, addTablet };
 }
 
@@ -54,7 +54,7 @@ describe('a tablet the organiser adds for somebody', () => {
   it('is never made for whoever runs The Snug', async () => {
     const { h, pat, mary } = await setup();
     const club = await h.group('Club', mary, [pat]);
-    const res = await h.call(mary.token, 'POST', `/api/groups/${club.id}/members/${club.members.Pat}/tablet`, {});
+    const res = await h.call(mary.token, 'POST', `/api/groups/${club.id}/members/${club.members.Pat}/device`, {});
     expect(res).toMatchObject({ status: 409, body: { error: expect.stringMatching(/Pat runs The Snug/) } });
   });
   it('isn’t made when no phone of theirs could say yes', async () => {
@@ -63,7 +63,7 @@ describe('a tablet the organiser adds for somebody', () => {
     await sit(h, link.secret, 'New phone');
     const [phone] = (await h.call(pat.token, 'GET', `/api/groups/${family.id}/phones`)).body;
     await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${phone.memberId}/phones/${phone.phone}/confirm`);
-    expect(await addTablet()).toMatchObject({ status: 409, body: { error: expect.stringMatching(/new-phone link/) } });
+    expect(await addTablet()).toMatchObject({ status: 409, body: { error: expect.stringMatching(/let in as a new phone/) } });
   });
 });
 

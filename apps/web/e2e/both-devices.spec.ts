@@ -74,7 +74,7 @@ test('Pat adds an iPad with a code, and a game of Solitaire goes with them', asy
   await expect(tablet.getByRole('heading', { name: 'Pat, play on this iPad too' })).toBeVisible();
   await tablet.screenshot({ path: `${SHOTS}/both-sit.png` });
   await tablet.getByRole('button', { name: 'Sit down' }).click();
-  await expect(tablet.getByText('tap “Yes, that’s my iPad”')).toBeVisible();
+  await expect(tablet.getByText('or wherever you already play, and tap')).toBeVisible();
   await tablet.screenshot({ path: `${SHOTS}/both-waiting.png` });
 
   const yes = pat.getByRole('button', { name: 'Yes, that’s my iPad' });
@@ -103,6 +103,13 @@ test('Pat adds an iPad with a code, and a game of Solitaire goes with them', asy
     const now = await seq(one);
     await expect.poll(() => seq(other)).toBe(now);
   }
+  // Another game dealt on the phone takes the place of the one on the iPad's table.
+  await pat.goto('/#/solo');
+  await pat.getByRole('radio', { name: /^Switch/ }).check({ force: true });
+  await pat.getByRole('button', { name: 'Deal me in' }).click();
+  await pat.getByRole('button', { name: 'Skip', exact: true }).click();
+  await expect(tablet.locator('.switch-table')).toBeVisible();
+  await expect(tablet.getByRole('heading', { level: 1 })).toHaveText('Switch');
   // Cut off, it is out at once.
   await pat.goto('/#/settings');
   await expect(pat.getByText('iPad', { exact: true })).toBeVisible();
@@ -118,7 +125,7 @@ test('the organiser adds a tablet for Pat, who says yes in the middle of a game'
   await mary.goto(url);
   await expect(mary).toHaveURL(/#\/g\//);
   await mary.goto(`/#/g/${id}/people`);
-  const made = mary.waitForResponse((r) => r.url().endsWith('/tablet'));
+  const made = mary.waitForResponse((r) => r.url().endsWith('/device'));
   await mary.getByRole('button', { name: 'Add a tablet for Pat' }).click();
   const { secret } = await (await made).json();
   await expect(mary.getByRole('heading', { name: 'A tablet for Pat' })).toBeVisible();
@@ -153,7 +160,7 @@ test('the organiser adds a tablet for Pat, who says yes in the middle of a game'
 
 test('a device that isn’t Pat’s is turned away', async ({ browser, request, baseURL }) => {
   const { pat, id, token, memberId, post } = await family(browser, request, baseURL!, 'No thanks');
-  const { secret } = await post(`/api/groups/${id}/members/${memberId}/tablet`, {}, token);
+  const { secret } = await post(`/api/groups/${id}/members/${memberId}/device`, {}, token);
   const tablet = await ipad(browser);
   await tablet.goto(`/#/join/${secret}`);
   await tablet.getByRole('button', { name: 'Sit down' }).click();
@@ -165,7 +172,7 @@ test('a device that isn’t Pat’s is turned away', async ({ browser, request, 
 
 test('the page reads itself aloud, and stops when another device is touched', async ({ browser, request, baseURL }) => {
   const { pat, post, id, token, memberId } = await family(browser, request, baseURL!, 'Quiet');
-  const { secret } = await post(`/api/groups/${id}/members/${memberId}/tablet`, {}, token);
+  const { secret } = await post(`/api/groups/${id}/members/${memberId}/device`, {}, token);
   const tablet = await ipad(browser);
   await tablet.goto(`/#/join/${secret}`);
   await tablet.getByRole('button', { name: 'Sit down' }).click();

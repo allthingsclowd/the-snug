@@ -54,7 +54,7 @@ function takesOver(kept: Progress, given: { rev: number; at: number; game: Kept 
 
 function mainDevice(who: Who | null): Who {
   const w = needWho(who);
-  if (!isMain(w.device)) throw forbidden('Only your main phone and the devices you add from it share your games');
+  if (!isMain(w.device)) throw forbidden('This device keeps its own games');
   return w;
 }
 

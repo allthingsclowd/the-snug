@@ -145,7 +145,8 @@ export function newSolo(setup: SoloSetup): void {
   keepSolo(freshSolo(setup));
 }
 
-export function soloSource(): TableSource {
+/** `playing` is the game on this table. When it is no longer the one kept, this table is over, and another takes its place. */
+export function soloSource(): TableSource & { playing(): string | undefined } {
   const rng = cryptoRng();
   let saved = savedSolo();
   if (!saved) throw new Error('No game');
@@ -198,10 +199,16 @@ export function soloSource(): TableSource {
 
   let listener: ((frames: Frame[]) => void) | null = null;
 
+  const stillHere = () => {
+    const there = savedSolo();
+    return there?.id === saved!.id ? there : null;
+  };
+
   return {
     solo: true,
+    playing: () => saved!.id,
     async load() {
-      saved = savedSolo() ?? saved;
+      saved = stillHere() ?? saved;
       const t = table();
       // A fresh game may start with the computers to play first. Show the deal, then each of their cards.
       if (saved && saved.seq === 1 && !game.toAct(saved.state).includes(0)) t.opening = run([]).slice(1);
@@ -216,7 +223,7 @@ export function soloSource(): TableSource {
     listen(onFrames, reload) {
       listener = onFrames;
       const off = onArrival(() => {
-        const there = savedSolo();
+        const there = stillHere();
         // Put away on the other device: what is on this table is still here to look at.
         if (!there) return;
         saved = there;

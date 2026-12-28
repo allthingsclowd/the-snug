@@ -90,7 +90,7 @@ export function BothPage({ me }: { me: Me | null }) {
         <h2 id="both-h">Play on your {has} and your {adding}</h2>
         <p>{says(0)}</p>
         <button type="button" onClick={() => (speaking ? pause() : read(0))}>{speaking ? 'Pause' : 'Read it to me'}</button>
-        {me && !main && <p className="note">This {has} came in by a new-phone link, and those can’t add another device yet. Ask the organiser of your group.</p>}
+        {me && !main && <p className="note">This {has} can’t add your {adding} yet. Ask whoever runs your group to help.</p>}
         {problem && <p className="error" role="alert">{problem}</p>}
         <ol className="both-steps">
           {[1, 2, 3].map((i) => (
@@ -120,7 +120,7 @@ export function IsItYours({ device, onDone }: { device: { id: string; label: str
   const word = wordFor(device.label);
   const answer = (what: 'approve' | 'remove') => {
     setBusy(true);
-    api(`/api/me/devices/${device.id}/${what}`, {}).then(() => onDone(what === 'approve' ? word : null), (e) => { setProblem(e.message); setBusy(false); });
+    api(`/api/me/devices/${device.id}/${what}`, {}).then(() => onDone(what === 'approve' ? word : null), (e) => setProblem(e.message)).finally(() => setBusy(false));
   };
   return (
     <div className="panel stack yours" role="alertdialog" aria-labelledby="yours-h" aria-describedby="yours-p">

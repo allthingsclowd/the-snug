@@ -22,7 +22,7 @@ function useGroup(groupId: string, tick = 0) {
   return { data, error, reload };
 }
 
-interface Link { id?: string; secret: string; left: number; kind: 'join' | 'new-phone' | 'tablet'; who: string }
+interface Link { id?: string; secret: string; left: number; kind: 'join' | 'new-phone' | 'device'; who: string }
 
 /** The message to send. WhatsApp and Messages open with it ready; the person sending picks who it goes to. */
 const invitation = (who: string, link: string, left: number): string =>
@@ -35,9 +35,9 @@ function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () =>
   const text = encodeURIComponent({
     join: invitation(who, link, left),
     'new-phone': `${who}, this puts you back in The Snug on your new phone: ${link}`,
-    tablet: `${who}, open this on your iPad or tablet, not on your phone, and tap “Sit down”. Then open The Snug on your phone and tap “Yes”: ${link}`,
+    device: `${who}, open this on your iPad or tablet, not on your phone, and tap “Sit down”. Then open The Snug on your phone and tap “Yes”: ${link}`,
   }[kind]);
-  const on = kind === 'tablet' ? 'tablet' : 'phone';
+  const on = kind === 'device' ? 'tablet' : 'phone';
 
   if (now === 0) {
     return (
@@ -50,9 +50,9 @@ function LinkCard({ secret, left, kind, who, onAgain }: Link & { onAgain?: () =>
   }
   return (
     <div className="panel stack">
-      <h3>{{ join: `An invite for ${who}`, 'new-phone': `A new-phone link for ${who}`, tablet: `A tablet for ${who}` }[kind]}</h3>
+      <h3>{{ join: `An invite for ${who}`, 'new-phone': `A new-phone link for ${who}`, device: `A tablet for ${who}` }[kind]}</h3>
       <p>{kind === 'join' && <><strong>Awaiting {who}: {inWords(now)} left.</strong> </>}Send it to {who} only. It works once, on {who}’s own {on} and not this one.</p>
-      {kind === 'tablet' && <p>{who} opens it on the tablet, then says yes on their phone. The phone goes on working, and any game is on both.</p>}
+      {kind === 'device' && <p>{who} opens it on the tablet, then says yes on their phone. The phone goes on working, and any game is on both.</p>}
       <div className="row">
         <a className="button primary" href={`https://wa.me/?text=${text}`} target="_blank" rel="noreferrer">WhatsApp</a>
         <a className="button primary" href={`sms:?&body=${text}`}>Text message</a>
@@ -133,7 +133,7 @@ export function People({ groupId, tick }: { groupId: string; tick: number }) {
                 <button type="button" className="quiet" onClick={() => api<{ secret: string }>(`/api/groups/${groupId}/members/${m.memberId}/new-phone`, {}).then((r) => setLink({ secret: r.secret, left: 7 * 86_400_000, kind: 'new-phone', who: m.name }), (e) => setProblem(e.message))}>{m.name} has a new phone</button>
               )}
               {org && m.status === 'active' && m.memberId !== data.you.memberId && (
-                <button type="button" className="quiet" onClick={() => { setProblem(null); api<{ secret: string; left: number }>(`/api/groups/${groupId}/members/${m.memberId}/tablet`, {}).then((r) => setLink({ ...r, kind: 'tablet', who: m.name }), (e) => { setLink(null); setProblem(e.message); }); }}>Add a tablet for {m.name}</button>
+                <button type="button" className="quiet" onClick={() => { setProblem(null); api<{ secret: string; left: number }>(`/api/groups/${groupId}/members/${m.memberId}/device`, {}).then((r) => setLink({ ...r, kind: 'device', who: m.name }), (e) => { setLink(null); setProblem(e.message); }); }}>Add a tablet for {m.name}</button>
               )}
               {data.you.canRemove && m.memberId !== data.you.memberId && (
                 <Remove m={m} members={data.members} asking={confirm === m.memberId} ask={(yes) => setConfirm(yes ? m.memberId : null)} onYes={() => act(api(`/api/groups/${groupId}/members/${m.memberId}/remove`, {}))} />

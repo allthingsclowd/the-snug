@@ -11,11 +11,12 @@ import { Join, Waiting, Welcome } from './screens/Join.tsx';
 import { Settings } from './screens/Settings.tsx';
 import { SoloSetup } from './screens/Solo.tsx';
 import { Table } from './table/Table.tsx';
-import { follow, heard, look } from './table/progress.ts';
+import { onArrival, savedSolo } from './table/kept.ts';
+import { follow, heard as progressChanged, look as shareProgress } from './table/progress.ts';
 import { serverSource, soloSource } from './table/source.ts';
 import type { TableSource } from './table/source.ts';
 import { TalkButton, TalkSheet, TalkStopped } from './talk/Talk.tsx';
-import { sayWhenTouched, touched } from './quiet.ts';
+import { sayWhenTouched, touched, unsure } from './quiet.ts';
 import { openSheet, useTalkGroup } from './talk/call.ts';
 
 export interface Me {
@@ -101,8 +102,8 @@ export function App() {
       void loadMe();
       setTick((t) => t + 1);
     }
-    if (m.t === 'ready') void look();
-    if (m.t === 'progress') void heard(m.rev);
+    if (m.t === 'ready') void shareProgress();
+    if (m.t === 'progress') void progressChanged(m.rev);
     if (m.t === 'nudge') setNudge({ text: m.text, gameId: m.gameId });
     if (m.t === 'message') setTick((t) => t + 1);
   }), [loadMe]);
@@ -111,7 +112,8 @@ export function App() {
   const several = (me?.devices.filter((d) => !d.pending).length ?? 0) > 1;
   useEffect(() => {
     if (!several || !here) return;
-    const off = [onLive((m) => { if (m.t === 'here') touched(m.device, here); }), sayWhenTouched()];
+    // Back after a dropped connection, nobody here knows what was touched meanwhile, so the next touch says so again.
+    const off = [onLive((m) => { if (m.t === 'here') touched(m.device, here); if (m.t === 'ready') unsure(); }), sayWhenTouched()];
     return () => off.forEach((stop) => stop());
   }, [several, here]);
 
@@ -123,6 +125,8 @@ export function App() {
   const slower = me?.settings.slower ?? false;
   const [section, id, sub, extra] = route;
 
+  /** Goes up when another device deals a different game, for a new table in place of this one. */
+  const [dealt, setDealt] = useState(0);
   const soloTable = useMemo(() => {
     if (section !== 'solo' || id !== 'play') return null;
     try {
@@ -130,7 +134,11 @@ export function App() {
     } catch {
       return null;
     }
-  }, [section, id]);
+  }, [section, id, dealt]);
+  useEffect(() => onArrival(() => {
+    const there = savedSolo();
+    if (soloTable && there && there.id !== soloTable.playing()) setDealt((n) => n + 1);
+  }), [soloTable]);
   const gameSource = useMemo(() => (section === 'game' && id ? serverSource(id) : null), [section, id]);
 
   const tableTitle = (source: TableSource) => (playing?.source === source ? playing.name : 'At the table');
@@ -174,7 +182,7 @@ export function App() {
     back = '#/';
     if (id === 'play' && soloTable) {
       title = tableTitle(soloTable);
-      body = <Table source={soloTable} slower={slower} onLoaded={(t) => showTable(soloTable, t)} onLeave={() => go('#/solo')} onTalk={onTalk} />;
+      body = <Table key={dealt} source={soloTable} slower={slower} onLoaded={(t) => showTable(soloTable, t)} onLeave={() => go('#/solo')} onTalk={onTalk} />;
     } else body = <SoloSetup follows={!!me?.device.main && !me.device.pending} onStart={() => go('#/solo/play')} />;
   } else if (signedOut) {
     body = <Welcome />;

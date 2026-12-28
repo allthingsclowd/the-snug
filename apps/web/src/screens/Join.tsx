@@ -65,7 +65,7 @@ export function Waiting({ what, name }: { what: 'phone' | 'own' | 'group'; name?
     <div className="panel" role="status">
       <h2>Nearly there</h2>
       {what === 'own' ? (
-        <p>Open The Snug on your {other} and tap <strong>“Yes, that’s my {here}”</strong>. This page will open by itself when you do.</p>
+        <p>Open The Snug on your {other}, or wherever you already play, and tap <strong>“Yes, that’s my {here}”</strong>. This page will open by itself when you do.</p>
       ) : what === 'phone' ? (
         <p>This {here} is waiting for the organiser of your group to say it’s yours. This page will open by itself when they do.</p>
       ) : (
@@ -139,7 +139,7 @@ function Ready({ invite, secret, onDone, onError }: { invite: Invite; secret: st
     owner: 'This link makes you the owner of this Snug. It works once.',
     join: `${invite.by ?? 'Someone'} has invited you to ${invite.group ?? 'their group'}. Tap “Sit down” to come in. They’ll then let you in.`,
     'new-phone': `This puts ${invite.name} back in ${invite.group ?? 'the group'} on this phone, once the organiser says yes.`,
-    device: `Tap “Sit down”. Then pick up your ${otherWord(deviceLabel())} and tap “Yes, that’s my ${here}”.`,
+    device: `Tap “Sit down”. Then tap “Yes, that’s my ${here}” on your ${otherWord(deviceLabel())}, or wherever you already play.`,
   }[invite.kind];
 
   return (

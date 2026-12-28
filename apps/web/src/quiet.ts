@@ -18,6 +18,9 @@ export function touched(device: string, me: string): void {
   for (const hush of hushes) hush();
 }
 
+/** It may have missed another being touched. */
+export const unsure = (): void => void (lastTouched = false);
+
 /** From now on, says so the first time this device is touched after another one was. */
 export function sayWhenTouched(): () => void {
   const on = () => {
