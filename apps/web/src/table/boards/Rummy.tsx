@@ -37,6 +37,7 @@ function Middle({ view, yourGo, busy, send, name }: Props) {
   const can = (from: 'pack' | 'pile') => yourGo && !busy && view.you!.moves.some((m) => m.t === 'draw' && m.from === from);
   const piles = (
     <Piles
+      about={!view.last || view.last.what === 'table' ? null : view.last.what === 'pack' ? 'pack' : 'pile'}
       pack={view.pack} top={view.discards.at(-1) ?? null} side={view.melds.length > 0}
       onPack={can('pack') ? () => send({ t: 'draw', from: 'pack' }) : undefined}
       onPile={can('pile') ? () => send({ t: 'draw', from: 'pile' }) : undefined}
@@ -121,7 +122,6 @@ export const rummyBoard: Board<View, Move> = {
   Status, Middle, Hand,
   seatNote: (view, seat) => { const n = view.seats[seat]?.cards ?? 0; return `${n} ${n === 1 ? 'card' : 'cards'}`; },
   middleMin: (view) => (view.shown ? '10rem' : view.melds.length ? '4.75rem' : '4.5rem'),
-  tail: (view) => (view.melds.length || !view.last ? 0 : view.last.what === 'pack' ? -0.5 : 0.5),
   won: (view) => view.phase === 'out' || view.phase === 'dealt',
   dealOver: (view) => view.phase === 'shown' || view.phase === 'dealt',
 };

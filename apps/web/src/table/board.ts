@@ -40,7 +40,8 @@ export interface Board<V extends BaseView = any, M = any> {
   noScores?: boolean | ((view: V) => boolean);
   /**
    * The middle of the felt. It fills whatever height is left and is a size container, so size cards with `cqh` and
-   * they shrink instead of making the page scroll.
+   * they shrink instead of making the page scroll. The bubble's tail points at any `CardFace` it names. Put `data-about` on
+   * anything else it talks about, such as the pack.
    */
   Middle: ComponentType<BoardProps<V, M>>;
   /** The least height the middle needs, as CSS. Default 5rem. '0px' when there is nothing in it. */
@@ -59,8 +60,6 @@ export interface Board<V extends BaseView = any, M = any> {
   Over?: ComponentType<BoardProps<V, M> & { leave: () => void }>;
   /** Trims what the bubble says. Default: every fact. */
   said?: (facts: string[], view: V) => string[];
-  /** Where the bubble's tail points: how many cards left (-) or right (+) of the middle. Default 0. */
-  tail?: (view: V) => number;
   /** Someone has just won something: a gold bubble, shown for longer. */
   won?: (view: V) => boolean;
   /** The deal is finished: shown for longest, to give time to read it. */

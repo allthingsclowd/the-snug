@@ -616,6 +616,18 @@ const covered = (page: Page) => page.evaluate(() => {
   return [...out];
 });
 
+test('six at a game of tricks keep their short tiles with microphones on them', async ({ browser, request }) => {
+  const { all, others, groupId, post, deal } = await phones(browser, request, 'Six for tricks', { names: ['Pat'], others: ['Mary', 'Dave', 'Aoife', 'Biddy', 'Nora'] });
+  const { page } = all[0]!;
+  for (const { token } of others) await post(`/api/groups/${groupId}/talk`, { join: true }, token);
+  await deal('one-hundred-and-ten', undefined, [all[0]!, ...others]);
+  await expect(page.locator('.play .talk-mark')).toHaveCount(5);
+  // A long score, too.
+  const high = () => page.locator('.seat .pts strong').evaluateAll((scores) => scores.map((s) => { s.textContent = '105'; return s.closest('.seat')!.getBoundingClientRect().height; }));
+  const [withMarks, without] = [await high(), await page.locator('.play .talk-mark').evaluateAll((marks) => { for (const m of marks) m.remove(); }).then(high)];
+  expect(Math.max(...withMarks), `${withMarks} with, ${without} without`).toBeLessThanOrEqual(Math.max(...without) + 2);
+});
+
 /** The longest scores these games run to, which no deal starts with. */
 const LONGEST: Record<string, string> = { switch: '195', rummy: '108', 'one-hundred-and-ten': '105' };
 

@@ -37,8 +37,8 @@ describe('Old Maid in words', () => {
     expect(maid({ t: 'over', seat: 1, card: 'QS' }, 1)).toMatch(/^You were left with the Old Maid/);
   });
   it('says who is safe', () => {
-    expect(maid({ t: 'took', seat: 0, from: 1, out: true }, 1)).toBe('Mary took the last card from you. You have no cards left, so you’re safe!');
-    expect(maid({ t: 'pair', seat: 1, pair: ['9C', '9D'], out: true }, 0)).toBe('Pat put down a pair of nines. Pat has no cards left, and is safe.');
+    expect(maid({ t: 'took', seat: 0, from: 1, out: true }, 1)).toBe('Mary took the last card from you. You’re safe!');
+    expect(maid({ t: 'pair', seat: 1, pair: ['9C', '9D'], out: true }, 0)).toBe('Pat put down a pair of nines, and is safe!');
   });
 });
 
