@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { rummy } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { carryOn, pointsAt } from './family.ts';
+import { arrived, carryOn, pointsAt } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 const PHONES = [['large', { width: 440, height: 760 }], ['small', { width: 375, height: 635 }]] as const;
@@ -187,7 +187,7 @@ test('two people on two phones take turns at Gin Rummy, and neither sees the oth
     const page = await (await browser.newContext({ viewport: { width: 375, height: 635 } })).newPage();
     await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
     await page.goto((await panel('/test/api/tab', { personId })).url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     pages.push(page);
   }
   const [pat, mary] = pages as [Page, Page];

@@ -9,9 +9,9 @@ import { cardName, GAMES, gameById, rankOf, RANKS, readOptions, seededRng, SUITS
 import type { Card, Rng } from '@snug/engine';
 import { CHOICES, Screen, spoken } from './choices.ts';
 import type { Choice } from './choices.ts';
-import { looks } from './family.ts';
+import { layout, looks } from './family.ts';
 import type { Look, Spoken } from './family.ts';
-import { House, someone } from './house.ts';
+import { House, SCREEN, someone } from './house.ts';
 import type { Setup } from './house.ts';
 
 /** How many goes to play on the screen each time a table is opened. */
@@ -184,11 +184,12 @@ const faults = ({ tall, wide, narrowest, beyond, says, tail, named }: Look): str
   narrowest < SPECK && `a card on the table is ${narrowest}px wide`,
   beyond.length > 0 && `over the edge: ${beyond.join(', ')}`,
   // Give or take a pixel, as where it points is rounded.
-  named && (tail < named[0] - 1 || tail > named[1] + 1) && `the tail is somewhere else: “${says}”`,
+  named && (tail < named[0] - 1 || tail > named[1] + 1) && `the tail is at ${Math.round(tail)}, not in ${named.map(Math.round).join(' to ')}: “${says}”`,
 ].filter((s) => typeof s === 'string');
 /** Notes what was wrong with any screen shown since this was last asked. */
 async function noteFaults(page: Page, wrong: Set<string>, when: string) {
   for (const fault of (await looks(page)).flatMap(faults)) wrong.add(`${when}: ${fault}`);
+  if (SCREEN.width >= 700 && SCREEN.height >= 560) for (const fault of await layout(page, SCREEN.width >= 900 && SCREEN.width > SCREEN.height && !(await page.locator('.klondike').count()))) wrong.add(`${when}: ${fault}`);
 }
 
 for (const { id, name } of GAMES) {

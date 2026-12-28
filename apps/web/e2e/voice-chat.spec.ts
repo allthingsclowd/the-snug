@@ -4,7 +4,7 @@ import { join as path } from 'node:path';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { GAMES } from '@snug/engine';
-import { PHONES, SHOTS, axe } from './family.ts';
+import { arrived, axe, PHONES, SHOTS } from './family.ts';
 
 /** Two seconds of something like talking: four low hums a second with a breath between. The browser's own beep is too short. */
 function murmur(): string {
@@ -84,7 +84,7 @@ async function phones(browser: Browser, request: APIRequestContext, group: strin
     const page = await (await browser.newContext({ viewport: PHONES.small, permissions: ['microphone'] })).newPage();
     await page.addInitScript(watch);
     await page.goto(url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     await page.goto(`/#/g/${groupId}`);
     await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
     all.push({ ...member, page });

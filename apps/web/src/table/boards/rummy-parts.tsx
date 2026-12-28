@@ -5,6 +5,7 @@ import type { CSSProperties, ReactNode } from 'react';
 import { rankName, rankOf, rummy, suitName, suitOf } from '@snug/engine';
 import type { Card } from '@snug/engine';
 import { CardBack, CardButton, CardFace, spoken } from '../../ui/cards.tsx';
+import { useSideways } from '../sideways.ts';
 
 const { bySuit, byRank, kindOf } = rummy;
 
@@ -56,44 +57,56 @@ export const sumWords = (cards: readonly Card[], points: number, aces: rummy.Ace
 
 interface Group { cards: Card[]; meld: boolean }
 
-/** One row, or two that break between melds where they can. */
-function rowsOf(groups: Group[]): Group[][] {
+/** As few rows as hold them with no more than `most` in each, as even as can be, breaking between melds where they can. */
+function rowsOf(groups: Group[], most: number): Group[][] {
   const all = groups.reduce((n, g) => n + g.cards.length, 0);
-  if (all <= 8) return [groups];
-  // Where to break: as near the middle as possible, and only inside a meld when it is a very long one.
-  let best = { at: Math.ceil(all / 2), cost: Infinity };
-  for (let at = Math.max(1, all - 7); at <= Math.min(7, all - 1); at++) {
-    let seen = 0;
-    let splits = false;
-    for (const g of groups) {
-      if (g.meld && at > seen && at < seen + g.cards.length) splits = true;
-      seen += g.cards.length;
-    }
-    const cost = Math.abs(at - all / 2) + (splits ? 10 : 0);
-    if (cost < best.cost) best = { at, cost };
-  }
-  const rows: Group[][] = [[], []];
+  const count = Math.ceil(all / most);
+  if (count <= 1) return [groups];
+  /** Places where a row would end inside a meld. */
+  const inside = new Set<number>();
   let seen = 0;
   for (const g of groups) {
-    const cut = Math.max(0, Math.min(g.cards.length, best.at - seen));
-    if (cut) rows[0]!.push({ ...g, cards: g.cards.slice(0, cut) });
-    if (cut < g.cards.length) rows[1]!.push({ ...g, cards: g.cards.slice(cut) });
+    if (g.meld) for (let i = 1; i < g.cards.length; i++) inside.add(seen + i);
     seen += g.cards.length;
   }
-  return rows;
+  /** The best places to break what is left into this many rows, and what that costs. */
+  const breaks = (from: number, rows: number): { at: number[]; cost: number } => {
+    const long = (n: number) => (n - all / count) ** 2;
+    if (rows === 1) return { at: [], cost: all - from > most ? Infinity : long(all - from) };
+    let best = { at: [] as number[], cost: Infinity };
+    for (let at = from + 1; at <= Math.min(from + most, all - 1); at++) {
+      const rest = breaks(at, rows - 1);
+      const cost = long(at - from) + (inside.has(at) ? 100 : 0) + rest.cost;
+      if (cost < best.cost) best = { at: [at, ...rest.at], cost };
+    }
+    return best;
+  };
+  const ends = [0, ...breaks(0, count).at, all];
+  return ends.slice(1).map((end, i) => {
+    let start = 0;
+    return groups.flatMap((g) => {
+      const cards = g.cards.slice(Math.max(0, ends[i]! - start), Math.max(0, end - start));
+      start += g.cards.length;
+      return cards.length ? [{ ...g, cards }] : [];
+    });
+  });
 }
 
 export function RummyHand({ hand, melds, drawn, selected, onTap }: {
   hand: Card[]; melds: Card[][]; drawn: Card | null; selected: Card[]; onTap: (card: Card) => void;
 }) {
   const how = useSort();
+  const sideways = useSideways();
   const inMeld = new Set(melds.flat());
   const loose = hand.filter((c) => !inMeld.has(c)).sort(how === 'suit' ? bySuit : byRank);
-  const rows = rowsOf([...melds.map((cards) => ({ cards, meld: true })), ...(loose.length ? [{ cards: loose, meld: false }] : [])]);
-  const most = Math.max(5, ...rows.map((r) => r.reduce((n, g) => n + g.cards.length, 0)));
+  const rows = rowsOf(
+    [...melds.map((cards) => ({ cards, meld: true })), ...(loose.length ? [{ cards: loose, meld: false }] : [])],
+    sideways ? 4 : hand.length > 8 ? 7 : 8,
+  );
+  const most = Math.max(sideways ? 3 : 5, ...rows.map((r) => r.reduce((n, g) => n + g.cards.length, 0)));
   const gaps = Math.max(1, ...rows.map((r) => r.length));
   return (
-    <div className="rk-hand" style={{ '--n': most, '--gaps': gaps } as CSSProperties}>
+    <div className="rk-hand" style={{ '--n': most, '--gaps': gaps, '--rows': rows.length } as CSSProperties}>
       {rows.map((row, i) => (
         <div className="rk-row" key={i}>
           {row.map((g) => {
@@ -154,6 +167,8 @@ export interface SpreadGroup {
 const GAP = 10;
 const LINE = 6;
 const CAPTION = 20;
+/** With more room across than a phone held upright has, sets and runs may be bigger. */
+const WIDE = 480;
 /** Enough of each covered card to read its number and suit. */
 const stepOf = (w: number) => Math.max(18, Math.round(w * 0.5));
 const heightOf = (w: number) => Math.round(w * (w < 40 ? 1.25 : 1.42));
@@ -188,7 +203,7 @@ export function Spread({ groups, most = 76, children }: { groups: SpreadGroup[];
   }, []);
   const captions = groups.some((g) => g.caption);
   // Six spare pixels each way leave room for the gold edge round a marked card.
-  const w = size.w ? fitWidth(groups.map((g) => ({ cards: g.cards.length, least: (g.caption?.length ?? 0) * 9 })), size.w - 6, size.h - 6, captions, most) : 0;
+  const w = size.w ? fitWidth(groups.map((g) => ({ cards: g.cards.length, least: (g.caption?.length ?? 0) * 9 })), size.w - 6, size.h - 6, captions, size.w > WIDE ? most * 1.5 : most) : 0;
   return (
     <div className="rk-spread" ref={box}>
       {w > 0 && (

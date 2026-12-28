@@ -2,6 +2,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { Browser, Page } from '@playwright/test';
+import { arrived } from './family.ts';
 
 const SHOTS = 'test-results/screens';
 const SIZES = { small: { width: 375, height: 635 }, large: { width: 440, height: 760 } };
@@ -149,7 +150,7 @@ test('people name each other, answer each other, and never see their own name', 
     const page = await (await b.newContext({ viewport: SIZES.small })).newPage();
     await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
     await page.goto(url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     return page;
   };
   const pages: Page[] = [];

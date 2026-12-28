@@ -362,7 +362,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .bubble {
   /* Wide enough for the tail to reach its card, however few the words. */
   --reach: calc(2 * max(var(--off, 0px), -1 * var(--off, 0px)) + 60px);
-  --fill: #fffdf5; position: relative; padding: 0.4rem 0.9rem; width: fit-content; max-width: min(32rem, 100%); min-width: min(100%, max(min(17rem, 60vw), var(--reach))); margin: 0 auto;
+  --fill: #fffdf5; position: relative; padding: 0.4rem 0.9rem; width: fit-content; max-width: min(100%, max(32rem, var(--reach))); min-width: min(100%, max(min(17rem, 60vw), var(--reach))); margin: 0 auto;
   background: var(--fill); color: var(--ink); border: 3px solid var(--ink); border-radius: 22px; box-shadow: 3px 4px 0 rgba(0, 0, 0, 0.35);
   font-family: var(--serif); font-weight: 600; line-height: 1.25; text-align: center;
   display: flex; align-items: center; justify-content: center; gap: 0.6rem;
@@ -391,7 +391,7 @@ legend { font-family: var(--serif); font-size: 1.2rem; font-weight: 700; margin-
 .actions { display: flex; flex-direction: column; justify-content: center; gap: 0.4rem; align-items: stretch; max-width: 34rem; min-height: calc(var(--tap) + 6px); margin: 0 auto; }
 .actions p { margin: 0; }
 /* A full table on the smallest phone: a little less is said, a little smaller. */
-@media (max-height: 650px) {
+@media (max-width: 899px) and (max-height: 650px), (max-height: 559px) {
   .table:has(.trick.many) .bubble, .table:has(.trick.many) .win { font-size: 0.92rem; }
   .play:has(.trick.many) .spare-line { display: none; }
 }
@@ -505,7 +505,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 
 /* Short phones: everything a touch smaller, still well above ordinary app text. */
 @media (max-height: 820px) and (max-width: 480px) { .play .result .trophy { width: 2.4rem; height: 2.4rem; } .play .dealer-line { font-size: 0.78rem; gap: 0.5rem; padding: 0.25rem 0.6rem; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.55rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.5rem; white-space: nowrap; } }
-@media (max-height: 700px) { :root:has(.play) { font-size: 18px; } .play { --tap: 50px; } .play .dealer-line { display: none; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.5rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.45rem; white-space: nowrap; } .play .bubble { padding: 0.25rem 0.7rem; } .play .bubble .win { font-size: 1rem; } .play .result .trophy { display: none; } .play .result p { margin-bottom: 0.5rem; } }
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) { :root:has(.play) { font-size: 18px; } .play { --tap: 50px; } .play .dealer-line { display: none; } .play .status-line { gap: 0.3rem; } .play .plaque { font-size: 0.8rem; padding-inline: 0.5rem; white-space: nowrap; } .play .chip-info { font-size: 0.78rem; padding-inline: 0.45rem; white-space: nowrap; } .play .bubble { padding: 0.25rem 0.7rem; } .play .bubble .win { font-size: 1rem; } .play .result .trophy { display: none; } .play .result p { margin-bottom: 0.5rem; } }
 
 /* A sheet over the table. */
 .sheet { width: min(32rem, calc(100vw - 1rem)); max-height: calc(100dvh - 1rem); overflow-y: auto; border: 2px solid var(--gold); margin: auto auto 0.5rem; }
@@ -705,7 +705,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .switch-suits .red svg { color: var(--oxblood); }
 
 /* Short phones, both games: what the bubble says stays on one line where it can. */
-@media (max-height: 700px) { .play .table:has(.shed-table, .switch-table) .bubble { font-size: 0.93rem; padding: 0.3rem 0.55rem; } }
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) { .play .table:has(.shed-table, .switch-table) .bubble { font-size: 0.93rem; padding: 0.3rem 0.55rem; } }
 /* ---------- Rummy and Gin Rummy ---------- */
 .rk-sort { min-height: 44px; padding: 0.1rem 0.8rem; font-size: 0.82rem; }
 .rk-tab { position: absolute; z-index: 1; top: 0; left: 50%; transform: translateX(-50%); padding: 0 7px; border-radius: 8px 8px 0 0; background: var(--gold); color: #2a1a03; font-size: max(14px, 0.7rem); font-weight: 800; line-height: 18px; white-space: nowrap; }
@@ -810,7 +810,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .play:has(.kin-game) .seats:has(> :last-child:nth-child(6)) .seat { min-width: 0; flex-basis: calc(100% / 6 - 0.2rem); padding-inline: 0; border-radius: 10px; }
 .play:has(.kin-game) .seats:has(> :last-child:nth-child(6)) .info { letter-spacing: -0.03em; }
 .play:has(.kin-game) .seats:is(:has(> :last-child:nth-child(7)), :has(> :last-child:nth-child(8))) { --across: 4 !important; }
-@media (max-height: 700px) { .play:has(.fish-you):has(.seats > :nth-child(5)) .status-line .plaque { display: none; } }
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) { .play:has(.fish-you):has(.seats > :nth-child(5)) .status-line .plaque { display: none; } }
 
 /* Drops in without growing, so nothing pokes out past the edge of the screen. */
 @keyframes kin-down { from { opacity: 0; transform: translateY(-1.4rem); } }
@@ -885,7 +885,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .ace-you { display: grid; justify-items: center; gap: 0.4rem; padding-top: 0.4rem; }
 .ace-you .ace-mine { display: flex; align-items: center; justify-content: center; gap: 0.8rem; }
 .ace-you .card { --w: min(5.6rem, calc(18dvh / 1.42)); display: block; flex: none; }
-@media (max-height: 700px) { .ace-you .card { --w: calc(14dvh / 1.42); } }
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) { .ace-you .card { --w: calc(14dvh / 1.42); } }
 .ace-you .actions { width: 100%; max-width: 40rem; }
 .ace-you .prompt { margin: 0; max-width: 11rem; font-size: 1.05rem; line-height: 1.3; }
 .ace-you .ace-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.4rem; }
@@ -963,7 +963,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .table:has(.pontoon-spots, .holdem-mid) .status-line .chip-info { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .table:is([aria-label^='Pontoon'], [aria-label^='Texas']) .seat .info { font-size: max(14px, 0.75rem); }
 /* Short phones, and more so with six or more at the table: tighter tiles, and the dealer says the round and the blinds. */
-@media (max-height: 800px) {
+@media (max-width: 899px) and (max-height: 800px), (max-height: 559px) {
   .play:has(.pontoon-spots, .holdem-mid) .table { gap: 0.25rem; padding-block: 0.4rem; }
   .play:has(.pontoon-spots, .holdem-mid) .seat { padding-block: 0.1rem; }
   .play:has(.pontoon-spots, .holdem-mid) .seat :is(.pts, .nm, .info) { line-height: 1.2; }
@@ -976,7 +976,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
   .play:is([data-tight='1'], [data-tight='2']) .holdem-mid .pot { font-size: 1.1rem; line-height: 1.15; }
   .play:is([data-tight='1'], [data-tight='2']):has(.holdem-mid):has(.seat:nth-child(6)) .own .card { --w: max(40px, 6.5dvh); }
 }
-@media (max-height: 700px) {
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) {
   .play:has(.pontoon-spots, .holdem-mid):has(.seat:nth-child(6)) .status-line { display: none; }
 }
 /* ---------- Solitaire ---------- */
@@ -1058,11 +1058,157 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 @keyframes kl-fall { 0% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; transform: translateY(105dvh) rotate(calc(var(--spin) * 540deg)); } }
 @media (prefers-reduced-motion: reduce) { .kl-party { display: none; } }
 /* ---------- End of Solitaire ---------- */
-@media (max-height: 700px) {
+@media (max-width: 899px) and (max-height: 700px), (max-height: 559px) {
   .play .table:has(.rk-showdown) { gap: 0.25rem; padding-block: 0.4rem; }
   .play .table:has(.rk-showdown) .bubble { font-size: 0.9rem; line-height: 1.25; padding: 0.2rem 0.55rem; }
   .play .table:has(.rk-showdown) .bubble-spot { padding-top: 0.45rem; }
 }
+
+/* ---------- An iPad ---------- */
+/* What a short phone goes without, above, leaves out screens wide enough for the table on its side: they aren't short of room. */
+/* Either way up, there's room for bigger cards on the table than on a phone. A window as narrow as one stays as it was. */
+@media (min-width: 700px) and (min-height: 900px) and (orientation: portrait), (min-width: 900px) and (min-height: 560px) and (orientation: landscape) {
+  .play { max-width: 840px; }
+  .play .seat :is(.nm, .info) { font-size: 0.85rem; }
+  .shed-table .shed-mini { width: min(2.7rem, calc((100cqw / var(--across) - 0.3rem) / 3 - 2px)); height: 3.2rem; font-size: 1.3rem; }
+  .shed-table .shed-piles .card, .shed-table .shed-gap { --w: min(8rem, 20cqw, calc((100cqh - 5rem) / 1.42)); }
+  .switch-table :is(.card, .switch-gap, .tile-suit) { --w: min(8.6rem, 24cqw, calc((100cqh - 1.7rem) / 1.42)); }
+  .rk-piles:not(.side) .card { --w: min(8.6rem, 26cqw, calc((100cqh - 40px) / 1.42)); }
+  .rk-piles.side .card { --w: min(6rem, 15cqw, calc((50cqh - 18px) / 1.42)); }
+  .rk-count section { max-height: 8.6rem; }
+  .fish-felt { --fw: min(7rem, 15cqw, calc((100cqh - 2rem) / 1.42)); }
+  /* Before anything has happened, the pool has the middle to itself. */
+  .fish-felt:has(.fish-scene:empty) { grid-template-columns: auto; justify-content: center; }
+  .fish-felt .fish-scene:empty { display: none; }
+  .maid-felt .maid-fan .card { --w: min(8rem, calc((100cqw - 0.6rem - (var(--across) - 1) * var(--g)) / var(--across)), calc((100cqh - 1.3rem - (var(--rows) - 1) * 0.35rem) / var(--rows) / 1.42)); }
+  .maid-felt .maid-show .card { --w: min(7rem, calc((100cqw - 1rem - (var(--across) - 1) * 0.5rem) / var(--across) / 1.55), calc((100cqh - 1.8rem - (var(--rows) - 1) * 0.3rem) / var(--rows) / 1.42)); }
+  .ace-round { grid-template-columns: repeat(var(--across), minmax(0, 11rem)); justify-content: center; }
+  .ace-round .card, .ace-round .ace-none { --w: min(7rem, calc(100cqw / var(--across) - 1rem), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); }
+  .pontoon-spots .card { --w: min(6.6rem, calc((100cqw / var(--cols) - 0.7rem) / 3.05), max(33px, calc(var(--rh) / 1.42))); }
+  .holdem-mid .shared { --w: min(7rem, calc((100cqw - 2rem) / 5), calc((100cqh - 2.6rem) / 1.42)); }
+  .holdem-mid.showing .shared { --w: min(6rem, calc((100cqw - 2rem) / 5), calc((100cqh - var(--words, 4.6rem)) / 2.7)); }
+  .holdem-mid .others { --w: min(6rem, calc((100cqh - var(--words, 4.6rem)) / 2.7), calc((100cqw / var(--up) - 0.5rem) / 1.6)); }
+  .wai-note, .wai-many .wai-note, .play:not(:has(.wai-ask, .wai-judge)) .wai-many .wai-note { height: 4.2rem; font-size: 1.1rem; }
+  .wai-many .wai-note > span:not(.sr-only) { -webkit-line-clamp: 3; }
+  .wai-note.wai-long, .wai-many .wai-note.wai-long { font-size: 0.95rem; }
+  .wai-many .wai-note.wai-back, .wai-note.wai-back { font-size: 2.4rem; }
+  .wai-heads li { max-width: 10rem; }
+  .wai-who { font-size: 0.95rem; }
+  .wai-answers li, .wai-sofar p { font-size: 1rem; }
+}
+
+/* The coach's pictures and the quick guide, with room to be bigger. */
+@media (min-width: 700px) and (min-height: 560px) {
+  .sheet:has(.guide) { width: min(46rem, calc(100vw - 2rem)); }
+  .coach .picture .card.small, .guide .picture .card.small { --w: 3.1rem; }
+  .guide .ladder .card.small { --w: 2.35rem; }
+}
+
+/* Upright only: your own cards are bigger too. */
+@media (min-width: 700px) and (min-height: 900px) and (orientation: portrait) {
+  .play .table { --tw: min(7.4rem, 13dvh); }
+  .rk-hand { --rk: min(calc((min(100vw, 840px) - 1.1rem - var(--gaps) * 0.6rem) / var(--n) - 2px), 9.4dvh, 6.4rem); }
+  .rk-hand .rk-row + .rk-row { margin-top: 4px; }
+  .wai-questions button { min-height: 52px; font-size: 1rem; }
+  .kin-hand { --w: min(6rem, calc((min(100vw, 840px) - 1.2rem - var(--gaps) * var(--gap)) / var(--units)), calc((var(--tall, 24dvh) - (var(--rows) - 1) * 0.35rem) / var(--rows) / 1.42)); }
+  .play .shed-rows.rows-1 .shed-hand .card, .play .shed-swap .shed-hand .card { --w: min(5.6rem, 11dvh); }
+  .play .shed-rows.rows-2 { --rw: min(5.2rem, 9.4dvh, calc((100vw - 1.2rem) / var(--n) - 0.4rem)); }
+  .switch-hand.rows-1 { --w: min(5.4rem, 11dvh, calc(var(--room) / 7 - 0.25rem)); }
+  .switch-hand.rows-2 { --w: min(5.4rem, 9.4dvh, calc(var(--room) / min(var(--n), 7) - 0.3rem)); }
+  .shed-rows.rows-2 .shed-hand + .shed-hand, .switch-hand.rows-2 .hand + .hand { margin-top: 0; }
+  .pontoon-you .own:not(.several) .card { --w: min(6.4rem, 12dvh); }
+  .holdem-you .own .card, .ace-you .card { --w: min(7rem, 13dvh); }
+  .klondike { --kw: min(calc((100cqw - 6 * var(--gap)) / 7), 13dvh, 7rem); --gap: 5px; }
+}
+
+/*
+ * Held sideways (or any screen as wide and as tall): the table on the left, and everything you touch on the right. A phone
+ * on its side is too short for it, and a narrow window beside another app too narrow: they get the table as on a phone.
+ * `useSideways` asks the same question, for how your cards are shared out in rows. Sizes in cqh are shares of the height
+ * of your side of the table: your cards take what they need of the first 60 or so, and the buttons have the rest.
+ */
+@media (min-width: 900px) and (min-height: 560px) and (orientation: landscape) {
+  #root:has(.play) main { max-width: 1560px; padding-inline: 0.6rem; }
+  #root .play { max-width: none; }
+  #root .play:has(> .coach) { max-width: 900px; }
+  #root .play:has(> :is(.your-hand, .result)) { flex-direction: row; gap: 0.8rem; min-height: 0; }
+  #root .play > .rail { flex: 1.65 1 0; min-width: 0; }
+  #root .play > :is(.your-hand, .result) { flex: 1 1 0; min-width: 0; }
+  #root .play > .your-hand { container-type: size; }
+  /* With the game over there are only the players to show. */
+  #root .play:has(> .result) .table { justify-content: center; gap: 1rem; }
+
+  /* Your cards end, and your buttons begin, at the same height whatever there is to press, so neither jumps about. */
+  #root .your-hand { display: grid; grid-template: minmax(min-content, 1.4fr) minmax(min-content, 1fr) auto / minmax(0, 1fr); row-gap: 0.7rem; }
+  .your-hand > :is(.fish-you, .maid-you, .ace-you, .pontoon-you, .holdem-you) { display: contents; }
+  .your-hand > *, .your-hand > :is(.fish-you, .maid-you, .ace-you, .pontoon-you, .holdem-you) > * { grid-row: 1; align-self: end; }
+  #root .your-hand :is(.actions, .actions-more) { width: 100%; max-width: none; margin: 0; min-height: 0; grid-row: 2; align-self: start; justify-content: flex-start; gap: 0.6rem; }
+  #root .your-hand:has(.actions:not(:empty)) > .actions-more { grid-row: 3; }
+  /* Nothing in your hand, as in Who Am I?: the buttons take the middle. */
+  #root .your-hand > .actions:first-child, #root .your-hand > .actions-more:first-child, #root .your-hand > .actions:empty:first-child + .actions-more { grid-row: 1 / span 2; align-self: center; }
+  #root .your-hand .actions-more .prompt { min-height: 0; }
+  #root .your-hand :is(.actions, .actions-more) button { min-height: 60px; font-size: 1rem; }
+  #root .your-hand .prompt { font-size: 1.3rem; max-width: none; text-align: center; }
+  /* One under another, as wide as the column: nothing to aim at. */
+  #root .your-hand :is(.rob > .row, .rk-actions .row, .switch-choose, .switch-row, .shed-choose, .shed-row) { display: flex; flex-direction: column; align-items: stretch; gap: 0.6rem; }
+  #root .your-hand :is(.rob > .row, .rk-actions .row, .switch-choose, .switch-row, .shed-choose, .shed-row) > * { flex: none; max-width: none; width: 100%; align-self: auto; }
+  /* All of them, and then fewer: up to three more buttons, in a row of their own. */
+  #root .your-hand .actions > .shed-row { flex-flow: row wrap; }
+  #root .your-hand .actions > .shed-row > :not(.primary) { flex: 1 1 0; width: auto; min-width: 0; padding-inline: 0.4rem; }
+  #root .your-hand .actions > .row > button { flex: 1 1 calc(50% - 0.6rem); }
+  #root .your-hand .actions > .row:has(> :nth-child(5)) > button { flex: 1 1 calc(33% - 0.6rem); padding-inline: 0.4rem; }
+  #root .switch-suits { grid-template-columns: 1fr 1fr; gap: 0.6rem; }
+  #root .switch-suits button { flex-direction: row; }
+  #root .fish-asks { gap: 0.6rem; }
+  #root .fish-asks:has(> :nth-child(2)) { grid-template-columns: 1fr 1fr; }
+
+  /* Your cards. */
+  #root .play .hand { padding-top: 12px; margin: 0; max-width: none; gap: 0.5rem; }
+  #root .play .hand .card { --w: min(8rem, 19cqh, calc((100cqw - 1.2rem) / 3)); }
+  #root .play .hand.many .card { --w: min(6.4rem, 13.6cqh, calc((100cqw - 1.6rem) / 4)); }
+  .rk-hand { --rk: min(8rem, calc((100cqw - 8px - var(--gaps) * 0.6rem) / var(--n) - 2px), calc((62cqh / var(--rows) - 22px) / 1.42)); margin: 0; }
+  #root .rk-hand .rk-row + .rk-row { margin-top: 4px; }
+  #root .kin-hand { --gap: 0.5rem; --tall: 56cqh; --w: min(7rem, calc((100cqw - 6px - var(--gaps) * var(--gap)) / var(--units)), calc((var(--tall) - (var(--rows) - 1) * 0.6rem) / var(--rows) / 1.42)); gap: 0.6rem; padding: 8px 0 0; }
+  /* Five people to ask take three rows of buttons. */
+  #root .fish-you[data-rows='2'] .kin-hand { --tall: 46cqh; }
+  #root .switch-hand { --room: calc(100cqw - 8px); --w: min(7.4rem, calc((56cqh / var(--deep) - 10px) / 1.42), calc(var(--room) / min(var(--n), 4) - 0.35rem)); margin: 0; }
+  #root .switch-hand .hand { gap: 0; padding-top: 10px; }
+  #root .switch-hand .hand .card { --w: inherit; }
+  #root .switch-hand .hand + .hand { margin-top: 0; }
+  #root .shed-rows { --rw: min(7.4rem, calc((56cqh / var(--deep) - 12px) / 1.42), calc((100cqw - 8px) / var(--n) - 0.5rem)); margin: 0; }
+  #root .shed-rows .shed-hand .card { --w: var(--rw); }
+  #root .shed-rows .shed-hand + .shed-hand { margin-top: 0; }
+  #root .shed-swap { grid-template-columns: auto; justify-content: center; justify-items: center; }
+  #root .shed-swap .shed-hand .card { --w: min(7rem, 15cqh, calc((100cqw - 1.2rem) / 3)); }
+  #root .ace-you .card { --w: min(11rem, 36cqh); }
+  #root .ace-mine { flex-direction: column; }
+  #root .ace-choice { grid-template-columns: 1fr; }
+  #root :is(.pontoon-you, .holdem-you) .own { padding: 0; flex-wrap: wrap; justify-content: center; gap: 0.6rem; }
+  #root :is(.pontoon-you, .holdem-you) .own > p { flex: 0 0 100%; margin: 0; max-width: none; text-align: center; }
+  #root .pontoon-you .own:not(.several) .card { --w: min(8rem, 25cqh, 30cqw); }
+  #root .pontoon-you .own:not(.several) .fan-row:has(.card:nth-child(4)) .card + .card { margin-left: calc(var(--w) * -0.4); }
+  #root .pontoon-you .own:not(.several) .fan-row:has(.card:nth-child(5)) .card { --w: min(8rem, 25cqh, 27cqw); }
+  #root .pontoon-you .several { flex-wrap: nowrap; }
+  #root .pontoon-you .several .card { --w: min(6rem, 22cqh, calc((100cqw / var(--hands) - 1.4rem) / 2.3)); }
+  #root .holdem-you .own .card { --w: min(8.4rem, 27cqh, 40cqw); }
+  #root .wai-questions { min-height: 0; }
+  #root .wai-questions button { padding-inline: 0.9rem; min-height: 52px; }
+  .rk-tabletop { padding-inline: 0.3rem; }
+
+  /* The cards on the table. */
+  #root .play .table { --tw: min(8rem, 17dvh); }
+
+  /* Solitaire has a wide table instead: its seven columns need the width more than the height. */
+  #root .play:has(.klondike) { flex-direction: column; gap: 0.4rem; }
+  #root .play:has(.klondike) > .rail { flex: 1; }
+  #root .play:has(.klondike) > .your-hand { flex: none; display: block; container-type: normal; }
+  .klondike { --gap: 14px; --kw: min(calc((100cqw - 6 * var(--gap)) / 7), 16.5dvh, 9.4rem); }
+  .kl-below { max-width: 1100px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: center; }
+  .kl-say { margin: 0; }
+  .kl-say .bubble { font-size: 1rem; }
+  #root .play:has(.kl-over) { display: block; max-width: 700px; margin-block: auto; flex: none; }
+}
+/* ---------- End of An iPad ---------- */
 
 /* Invite links, and who is still to come */
 .links { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }

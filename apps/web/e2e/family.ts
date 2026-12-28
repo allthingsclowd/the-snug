@@ -115,6 +115,55 @@ export const looks = (page: Page) => page.evaluate(() => new Promise<Look[]>((do
   requestAnimationFrame(() => setTimeout(() => done((window as unknown as { snugLooks: Look[] }).snugLooks.splice(0))));
 }));
 
+/** What is wrong with how the parts lie. `side` is true when your cards and buttons should be beside the table, and null when it doesn't matter. */
+export const layout = (page: Page, side: boolean | null) => page.evaluate((side) => {
+  const out: string[] = [];
+  const box = (e: Element) => e.getBoundingClientRect();
+  const all = (what: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLElement>(what)].filter((e) => e.offsetWidth > 1 && e.offsetHeight > 1 && !e.closest('dialog'));
+  const name = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').slice(0, 30) || e.className;
+  const over = (a: DOMRect, b: DOMRect) => Math.min(Math.min(a.right, b.right) - Math.max(a.left, b.left), Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top));
+  const rail = document.querySelector('.play .rail');
+  const yours = document.querySelector('.play > .your-hand, .play > .result');
+  if (side && rail?.clientWidth && yours) {
+    const [table, hand] = [box(rail), box(yours)];
+    if (hand.left < table.right) out.push('your side is not beside the table');
+    if (table.width < innerWidth / 2) out.push(`the table is only ${Math.round(table.width)}px wide`);
+  }
+  if (side === false && rail?.clientWidth && yours && box(yours).top < box(rail).bottom - 1) out.push('your side is not under the table');
+  // What suit or number is wanted, the round and the bank: there is room for them on any iPad.
+  if (rail?.clientWidth) for (const e of document.querySelectorAll<HTMLElement>('.play .status-line .plaque')) if (!e.offsetHeight) out.push(`left out: ${name(e)}`);
+  // Rows of your cards lie clear of each other.
+  const lines = yours ? all('.shed-hand, .switch-hand .hand', yours).map((e) => all('.card', e).map(box)).filter((r) => r.length) : [];
+  lines.slice(1).forEach((r, i) => { if (Math.min(...r.map((c) => c.top)) < Math.min(...lines[i]!.map((c) => c.bottom)) - 1) out.push('one row of your cards covers another'); });
+  if (yours) {
+    const [top, bottom] = [box(document.querySelector('.topbar')!).bottom, innerHeight];
+    const parts = all('button, p, .card', yours).filter((e) => !e.parentElement!.closest('button, .card'));
+    for (const e of parts) {
+      const r = box(e);
+      // A card you have picked is lifted a little.
+      if (r.top < top - 1 || r.bottom > bottom || r.left < box(yours).left - 6 || r.right > innerWidth) out.push(`off the edge: ${name(e)}`);
+      if (e.matches('button:not(.card, .shed-pick)') && e.scrollWidth > e.clientWidth + 1) out.push(`cut short: ${name(e)}`);
+    }
+    const words = parts.filter((e) => !e.matches('.card, .kin-stack, .shed-pick'));
+    for (const a of words) for (const b of parts) if (a !== b && !(words.includes(b) && words.indexOf(b) < words.indexOf(a)) && over(box(a), box(b)) > 2) out.push(`“${name(a)}” lies over “${name(b)}”`);
+  }
+  // The parts of the table keep to themselves, and the cards keep to the middle.
+  const rows = all('.status-line, .seats, .middle, .fact-row, .dealer-line');
+  rows.forEach((a, i) => { for (const b of rows.slice(i + 1)) if (over(box(a), box(b)) > 1) out.push(`${a.className} lies over ${b.className}`); });
+  const middle = document.querySelector('.middle');
+  if (middle) for (const e of all('.card, figcaption, li, p', middle)) {
+    if (e.closest('.wai-sofar')) continue;
+    const [r, m] = [box(e), box(middle)];
+    if (r.top < m.top - 8 || r.bottom > m.bottom + 8 || r.left < m.left - 8 || r.right > m.right + 8) out.push(`outside the felt: ${name(e)}`);
+  }
+  return [...new Set(out)];
+}, side);
+
+/** Signed in, and on their first page: the group, when they have only one. Until then it may still take the page there. */
+export async function arrived(page: Page) {
+  await page.waitForFunction(() => /^#\/(g\/|groups)/.test(location.hash) || !!document.querySelector('.group-link'));
+}
+
 /** Waits for the bubble to say this, and checks that its tail is at this card. */
 export async function pointsAt(page: Page, says: RegExp, card: Locator) {
   await expect(page.locator('.bubble')).toContainText(says);
@@ -180,7 +229,7 @@ export async function together(browser: Browser, request: APIRequestContext, but
     const page = await (await browser.newContext({ viewport: PHONES.large })).newPage();
     await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
     await page.goto(url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     pages.push(page);
   }
   const [pat, mary] = pages as [Page, Page];
