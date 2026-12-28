@@ -6,6 +6,7 @@ import type React from 'react';
 import { RANKS, rankOf } from '@snug/engine';
 import type { Card, Rank } from '@snug/engine';
 import { CardFace } from '../../ui/cards.tsx';
+import { useSideways } from '../sideways.ts';
 
 /** How much of a covered card shows, as a share of its width: enough for its number and suit. */
 const STRIP = 0.52;
@@ -26,8 +27,11 @@ function share(groups: Card[][], rows: number): Card[][][] {
 }
 
 const wideOf = (row: Card[][]) => row.reduce((n, g) => n + units(g), 0);
-/** Card width on a small phone, to choose the number of rows by. The real width is worked out in the styles. */
-const guess = (rows: Card[][][]) => Math.min(...rows.map((r) => (350 - r.length * 5) / wideOf(r)), 150 / rows.length / 1.42, 80);
+/** The room for your cards on a small phone, and beside the table on a small iPad, to choose the number of rows by. */
+const PHONE = { wide: 350, tall: 150, most: 80 };
+const BESIDE = { wide: 380, tall: 320, most: 130 };
+/** How wide the cards would be there. The real width is worked out in the styles. */
+const guess = (rows: Card[][][], room: typeof PHONE) => Math.min(...rows.map((r) => (room.wide - r.length * 5) / wideOf(r)), room.tall / rows.length / 1.42, room.most);
 
 export function RankHand({ hand, selected, onPick, fresh }: {
   hand: Card[];
@@ -38,7 +42,8 @@ export function RankHand({ hand, selected, onPick, fresh }: {
   fresh?: Card | null;
 }) {
   const groups = rankGroups(hand);
-  const rows = [1, 2, 3].map((n) => share(groups, n)).reduce((best, r) => (guess(r) > guess(best) + 2 ? r : best));
+  const room = useSideways() ? BESIDE : PHONE;
+  const rows = [1, 2, 3].map((n) => share(groups, n)).reduce((best, r) => (guess(r, room) > guess(best, room) + 2 ? r : best));
   const style = {
     '--rows': rows.length,
     '--units': Math.max(1, ...rows.map(wideOf)),

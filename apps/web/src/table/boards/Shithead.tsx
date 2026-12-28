@@ -6,6 +6,7 @@ import type { Card, Rank } from '@snug/engine';
 import { one, plural } from '@snug/dealer';
 import { CardBack, CardButton, CardFace, spoken } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
+import { useSideways } from '../sideways.ts';
 
 type View = shithead.View;
 type Move = shithead.Move;
@@ -136,6 +137,7 @@ function PlayHand({ view, yourGo, busy, send }: Props) {
   const mine = view.seats[you.seat]!;
   const source = shithead.sourceOf(mine.hand, mine.up.length);
   const [chosen, setChosen] = useState<Rank | null>(null);
+  const sideways = useSideways();
   const [blind, setBlind] = useState<number | null>(null);
   useEffect(() => { setChosen(null); setBlind(null); }, [mine.cards, source, yourGo]);
 
@@ -162,7 +164,8 @@ function PlayHand({ view, yourGo, busy, send }: Props) {
   const stacks = stacksOf(source === 'hand' ? you.hand : mine.up);
   const counts = (rank: Rank) => you.moves.flatMap((m) => (m.t === 'play' && m.rank === rank ? [m.count] : []));
   const canPlay = you.moves.some((m) => m.t === 'play');
-  const rows = stacks.length > 6 ? 2 : 1;
+  // Beside the table there's less width, and height to spare.
+  const rows = sideways ? Math.max(1, Math.ceil(stacks.length / (stacks.length > 8 ? 5 : 4))) : stacks.length > 6 ? 2 : 1;
   const across = Math.ceil(stacks.length / rows);
   const picked = chosen === null ? [] : counts(chosen);
   const pile = `the pile (${cardCount(view.pile.length)})`;
@@ -198,7 +201,7 @@ function PlayHand({ view, yourGo, busy, send }: Props) {
 
   return (
     <>
-      <div className={`shed-rows rows-${rows}`} role="group" aria-label={source === 'hand' ? 'In your hand' : 'Your face-up cards'} style={{ '--n': across } as CSSProperties}>
+      <div className={`shed-rows rows-${rows}`} role="group" aria-label={source === 'hand' ? 'In your hand' : 'Your face-up cards'} style={{ '--n': across, '--deep': rows } as CSSProperties}>
         {Array.from({ length: rows }, (_, r) => (
           <div key={r} className="hand shed-hand">
             {stacks.slice(r * across, (r + 1) * across).map((s) => (

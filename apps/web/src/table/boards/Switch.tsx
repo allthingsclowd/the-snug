@@ -6,6 +6,7 @@ import type { Card, switchGame } from '@snug/engine';
 import { one, plural } from '@snug/dealer';
 import { CardBack, CardButton, CardFace, SuitIcon, suitWords, the } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
+import { useSideways } from '../sideways.ts';
 
 type View = switchGame.View;
 type Move = switchGame.Move;
@@ -58,6 +59,7 @@ function Middle({ view }: Props) {
 
 function Hand({ view, yourGo, busy, send }: Props) {
   const you = view.you!;
+  const sideways = useSideways();
   /** In the order they will go down. */
   const [picked, setPicked] = useState<Card[]>([]);
   useEffect(() => { setPicked([]); }, [you.hand.length, view.phase, yourGo, view.dealNo]);
@@ -131,11 +133,12 @@ function Hand({ view, yourGo, busy, send }: Props) {
   }
 
   const n = you.hand.length;
-  const rows = n > 7 ? 2 : 1;
+  // Beside the table there's less width, and height to spare.
+  const rows = sideways ? Math.min(3, Math.ceil(n / 4)) : n > 7 ? 2 : 1;
   const across = Math.ceil(n / rows);
   return (
     <>
-      <div className={`switch-hand rows-${rows}`} style={{ '--n': Math.max(across, 2) } as CSSProperties}>
+      <div className={`switch-hand rows-${rows}`} style={{ '--n': Math.max(across, 2), '--deep': rows } as CSSProperties}>
         {Array.from({ length: rows }, (_, r) => (
           <div key={r} className="hand">
             {you.hand.slice(r * across, (r + 1) * across).map((card) => (
