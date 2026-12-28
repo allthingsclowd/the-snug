@@ -120,6 +120,10 @@ export class House {
   }
 }
 
+/** Set SNUG_SCREEN to 1180x713, say, to try every choice on another screen. */
+const [width, height] = (process.env.SNUG_SCREEN ?? '').split('x').map(Number);
+export const SCREEN = width && height ? { width, height } : PHONES.small;
+
 /** Somebody signed in on a small phone, who has heard the rules of every game and needs no time to read. Every screen they get is looked at. */
 export async function someone(browser: Browser, request: APIRequestContext, pack: Spoken[] = []): Promise<Page> {
   const home = new URL((await request.get('/test')).url()).origin;
@@ -130,7 +134,7 @@ export async function someone(browser: Browser, request: APIRequestContext, pack
   };
   const { personId } = await post('/test/api/people', { name: 'Pat', organiser: true, timeZone: 'Europe/London' });
   const { url } = await post('/test/api/tab', { personId });
-  const page = await (await browser.newContext({ viewport: PHONES.small })).newPage();
+  const page = await (await browser.newContext({ viewport: SCREEN })).newPage();
   await page.addInitScript(() => {
     (window as { snugNoWait?: boolean }).snugNoWait = true;
     localStorage.setItem('snug-coach', 'never');
@@ -141,4 +145,40 @@ export async function someone(browser: Browser, request: APIRequestContext, pack
   // Until a font arrives, another stands in for it, and that one may be too wide.
   await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load())));
   return page;
+}
+
+/** iPads as Safari shows a page on them, upright and held sideways, in CSS pixels. The mini and the 13-inch are the ends. */
+export const IPADS = {
+  upright: [{ width: 744, height: 1026 }, { width: 820, height: 1073 }],
+  sideways: [{ width: 1133, height: 640 }, { width: 1180, height: 713 }, { width: 1366, height: 917 }],
+};
+
+/** One table to look at: how to deal it, and how many goes in it is. */
+export interface Moment { what: string; setup: Setup; goes: number }
+
+/** Every kind of question a game can put to you, and its end, with the fewest at the table and with the most. */
+export function moments(gameId: string, deals = 12, goes = 80): Moment[] {
+  const { players: { min, max } } = gameById(gameId);
+  const out = new Map<string, Moment>();
+  for (const players of new Set([max, min])) {
+    for (let seed = 1; seed <= deals; seed++) {
+      const setup = { gameId, players, options: {}, seed };
+      const house = new House(setup);
+      for (let i = 0; i <= goes; i++) {
+        const asks = house.over ? 'the end' : [...new Set(house.view.you.moves.map((m: any) => m.t))].sort().join(' or ');
+        const what = `${players} players, ${asks}`;
+        if (!out.has(what)) out.set(what, { what, setup, goes: i });
+        if (house.over) break;
+        house.play(house.game.think(house.view, 'gentle', house.rng));
+      }
+    }
+  }
+  return [...out.values()];
+}
+
+/** The table at that moment. */
+export function at({ setup, goes }: Moment): House {
+  const house = new House(setup);
+  for (let i = 0; i < goes; i++) house.play(house.game.think(house.view, 'gentle', house.rng));
+  return house;
 }
