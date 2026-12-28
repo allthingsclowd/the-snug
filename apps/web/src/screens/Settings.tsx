@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Me } from '../App.tsx';
+import { deviceName } from '../device.ts';
 import { CoachChoice } from '../coach/Coach.tsx';
 import { coachWhen, setCoachWhen } from '../coach/speech.ts';
 
@@ -13,7 +14,6 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
   const [s, setS] = useState(me.settings);
   const [saved, setSaved] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
-  const [link, setLink] = useState<string | null>(null);
   const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const zones = [...new Set([s.timeZone, here, ...ZONES])];
 
@@ -79,7 +79,7 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
           <ul className="recent">
             {me.devices.map((d) => (
               <li key={d.id} className="row" style={{ justifyContent: 'space-between' }}>
-                <span>{d.label}{d.you ? ' (this one)' : ''}{d.pending ? ' · waiting for you to approve' : ''}</span>
+                <span>{deviceName(d.label)}{d.you ? ' (this one)' : ''}{d.pending ? ' · waiting for you to approve' : ''}</span>
                 <span className="row">
                   {d.pending && <button type="button" className="primary" onClick={() => api(`/api/me/devices/${d.id}/approve`, {}).then(onSaved)}>Approve</button>}
                   {!d.you && <button type="button" className="quiet" onClick={() => api(`/api/me/devices/${d.id}/remove`, {}).then(onSaved)}>Cut it off</button>}
@@ -87,11 +87,7 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
               </li>
             ))}
           </ul>
-          {link ? (
-            <p className="link-box">Open this on your other device: {location.origin}/#/link/{link}</p>
-          ) : (
-            <button type="button" onClick={() => api<{ secret: string }>('/api/me/devices', {}).then((r) => setLink(r.secret), (e) => setProblem(e.message))}>Add another phone or tablet</button>
-          )}
+          <a className="button" href="#/both">Add another phone or tablet</a>
           <p className="muted">Lost a phone? Cut it off here and it can’t open The Snug again.</p>
         </section>
       )}
