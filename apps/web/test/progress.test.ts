@@ -74,6 +74,8 @@ describe('a game played alone', () => {
     const s = server();
     const phone = await device('phone', s);
     await phone.deal('switch', 1);
+    // Past any goes the computer had first, so that both devices start from one place.
+    await phone.play();
     const ipad = await device('ipad', s);
     const table = await ipad.on(() => ipad.source.soloSource());
     const first = (await ipad.on(() => table.load())).seq;
