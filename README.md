@@ -65,6 +65,9 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
   the organiser turns it on, every microphone starts off, and nothing is recorded: the sound goes from phone to phone, not
   through the server. Between one home and another, it needs
   [a setting switched on](docs/kubernetes/architecture.md#voice-chat-phone-to-phone).
+- **Phone or iPad, or both.** Start a game on one and carry on with the other, in the middle of a hand if you like. The iPad
+  scans a code, the phone asks "Is this your iPad?", and that's the lot. If your dad is a sea away, you can start it for him
+  and send the link. Solitaire and games against the computer come along too.
 - **Tonight, or all week.** Play live, or let a game run over a few days: it waits, and shows whose go it is.
 - **Your own rules.** Every family plays it differently, so each group picks its house rules, game by game.
 - **No strangers.** You invite each person by name. A link works once, for four minutes or a week, and you still let them in
@@ -101,9 +104,12 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
 
 - **A quick guide** behind the **?** button in every game: winning hands, special cards, and in the Twenty-Five family what
   beats what with this deal's trumps. It opens over the table, so nobody loses their place.
-- **A coach** who explains each game aloud before the first deal, with the cards to match.
+- **A coach** who explains each game aloud before the first deal, with the cards to match. The page about adding an iPad reads
+  itself aloud too.
 - **A "Why?" button** for a refused card or a lost trick. It has settled worse arguments.
 - **Made for older eyes:** big cards, big buttons, plain words, and no scrolling in play, bar the very fullest tables.
+- **Made for an iPad, either way up.** Held sideways, the table is on the left, and your cards and every button are on the
+  right, all in one place.
 
 ### Groups and chat
 
@@ -206,6 +212,7 @@ flowchart LR
     core --> engine
     local --> db
     web --- solo
+    solo -. "your place, for your<br/>other device" .-> local
     solo -. "same code, in the page" .-> engine
     other["Another phone"] <-. "voice chat" .-> web
 ```
@@ -234,6 +241,8 @@ sequenceDiagram
 - **Nobody can peek.** Game state leaves the engine through one function, `view(state, seat)`. It never contains another
   player's hand or the undealt cards. Computer players get the same view a person would.
 - **A double tap does nothing,** because each move names the step it was made at.
+- **Two devices, one person.** Both show the same table at once, and only the one you touched last makes a sound. A second
+  device gets in only when its owner says yes on the first.
 - **A lost connection loses nothing.** Each move is saved before anyone hears of it.
 - **Groups stay apart.** To anyone outside a group, everything about it answers "not found".
 - **The server never hears a voice chat.** It introduces the phones, and the sound goes

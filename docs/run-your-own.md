@@ -58,9 +58,18 @@ minutes that it doesn't exist.
    buttons, or let them scan the code. It works once, on a phone that isn't already in the group.
 3. They open it on the phone they'll play on and tap **Sit down**. Safari or Chrome is best: a page opened inside another
    app, such as Facebook, may not stay signed in.
-4. You let them in, on the same page. They can then add The Snug to their home screen.
+4. You let them in, on the same page. They can then add The Snug to their home screen. On an iPhone or iPad, sit down first:
+   the icon takes a copy of the sign-in when it's made.
 
 Ring them while they do it the first time. If a link is lost or used up, make another.
+
+## Add their iPad
+
+They tap **Use my iPad too** on their phone and scan the code. If they're far away, start it for them: on **People**, tap **Add
+a tablet for** them and send the link. They open it on the iPad and tap **Sit down**, then **Yes, that's my iPad** on their
+phone. Their phone goes on working, and their games are on both.
+
+**X has a new phone** is for a phone that's lost or broken. It takes the group away from the old one.
 
 ## Voice chat between homes
 

@@ -8,6 +8,9 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Organiser**: the member of a group who invites people, confirms who they are, and removes them.
 - **Member**: a person who belongs to a group.
 - **Member id**: a random id made for one person in one group; it is the only id a phone is given for other people, so nobody can tell which other groups someone is in.
+- **Main device**: a phone, tablet or computer that reaches everything its person has, and can let in another; the first one they sat down on, and any they say yes to.
+- **Second device**: another of the same person's devices; it waits until they say yes on a main one, whoever made the link.
+- **New phone**: a link from an organiser for somebody whose old phone is gone; it reaches that one group, and takes it away from the old phone.
 - **Invite**: a one-time link made for one named person; it is used up when they tap **Sit down**, then the organiser confirms them.
 - **Kids in the room**: a switch that makes the whole group clean at once, whatever else is set; anyone can switch it on, only the organiser can switch it off.
 
@@ -58,7 +61,7 @@ One line each. Use these words in code, docs and anything a player reads.
 ## Inside the code
 
 - **Engine**: `packages/engine`; the rules, scoring and computer players, as pure functions.
-- **State**: everything about a game, including every hand; in a group game it never leaves the server, and a game played alone is kept in that browser.
+- **State**: everything about a game, including every hand; in a group game it never leaves the server; a game played alone is kept in that browser, with a copy on the server for the same person's other devices.
 - **View**: what one seat may see, made by `view(state, seat)`; the only way game state leaves the engine.
 - **Offer**: one legal move as the engine lists it; throwing away cards is offered as a template ("pick five of these").
 - **Move**: what a player actually does, checked against the offers before it is played.
@@ -66,4 +69,5 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Event**: a fact about a step, such as "Pat won the trick", that the dealer turns into words.
 - **Frame**: one seat's view after one step, with its plain-words fact; the phone plays frames back at a pace people can follow.
 - **seq**: the step a phone was looking at when it sent a move; an old `seq` changes nothing, so a double tap is harmless.
+- **Progress**: what follows somebody between their own devices: the game they're playing alone, how many games of Solitaire they've played, and which games the coach has explained.
 - **Rules version**: a number each game carries, raised when its rules change.
