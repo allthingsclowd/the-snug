@@ -51,6 +51,26 @@ describe('a tablet the organiser adds for somebody', () => {
     expect((await h.call(null, 'GET', `/api/invites/${secret}`)).status).toBe(404);
     expect((await addTablet()).status).toBe(404);
   });
+  it('gets nowhere once whoever made the link no longer runs the group', async () => {
+    const { h, pat, mary, family, addTablet } = await setup();
+    const dave = await h.person('Dave');
+    const club = await h.group('Club', dave, [mary, pat]);
+    const { secret } = (await h.call(dave.token, 'POST', `/api/groups/${club.id}/members/${club.members.Mary}/device`, {})).body;
+    const sly = await sit(h, secret);
+    const asking = async () => (await h.call(mary.token, 'GET', '/api/me')).body.devices.find((d: any) => d.pending);
+    const { id, by } = await asking();
+    expect(by).toBe('Dave');
+    await h.call(pat.token, 'POST', `/api/groups/${club.id}/members/${club.members.Dave}/remove`, {});
+    expect(await asking()).toBeUndefined();
+    expect((await h.call(mary.token, 'POST', `/api/me/devices/${id}/approve`, {})).status).toBe(404);
+    expect((await h.call(sly, 'GET', `/api/groups/${family.id}`)).status).toBe(404);
+    // One that is still asked for by somebody who does run it says who that is, and her own says nobody.
+    await sit(h, (await addTablet()).body.secret);
+    expect((await asking()).by).toBe('Pat');
+    await h.call(mary.token, 'POST', `/api/me/devices/${(await asking()).id}/remove`, {});
+    await sit(h, (await h.call(mary.token, 'POST', '/api/me/devices')).body.secret);
+    expect((await asking()).by).toBeNull();
+  });
   it('is never made for whoever runs The Snug', async () => {
     const { h, pat, mary } = await setup();
     const club = await h.group('Club', mary, [pat]);
@@ -99,6 +119,15 @@ describe('what follows somebody to their other device', () => {
     // A new iPad with nothing on it takes nothing away.
     expect((await save(h, ipad.token, { at: 0 })).body.game.id).toBe('b');
   });
+  it('never lets having no game wipe one out when a device is added', async () => {
+    const { h, mary, ipad } = await both();
+    await save(h, mary.token, { game: null, at: 5000 });
+    // From before anybody kept when it was played.
+    expect((await save(h, ipad.token, { game: game('old', 30), at: 1 })).body.game?.id).toBe('old');
+    expect((await save(h, mary.token, { rev: 1, game: null, at: 9000 })).body.game?.id).toBe('old');
+    // Put away on one that had it, it is put away.
+    expect((await save(h, mary.token, { rev: 3, game: null, at: 9001 })).body.game).toBeNull();
+  });
   it('doesn’t let a clock set to next year win for ever', async () => {
     const { h, mary, ipad } = await both();
     await save(h, mary.token, { game: game('a', 5), at: h.now() + 365 * DAY });
@@ -130,7 +159,27 @@ describe('what follows somebody to their other device', () => {
   });
 });
 
+describe('a new phone, for somebody with an iPad as well', () => {
+  it('takes the group from the old phone and leaves it on the iPad', async () => {
+    const { h, pat, mary, family, ipad } = await both();
+    const { secret } = (await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${family.members.Mary}/new-phone`)).body;
+    await sit(h, secret, 'iPhone');
+    const [phone] = (await h.call(pat.token, 'GET', `/api/groups/${family.id}/phones`)).body;
+    await h.call(pat.token, 'POST', `/api/groups/${family.id}/members/${phone.memberId}/phones/${phone.phone}/confirm`);
+    expect((await h.call(mary.token, 'GET', `/api/groups/${family.id}`)).status).toBe(404);
+    expect((await h.call(ipad.token, 'GET', `/api/groups/${family.id}`)).status).toBe(200);
+  });
+});
+
 describe('two devices open at once', () => {
+  it('hear nothing from one that hasn’t been let in, and it hears nothing of them', async () => {
+    const { h, mary } = await both();
+    const waiting = await sit(h, (await h.call(mary.token, 'POST', '/api/me/devices')).body.secret);
+    expect((await h.call(waiting, 'POST', '/api/me/here', {})).status).toBe(403);
+    await h.call(mary.token, 'POST', '/api/me/here', {});
+    await h.call(mary.token, 'POST', '/api/me/progress', { rev: 0, at: 1, game: null, tally: { played: 1, won: 0 }, coached: [] });
+    expect((await h.heardBy(waiting)).filter((m) => m.t !== 'changed')).toEqual([]);
+  });
   it('each hear which was touched last', async () => {
     const { h, mary, ipad } = await both();
     await h.call(ipad.token, 'POST', '/api/me/here', {});
