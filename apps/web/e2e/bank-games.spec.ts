@@ -3,7 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { gameById, seededRng } from '../../../packages/engine/src/index.ts';
-import { carryOn, looks } from './family.ts';
+import { arrived, carryOn, looks } from './family.ts';
 import { House, someone } from './house.ts';
 
 const SHOTS = 'test-results/screens';
@@ -224,7 +224,7 @@ async function openAs(browser: Browser, request: APIRequestContext, personId: st
   const page = await (await browser.newContext({ viewport: SIZES.large })).newPage();
   await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
   await page.goto(url);
-  await page.waitForURL(/#\/(g\/|groups|$)/);
+  await arrived(page);
   return page;
 }
 

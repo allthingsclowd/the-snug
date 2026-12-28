@@ -1,7 +1,7 @@
 /** Changing and deleting messages, starting a group, handing it over, closing it, and the page where whoever runs The Snug can remove people. */
 import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
-import { PHONES, SHOTS, axe } from './family.ts';
+import { arrived, axe, PHONES, SHOTS } from './family.ts';
 
 /** Pat runs The Snug; Mary is in the group. Each is on their own phone. */
 async function twoPhones(browser: Browser, request: APIRequestContext, name: string): Promise<{ pat: Page; mary: Page; groupId: string }> {
@@ -19,7 +19,7 @@ async function twoPhones(browser: Browser, request: APIRequestContext, name: str
   const open = async (personId: string) => {
     const page = await (await browser.newContext({ viewport: PHONES.small })).newPage();
     await page.goto((await post('/test/api/tab', { personId })).url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     await page.goto(`/#/g/${groupId}`);
     await expect(page.getByRole('heading', { name: 'Chat' })).toBeVisible();
     return page;

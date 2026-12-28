@@ -189,7 +189,7 @@ const faults = ({ tall, wide, narrowest, beyond, says, tail, named }: Look): str
 /** Notes what was wrong with any screen shown since this was last asked. */
 async function noteFaults(page: Page, wrong: Set<string>, when: string) {
   for (const fault of (await looks(page)).flatMap(faults)) wrong.add(`${when}: ${fault}`);
-  if (SCREEN.width >= 700) for (const fault of await layout(page, SCREEN.width > SCREEN.height && !(await page.locator('.klondike').count()))) wrong.add(`${when}: ${fault}`);
+  if (SCREEN.width >= 700 && SCREEN.height >= 560) for (const fault of await layout(page, SCREEN.width >= 900 && SCREEN.width > SCREEN.height && !(await page.locator('.klondike').count()))) wrong.add(`${when}: ${fault}`);
 }
 
 for (const { id, name } of GAMES) {

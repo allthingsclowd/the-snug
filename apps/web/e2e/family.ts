@@ -115,8 +115,8 @@ export const looks = (page: Page) => page.evaluate(() => new Promise<Look[]>((do
   requestAnimationFrame(() => setTimeout(() => done((window as unknown as { snugLooks: Look[] }).snugLooks.splice(0))));
 }));
 
-/** What is wrong with how the parts lie. `side` is true when your cards and buttons should be beside the table. */
-export const layout = (page: Page, side: boolean) => page.evaluate((side) => {
+/** What is wrong with how the parts lie. `side` is true when your cards and buttons should be beside the table, and null when it doesn't matter. */
+export const layout = (page: Page, side: boolean | null) => page.evaluate((side) => {
   const out: string[] = [];
   const box = (e: Element) => e.getBoundingClientRect();
   const all = (what: string, within: ParentNode = document) => [...within.querySelectorAll<HTMLElement>(what)].filter((e) => e.offsetWidth > 1 && e.offsetHeight > 1 && !e.closest('dialog'));
@@ -129,6 +129,12 @@ export const layout = (page: Page, side: boolean) => page.evaluate((side) => {
     if (hand.left < table.right) out.push('your side is not beside the table');
     if (table.width < innerWidth / 2) out.push(`the table is only ${Math.round(table.width)}px wide`);
   }
+  if (side === false && rail?.clientWidth && yours && box(yours).top < box(rail).bottom - 1) out.push('your side is not under the table');
+  // What suit or number is wanted, the round and the bank: there is room for them on any iPad.
+  if (rail?.clientWidth) for (const e of document.querySelectorAll<HTMLElement>('.play .status-line .plaque')) if (!e.offsetHeight) out.push(`left out: ${name(e)}`);
+  // Rows of your cards lie clear of each other.
+  const lines = yours ? all('.shed-hand, .switch-hand .hand', yours).map((e) => all('.card', e).map(box)).filter((r) => r.length) : [];
+  lines.slice(1).forEach((r, i) => { if (Math.min(...r.map((c) => c.top)) < Math.min(...lines[i]!.map((c) => c.bottom)) - 1) out.push('one row of your cards covers another'); });
   if (yours) {
     const [top, bottom] = [box(document.querySelector('.topbar')!).bottom, innerHeight];
     const parts = all('button, p, .card', yours).filter((e) => !e.parentElement!.closest('button, .card'));
@@ -152,6 +158,11 @@ export const layout = (page: Page, side: boolean) => page.evaluate((side) => {
   }
   return [...new Set(out)];
 }, side);
+
+/** Signed in, and on their first page: the group, when they have only one. Until then it may still take the page there. */
+export async function arrived(page: Page) {
+  await page.waitForFunction(() => /^#\/(g\/|groups)/.test(location.hash) || !!document.querySelector('.group-link'));
+}
 
 /** Waits for the bubble to say this, and checks that its tail is at this card. */
 export async function pointsAt(page: Page, says: RegExp, card: Locator) {
@@ -218,7 +229,7 @@ export async function together(browser: Browser, request: APIRequestContext, but
     const page = await (await browser.newContext({ viewport: PHONES.large })).newPage();
     await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
     await page.goto(url);
-    await page.waitForURL(/#\/(g\/|groups|$)/);
+    await arrived(page);
     pages.push(page);
   }
   const [pat, mary] = pages as [Page, Page];

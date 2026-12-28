@@ -40,6 +40,12 @@ const FULLEST: Moment[] = [
     },
   },
   {
+    what: 'eight in your hand', goes: 0, setup: {
+      gameId: 'switch', players: 2, options: {}, seed: 1,
+      arrange: (s) => { s.hands[0].push(...s.stock.splice(-(8 - s.hands[0].length))); return { ...s, turn: 0, dealer: 1 }; },
+    },
+  },
+  {
     what: 'twenty in your hand', goes: 0, setup: {
       gameId: 'switch', players: 6, options: {}, seed: 1,
       arrange: (s) => { s.hands[0].push(...s.stock.splice(-(20 - s.hands[0].length))); return { ...s, turn: 0, dealer: 5 }; },

@@ -7,7 +7,7 @@ import { expect, test } from '@playwright/test';
 import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { seededRng, spoilFive } from '@snug/engine';
 import type { Card } from '@snug/engine';
-import { looks, openSaved, overTheEdge, pointsAt, settle } from './family.ts';
+import { arrived, looks, openSaved, overTheEdge, pointsAt, settle } from './family.ts';
 import { House, someone } from './house.ts';
 
 const SHOTS = 'test-results/screens';
@@ -40,7 +40,7 @@ async function openAs(browser: Browser, request: APIRequestContext, person: Pers
   await page.addInitScript(() => { (window as { snugNoWait?: boolean }).snugNoWait = true; });
   page.on('pageerror', (e) => console.log(`[${person.name}] page error: ${e.message}`));
   await page.goto(url);
-  await page.waitForURL(/#\/(g\/|groups|$)/);
+  await arrived(page);
   return page;
 }
 

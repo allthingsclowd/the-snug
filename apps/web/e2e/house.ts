@@ -7,7 +7,7 @@ import type { APIRequestContext, Browser, Page } from '@playwright/test';
 import { gameById, seededRng } from '@snug/engine';
 import type { Game, Options, Rng } from '@snug/engine';
 import { wordsFor } from '@snug/dealer';
-import { lookOn, PHONES } from './family.ts';
+import { arrived, lookOn, PHONES } from './family.ts';
 import type { Spoken } from './family.ts';
 
 /** You, then somebody with a long name, who is at every table. */
@@ -141,13 +141,13 @@ export async function someone(browser: Browser, request: APIRequestContext, pack
   });
   await lookOn(page, pack);
   await page.goto(url);
-  await page.waitForURL(/#\/(g\/|groups|$)/);
+  await arrived(page);
   // Until a font arrives, another stands in for it, and that one may be too wide.
   await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load())));
   return page;
 }
 
-/** iPads as Safari shows a page on them, upright and held sideways, in CSS pixels. The mini and the 13-inch are the ends. */
+/** iPads as Safari shows a page on them, upright and held sideways, in CSS pixels. The mini and the 11-inch upright; the mini, the 11-inch and the 13-inch on their sides. */
 export const IPADS = {
   upright: [{ width: 744, height: 1026 }, { width: 820, height: 1073 }],
   sideways: [{ width: 1133, height: 640 }, { width: 1180, height: 713 }, { width: 1366, height: 917 }],
