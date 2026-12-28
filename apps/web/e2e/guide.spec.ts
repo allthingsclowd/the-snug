@@ -2,6 +2,7 @@
 import { expect, test } from '@playwright/test';
 import { GAMES } from '@snug/engine';
 import { PHONES, SHOTS, axe, together } from './family.ts';
+import { IPADS } from './house.ts';
 
 const pictured = (id: string) => ['twenty-five', 'texas-holdem', 'solitaire', 'who-am-i', 'pontoon', 'switch'].includes(id);
 
@@ -21,9 +22,12 @@ for (const game of GAMES) {
         pictures++;
         if (pictured(game.id)) await page.screenshot({ path: `${SHOTS}/coach-${game.id}-${step}.png` });
       }
-      const over = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
-      expect.soft(over[0], `step ${step} is too tall`).toBeLessThanOrEqual(1);
-      expect.soft(over[1], `step ${step} is too wide`).toBeLessThanOrEqual(1);
+      for (const size of [IPADS.upright[0]!, IPADS.sideways[0]!, PHONES.small]) {
+        await page.setViewportSize(size);
+        const over = await page.evaluate(() => [document.documentElement.scrollHeight - innerHeight, document.documentElement.scrollWidth - innerWidth]);
+        expect.soft(over[0], `step ${step} is too tall at ${size.width} wide`).toBeLessThanOrEqual(1);
+        expect.soft(over[1], `step ${step} is too wide at ${size.width} wide`).toBeLessThanOrEqual(1);
+      }
       if (!(await next.isVisible())) break;
       await next.click();
     }
