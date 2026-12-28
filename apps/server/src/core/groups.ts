@@ -245,7 +245,10 @@ export async function waitingPhones(ports: Ports, who: Who | null, groupId: stri
   return out;
 }
 
-/** The organiser confirms a new phone: it joins this group, and the person's other devices lose this group. */
+/** A tablet says so when it sits down. Anything else might be the phone that was lost. */
+const isTablet = (d: Device): boolean => !d.pending && /^(iPad|Android tablet)$/.test(d.label);
+
+/** The organiser confirms a new phone: it joins this group, and the old phone loses it. A tablet they had let in keeps it. */
 export async function confirmPhone(ports: Ports, who: Who | null, groupId: string, memberId: string, phoneId: string) {
   const { group } = await requireOrganiser(ports, who, groupId);
   const target = group.body.members.find((m) => m.memberId === memberId && m.status === 'active');
@@ -256,7 +259,7 @@ export async function confirmPhone(ports: Ports, who: Who | null, groupId: strin
     if (!phone || !asksToJoin(phone.body, group.body)) throw notFound();
     const batch = new Batch().put(phone, phone.pk, phone.sk, { ...phone.body, pending: false });
     for (const other of all) {
-      if (other.body.id === phoneId || other.body.lost.includes(groupId)) continue;
+      if (other.body.id === phoneId || other.body.lost.includes(groupId) || isTablet(other.body)) continue;
       batch.put(other, other.pk, other.sk, { ...other.body, lost: [...other.body.lost, groupId] });
     }
     await batch.commit(ports.store);

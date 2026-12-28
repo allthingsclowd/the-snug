@@ -53,7 +53,7 @@ describe('a tablet the organiser adds for somebody', () => {
   });
   it('gets nowhere once whoever made the link no longer runs the group', async () => {
     const { h, pat, mary, family, addTablet } = await setup();
-    const dave = await h.person('Dave');
+    const dave = await h.person('Dave', { owner: true });
     const club = await h.group('Club', dave, [mary, pat]);
     const { secret } = (await h.call(dave.token, 'POST', `/api/groups/${club.id}/members/${club.members.Mary}/device`, {})).body;
     const sly = await sit(h, secret);

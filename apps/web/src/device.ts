@@ -22,6 +22,9 @@ export function wordFor(label: string): Word {
   return /^(mac|computer|laptop)$/i.test(label) ? 'computer' : 'device';
 }
 
+/** The same, for a list of them: in full when it is one of ours. */
+export const deviceName = (label: string): string => (/^(iPad|iPhone|Android phone|Android tablet|Mac|Computer)$/.test(label) ? label : wordFor(label).replace(/^[a-z](?!P)/, (c) => c.toUpperCase()));
+
 /** The device to offer somebody on this one. */
 export const otherWord = (label: string): Word => (wordFor(label) === 'phone' ? (/android/i.test(label) ? 'tablet' : 'iPad') : 'phone');
 

@@ -25,7 +25,7 @@ export interface Me {
   canStartGroups: boolean;
   settings: { tone: string; dial: string; timeZone: string; quietFrom: number; quietUntil: number; slower: boolean };
   device: { id: string; pending: boolean; main: boolean };
-  devices: { id: string; label: string; pending: boolean; main: boolean; you: boolean; lastSeen: number }[];
+  devices: { id: string; label: string; pending: boolean; main: boolean; you: boolean; lastSeen: number; by: string | null }[];
   groups: { id: string; name: string; waiting: boolean; yourGo: boolean; live: boolean; unread: number; muted: boolean; talk: boolean; games: { id: string; name: string; last: string | null; yourGo: boolean }[] }[];
 }
 

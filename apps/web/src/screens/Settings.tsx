@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { api } from '../api.ts';
 import type { Me } from '../App.tsx';
+import { deviceName } from '../device.ts';
 import { CoachChoice } from '../coach/Coach.tsx';
 import { coachWhen, setCoachWhen } from '../coach/speech.ts';
 
@@ -78,7 +79,7 @@ export function Settings({ me, onSaved }: { me: Me; onSaved: () => void }) {
           <ul className="recent">
             {me.devices.map((d) => (
               <li key={d.id} className="row" style={{ justifyContent: 'space-between' }}>
-                <span>{d.label}{d.you ? ' (this one)' : ''}{d.pending ? ' · waiting for you to approve' : ''}</span>
+                <span>{deviceName(d.label)}{d.you ? ' (this one)' : ''}{d.pending ? ' · waiting for you to approve' : ''}</span>
                 <span className="row">
                   {d.pending && <button type="button" className="primary" onClick={() => api(`/api/me/devices/${d.id}/approve`, {}).then(onSaved)}>Approve</button>}
                   {!d.you && <button type="button" className="quiet" onClick={() => api(`/api/me/devices/${d.id}/remove`, {}).then(onSaved)}>Cut it off</button>}

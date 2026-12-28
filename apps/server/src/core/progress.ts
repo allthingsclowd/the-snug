@@ -44,11 +44,13 @@ function readGiven(raw: unknown): { rev: number; at: number; game: Kept | null; 
 
 /**
  * Whether the game a device sends takes the place of the one kept. It does if it was played on from that one. If each
- * device went its own way, two copies of one game keep the one further on, and of two games, the one played last.
+ * device went its own way, two copies of one game keep the one further on, and of two games, the one played last. Having
+ * no game never takes the place of having one.
  */
 function takesOver(kept: Progress, given: { rev: number; at: number; game: Kept | null }): boolean {
   if (given.rev === kept.rev) return true;
-  if (given.game && given.game.id === kept.game?.id) return given.game.seq > kept.game.seq;
+  if (!given.game || !kept.game) return !!given.game;
+  if (given.game.id === kept.game.id) return given.game.seq > kept.game.seq;
   return given.at > kept.at;
 }
 

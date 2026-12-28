@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { HttpError, badRequest, forbidden, notFound, signedOut } from './errors.ts';
 import { DAY, DEFAULT_SETTINGS, INVITE_LIFE, key } from './model.ts';
 import type { Device, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, Settings, TokenBody } from './model.ts';
-import type { Item, Ports } from './ports.ts';
+import type { Item, LiveMessage, Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
 
 export const hash = (secret: string): string => createHash('sha256').update(secret).digest('hex');
@@ -43,6 +43,13 @@ export function needWho(who: Who | null): Who {
 export const deviceReaches = (device: Device, groupId: string): boolean =>
   !device.pending && !device.lost.includes(groupId) && (device.groups === 'all' || device.groups.includes(groupId));
 
+/**
+ * Who a live message is for: the devices that reach a group, every device a person has (null), or 'own', only those that
+ * have been let in to everything of theirs.
+ */
+export type Audience = string | null | 'own';
+export const audienceOf = (m: LiveMessage): Audience => (m.t === 'here' || m.t === 'progress' ? 'own' : m.groupId);
+
 /** What the live channel may send one device: a message about this group, or a group-less "something changed". */
 export type Hearing = 'hears' | 'not' | 'gone';
 
@@ -51,11 +58,11 @@ export type Hearing = 'hears' | 'not' | 'gone';
  * lost a group, or is still waiting, hears nothing about it. A device waiting for approval hears only group-less
  * messages. 'gone' means the device was removed: close its connections.
  */
-export async function mayHear(ports: Ports, personId: string, deviceId: string, groupId: string | null): Promise<Hearing> {
+export async function mayHear(ports: Ports, personId: string, deviceId: string, audience: Audience): Promise<Hearing> {
   const device = await body<Device>(ports.store, key.person(personId), `DEVICE#${deviceId}`);
   if (!device) return 'gone';
-  if (groupId === null) return 'hears';
-  return deviceReaches(device, groupId) ? 'hears' : 'not';
+  if (audience === null) return 'hears';
+  return (audience === 'own' ? isMain(device) : deviceReaches(device, audience)) ? 'hears' : 'not';
 }
 
 /** A phone that reaches everything its person has, not a "new phone" that some organiser let into one group. */
@@ -232,7 +239,9 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
     }
 
     // A person's second device. Whoever made the link, only their own first one can approve it.
-    const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, lost: invite.lost ?? [] });
+    const device = newDevice(ports, invite.personId!, deviceLabel, {
+      pending: true, lost: invite.lost ?? [], ...(invite.groupId ? { sentBy: invite.createdBy, sentIn: invite.groupId } : {}),
+    });
     const token = issue(ports, batch, device);
     await batch.commit(ports.store);
     ports.live.send(invite.personId!, { t: 'changed', groupId: null });
@@ -256,11 +265,39 @@ export async function devices(ports: Ports, personId: string): Promise<Device[]>
   return (await ports.store.query<Device>(key.person(personId), 'DEVICE#')).map((i) => i.body);
 }
 
+/**
+ * Who sent somebody the link their waiting device came by: an organiser's name, or null for a link of their own.
+ * Undefined when that organiser no longer runs the group, and then nobody can let the device in.
+ */
+async function sender(ports: Ports, d: Device): Promise<string | null | undefined> {
+  if (!d.sentIn) return null;
+  const group = await body<GroupInfo>(ports.store, key.group(d.sentIn), 'INFO');
+  return group?.organiser === d.sentBy ? group?.members.find((m) => m.personId === d.sentBy)?.name : undefined;
+}
+
+/** A person's devices, as their main ones list them. One that can't be let in any more isn't shown. */
+export async function listDevices(ports: Ports, w: Who) {
+  const out = [];
+  for (const d of await devices(ports, w.person.id)) {
+    const by = d.pending ? await sender(ports, d) : null;
+    if (by !== undefined) out.push({ id: d.id, label: d.label, pending: d.pending, main: d.groups === 'all', you: d.id === w.device.id, lastSeen: d.lastSeen, by });
+  }
+  return out;
+}
+
+/** Tells their devices which one was touched last. */
+export function touch(ports: Ports, who: Who | null): void {
+  const w = needWho(who);
+  if (!isMain(w.device)) throw forbidden('This device hasn’t been let in');
+  ports.live.send(w.person.id, { t: 'here', device: w.device.id });
+}
+
 export async function linkDevice(ports: Ports, who: Who | null): Promise<string> {
   const w = needWho(who);
   if (!isMain(w.device)) throw forbidden('Add a new device from your main phone');
   // A phone that gave up a group to a new phone can't hand that group to another device.
-  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost });
+  // Good for a day: long enough to find the other device, and a new one is made each time the page opens.
+  return makeInvite(ports, { kind: 'device', groupId: null, name: w.person.name, personId: w.person.id, createdBy: w.person.id, lost: w.device.lost, expiresAt: ports.clock.now() + DAY });
 }
 
 export async function approveDevice(ports: Ports, who: Who | null, deviceId: string): Promise<void> {
@@ -269,6 +306,7 @@ export async function approveDevice(ports: Ports, who: Who | null, deviceId: str
   await retrying(async () => {
     const item = await ports.store.get<Device>(key.person(w.person.id), `DEVICE#${deviceId}`);
     if (!item || !item.body.pending || item.body.groups !== 'all') throw notFound();
+    if ((await sender(ports, item.body)) === undefined) throw new HttpError(404, 'That link no longer works. Ask for a new one.');
     const lost = [...new Set([...item.body.lost, ...w.device.lost])];
     await new Batch().put(item, item.pk, item.sk, { ...item.body, pending: false, lost }).commit(ports.store);
   });

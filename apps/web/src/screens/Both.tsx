@@ -114,7 +114,7 @@ export function BothPage({ me }: { me: Me | null }) {
 }
 
 /** Asked on the device already in use, whatever it was showing, when a new one sits down. Their yes is what lets it in. */
-export function IsItYours({ device, onDone }: { device: { id: string; label: string }; onDone: (added: string | null) => void }) {
+export function IsItYours({ device, onDone }: { device: { id: string; label: string; by: string | null }; onDone: (added: string | null) => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const word = wordFor(device.label);
@@ -125,7 +125,7 @@ export function IsItYours({ device, onDone }: { device: { id: string; label: str
   return (
     <div className="panel stack yours" role="alertdialog" aria-labelledby="yours-h" aria-describedby="yours-p">
       <h2 id="yours-h">Is this your {word}?</h2>
-      <p id="yours-p">{an(word)} wants to play as you. Say yes only if it’s yours, and you’ve just tapped “Sit down” on it.</p>
+      <p id="yours-p">{an(word)} wants to play as you{device.by ? `, with a link from ${device.by}` : ''}. Say yes only if it’s yours, and you’ve just tapped “Sit down” on it.</p>
       {problem && <p className="error" role="alert">{problem}</p>}
       <button type="button" className="primary wide" disabled={busy} onClick={() => answer('approve')}>Yes, that’s my {word}</button>
       <button type="button" className="quiet wide" disabled={busy} onClick={() => answer('remove')}>No, it isn’t mine</button>

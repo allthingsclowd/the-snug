@@ -1,5 +1,6 @@
 export { handle, liveSignIn, mayHear, tokenOf, sameOrigin, COOKIE } from './api.ts';
-export type { Hearing } from './people.ts';
+export { audienceOf } from './people.ts';
+export type { Audience, Hearing } from './people.ts';
 export type { Request, Response } from './api.ts';
 export { report } from './errors.ts';
 export { wake, nextAwake, isNight } from './games.ts';

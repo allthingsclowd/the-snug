@@ -38,7 +38,8 @@ The AWS version (Stage 4) is a second set of ports beside `local`. The core must
 
 - A second device comes by a link its person makes, or an organiser makes for them. Either way it waits, and only a yes on a
   device they already use lets it in. Then it reaches all their groups, so an organiser can't make one for whoever runs The
-  Snug. A "new phone" is different: the organiser lets it in, it reaches one group, and the old phone loses that group.
+  Snug. Their link is no good once they stop running the group, even if the device has sat down. A "new phone" is different:
+  the organiser lets it in, it reaches one group, and the old phone loses that group. A tablet they had already keeps it.
 - A group's game is on the server, so both devices always show it.
 - A game played alone still runs in the page, and works with no internet. The page sends the server a copy after each move,
   and the server passes it to the person's other devices (`core/progress.ts`, `web/src/table/progress.ts`). The server never

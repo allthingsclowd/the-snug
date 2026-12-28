@@ -83,13 +83,10 @@ const on = (method: string, path: string, handler: Handler) =>
 on('GET', '/api/invites/:id', ({ ports, who, p }) => people.peekInvite(ports, p[0], who));
 on('GET', '/api/me', async ({ ports, who }) => {
   const w = people.needWho(who);
-  const mine = await people.devices(ports, w.person.id);
   return {
     name: w.person.name, owner: people.isOwner(w), canStartGroups: await groups.mayStartGroups(ports, w), settings: w.person.settings,
     device: { id: w.device.id, pending: w.device.pending, main: w.device.groups === 'all' },
-    devices: people.isMain(w.device)
-      ? mine.map((d) => ({ id: d.id, label: d.label, pending: d.pending, main: d.groups === 'all', you: d.id === w.device.id, lastSeen: d.lastSeen }))
-      : [],
+    devices: people.isMain(w.device) ? await people.listDevices(ports, w) : [],
     groups: await groups.myGroups(ports, who),
   };
 });
@@ -98,11 +95,7 @@ on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => talk.recheck(ports)).then(() => ({ ok: true })));
 
-on('POST', '/api/me/here', async ({ ports, who }) => {
-  const w = people.needWho(who);
-  ports.live.send(w.person.id, { t: 'here', device: w.device.id });
-  return { ok: true };
-});
+on('POST', '/api/me/here', async ({ ports, who }) => { people.touch(ports, who); return { ok: true }; });
 on('GET', '/api/me/progress', ({ ports, who }) => progress.getProgress(ports, who));
 on('POST', '/api/me/progress', ({ ports, who, req }) => progress.saveProgress(ports, who, req.body));
 

@@ -82,7 +82,7 @@ export async function startLocal(opts: LocalOptions) {
       if (!who && token) guard?.signIns.take(clientAddress(req));
       return who;
     },
-    mayHear: (personId, deviceId, groupId) => mayHear(ports, personId, deviceId, groupId),
+    mayHear: (personId, deviceId, audience) => mayHear(ports, personId, deviceId, audience),
     ...(opts.sockets ? { limits: opts.sockets } : {}),
   });
   const connectHelp = iceServers(opts.connectHelp ?? {});
