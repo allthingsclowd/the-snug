@@ -5,9 +5,9 @@
 import { expect, test } from '@playwright/test';
 import type { Page } from '@playwright/test';
 import { GAMES, seededRng, spoilFive } from '@snug/engine';
-import { CHOICES, Screen } from './choices.ts';
-import { layout, look, settle } from './family.ts';
-import { IPADS, at, moments, someone } from './house.ts';
+import { CHOICES, Screen, spoken } from './choices.ts';
+import { layout, look, looks, settle } from './family.ts';
+import { House, IPADS, at, moments, someone } from './house.ts';
 import type { Moment } from './house.ts';
 
 /** The narrowest the cards may be, in pixels: those on the table, and your own. On a phone they go down to 24 and 36. */
@@ -100,6 +100,47 @@ for (const { id, name } of GAMES) {
     await page.context().close();
   });
 }
+
+test('at a full table on an iPad, the bubble points at the card that won, wherever it lies', async ({ browser, request }) => {
+  const page = await someone(browser, request, [{ says: 'the king of diamonds', label: spoken('KD') }]);
+  const wrong: string[] = [];
+  const full = FULLEST[0]!.setup;
+  // Diamonds have the longest name, so the bubble has the most to say.
+  const swap = (c: string) => c.replace(/[CD]$/, (suit) => (suit === 'C' ? 'D' : 'C'));
+  const others = ['QD', 'KH', '3S', '10D', '4H', '8C', '9D', '2S'];
+  for (const size of [...IPADS.upright, ...IPADS.sideways]) {
+    await page.setViewportSize(size);
+    for (const players of [7, 8, 9]) {
+      // The king is played second, in the middle, just before your card, or after it, by the only one still to play.
+      for (const place of [1, Math.floor(players / 2), players - 2, players - 1]) {
+        const last = place === players - 1;
+        const cards = last ? others.slice(0, players - 2) : [...others.slice(0, place), 'KD', ...others.slice(place, players - 2)];
+        const house = new House({ ...full, gameId: 'one-hundred-and-ten', players, arrange: (s) => {
+          const laid = full.arrange!(s);
+          const hands = laid.hands.slice(0, players).map((hand: string[]) => hand.map(swap));
+          // A diamond was led, so they have to play the only one they have.
+          if (last) hands[1] = ['KD', '2C', '3C', '4C', '5C'];
+          return { ...laid, phase: 'play', trumps: 'D', turnUp: null, high: { seat: 0, amount: 20 }, bids: [20, ...Array(players - 1).fill('pass')], scores: laid.scores.map(() => 0), trick: cards.map((card, i) => ({ seat: i + (last ? 2 : 1), card })), hands };
+        } });
+        await house.open(page);
+        const on = new Screen(page);
+        await looks(page);
+        const before = (await page.locator('.play').getAttribute('data-step'))!;
+        await on.pick('4D');
+        await on.press('Play the four of diamonds');
+        // The next trick has begun by then, so this goes by the looks taken as each step was shown.
+        await expect(page.locator('.play')).not.toHaveAttribute('data-step', before);
+        await house.shown(page);
+        const won = (await looks(page)).filter((l) => l.says.includes('won the trick with the king of diamonds'));
+        const when = `${size.width}×${size.height}, ${players} players, card ${place + 1}`;
+        if (!won.length) wrong.push(`${when}: not said`);
+        for (const { tail, named } of won) if (!named || tail < named[0] || tail > named[1]) wrong.push(`${when}: the tail is at ${tail}, not in ${named}`);
+      }
+    }
+  }
+  expect(wrong).toEqual([]);
+  await page.context().close();
+});
 
 test('a narrow window on an iPad, and a phone on its side, have the table as on a phone', async ({ browser, request }) => {
   const page = await someone(browser, request);
