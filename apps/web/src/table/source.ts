@@ -163,7 +163,7 @@ export function clearSolo(): void {
   }
 }
 
-function freshSolo(setup: SoloSetup): SoloSaved {
+export function freshSolo(setup: SoloSetup): SoloSaved {
   const game = gameById(setup.gameId);
   const players = setup.computers + 1;
   const first = game.start({ players, options: setup.options }, cryptoRng());

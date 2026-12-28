@@ -1,0 +1,59 @@
+/* PROTOTYPE for issue #39: layouts for a wide, short screen. Never to be merged. */
+#root:has(.play) { height: calc(100dvh - 46px); min-height: 0; }
+body { padding-bottom: 46px; min-height: 0; }
+.proto { position: fixed; inset: auto 0 0; height: 46px; display: flex; justify-content: center; align-items: center; gap: 1.2rem; background: #fff; z-index: 20; overflow-x: auto; }
+.proto span { display: flex; gap: 4px; flex: none; }
+.proto button { min-height: 38px; padding: 0 0.7rem; font-size: 15px; border: 1px solid #888; border-radius: 8px; background: #fff; color: #111; box-shadow: none; white-space: nowrap; }
+.proto button[aria-pressed='true'] { background: #111; color: #fff; }
+
+@media (min-width: 900px) and (orientation: landscape) {
+  :root:not([data-layout='now']) .play { max-width: none; }
+  :root:not([data-layout='now']) main { max-width: none; }
+
+  /* 1. A wide table over a strip: everybody in one row, your cards beside their buttons. */
+  [data-layout='a'] .seats { --across: 10 !important; flex-wrap: nowrap; }
+  [data-layout='a'] .play .table { --tw: min(8rem, 17dvh); }
+  :is([data-layout='a'], [data-layout='c']) .your-hand { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; gap: 0 1.2rem; padding-inline: 0.6rem; }
+  :is([data-layout='a'], [data-layout='c']) .your-hand > :is(.actions, .actions-more, .rk-actions) { grid-column: 2; width: 100%; margin: 0; }
+  :is([data-layout='a'], [data-layout='c']) .your-hand > :first-child:not(.kl-below) { grid-column: 1; grid-row: 1 / span 3; margin-bottom: 0.2rem; }
+  [data-layout='a'] .play .hand .card { --w: min(7rem, 15dvh); }
+  [data-layout='a'] .rk-hand { --rk: min(6.4rem, 14dvh, calc((56vw - var(--gaps) * 0.6rem) / var(--n) - 2px)); }
+  [data-layout='a'] .rk-piles:not(.side) .card { --w: min(8rem, calc((100cqh - 40px) / 1.42)); }
+  :is([data-layout='a'], [data-layout='c']) .your-hand:has(.kl-below) { display: block; }
+  :is([data-layout='a'], [data-layout='c']) .kl-below { max-width: none; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1rem; align-items: center; }
+  :is([data-layout='a'], [data-layout='c']) .kl-say { margin: 0; }
+  [data-layout='a'] .klondike { --kw: min(calc((100cqw - 6 * var(--gap)) / 7), 15.5dvh, 9rem); --gap: 12px; }
+
+  /* 2. The table on the left, and everything you touch on the right. */
+  [data-layout='b'] .play { flex-direction: row; gap: 0.8rem; min-height: 0; }
+  [data-layout='b'] .play .rail { flex: 1.75; min-width: 0; }
+  [data-layout='b'] .your-hand, [data-layout='b'] .play > .result { flex: 1; min-width: 0; align-self: stretch; display: flex; flex-direction: column; justify-content: center; gap: 0.6rem; }
+  [data-layout='b'] .play .table { --tw: min(8rem, 17dvh); }
+  [data-layout='b'] .play .hand .card { --w: min(7.4rem, 19dvh, calc((36vw - 3rem) / 3)); }
+  [data-layout='b'] .rk-hand { --rk: min(7rem, 17dvh, calc((35vw - 2rem) / 3.4)); }
+  [data-layout='b'] .rk-hand .rk-row { flex-wrap: wrap; }
+  [data-layout='b'] .rk-hand .rk-group { flex-wrap: wrap; justify-content: center; }
+  [data-layout='b'] .rk-actions .row { flex-direction: column; }
+  [data-layout='b'] .your-hand > :is(.actions, .actions-more) { width: 100%; }
+  [data-layout='b'] .your-hand button:not(.card, .kin-stack) { min-height: 62px; }
+  [data-layout='b'] .rk-piles:not(.side) .card { --w: min(8.6rem, calc((100cqh - 40px) / 1.42)); }
+  [data-layout='b'] .kl-buttons { grid-template-columns: 1fr; gap: 0.9rem; }
+  [data-layout='b'] .kl-say { height: auto; min-height: 5rem; flex-wrap: wrap; }
+  [data-layout='b'] .klondike { --kw: min(calc((100cqw - 6 * var(--gap)) / 7), 17dvh, 9rem); --gap: 8px; }
+
+  /* 3. Everybody sits round the felt, you at the bottom left, and the cards have the middle to themselves. */
+  [data-layout='c'] .play .table { --tw: min(9rem, 19dvh); display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 9.5rem; grid-template-rows: auto repeat(5, minmax(0, 1fr)) auto; gap: 0.35rem 0.8rem; }
+  [data-layout='c'] .status-line { grid-column: 2; grid-row: 1; }
+  [data-layout='c'] .seats { display: contents; }
+  [data-layout='c'] .seat { grid-column: var(--col); grid-row: calc(var(--row) + 1); max-width: none; width: 100%; align-self: center; }
+  [data-layout='c'] .middle { grid-column: 2; grid-row: 2 / span 5; min-height: 0; }
+  [data-layout='c'] .seat { padding-block: 0.1rem; }
+  [data-layout='c'] :is(.fact-row, .dealer-line) { grid-column: 2; }
+  [data-layout='c'] .fact-row { grid-row: 7; }
+  [data-layout='c'] .dealer-line { grid-row: 8; }
+  [data-layout='c'] .table:has(.klondike) { display: flex; }
+  [data-layout='c'] .play .hand .card { --w: min(6.4rem, 13.5dvh); }
+  [data-layout='c'] .rk-hand { --rk: min(6.4rem, 14dvh, calc((56vw - var(--gaps) * 0.6rem) / var(--n) - 2px)); }
+  [data-layout='c'] .rk-piles:not(.side) .card { --w: min(7rem, 22dvh, calc((100cqh - 40px) / 1.42)); }
+  [data-layout='c'] .klondike { --kw: min(calc((100cqw - 6 * var(--gap)) / 7), 15.5dvh, 9rem); --gap: 14px; }
+}

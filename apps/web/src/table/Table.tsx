@@ -84,6 +84,12 @@ function useFit(play: React.RefObject<HTMLDivElement | null>): void {
   });
 }
 
+/** PROTOTYPE. You at the bottom left, then clockwise: up one side of the felt and down the other. */
+const roundTheTable = (seat: number, of: number): React.CSSProperties => {
+  const left = Math.ceil(of / 2);
+  return (seat < left ? { '--col': 1, '--row': left - seat } : { '--col': 3, '--row': seat - left + 1 }) as React.CSSProperties;
+};
+
 export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
   source: TableSource;
   onLoaded?: (t: TableData) => void;
@@ -303,7 +309,7 @@ export function Table({ source, slower, onSlower, onLeave, onLoaded, onTalk }: {
             const turn = view.turn === s.seat;
             const points = (view.scores[s.side] ?? 0) + (board.soFar?.(view, s.side) ?? 0);
             return (
-              <li key={s.seat} className={`seat${turn ? ' turn' : ''}`} aria-current={turn ? 'true' : undefined}>
+              <li key={s.seat} style={roundTheTable(s.seat, view.seats.length)} className={`seat${turn ? ' turn' : ''}`} aria-current={turn ? 'true' : undefined}>
                 <span className="avatar" aria-hidden="true" style={{ background: seatColour(s.seat) }}>{initial(label)}</span>
                 {!noScores && <span className={`pts${String(points).length > 3 ? ' long' : ''}`}><strong>{points}</strong><span className="sr-only"> points</span></span>}
                 <span className="nm" title={label}>{short(label)}</span>
