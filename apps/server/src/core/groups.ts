@@ -209,6 +209,25 @@ export async function newPhone(ports: Ports, who: Who | null, groupId: string, m
   return { secret };
 }
 
+/**
+ * "Add a tablet for Mary": a link for a second device, which her phone must approve, and which leaves her phone as it
+ * is. Unlike a new phone it reaches all her groups, so it takes her own yes, never the organiser's.
+ */
+export async function addTablet(ports: Ports, who: Who | null, groupId: string, memberId: string) {
+  const { group, me } = await requireOrganiser(ports, who, groupId);
+  const target = group.body.members.find((m) => m.memberId === memberId && m.status === 'active');
+  if (!target) throw notFound();
+  const person = await body<Profile>(ports.store, key.person(target.personId), 'PROFILE');
+  // Nobody else may start the way in to a device that can put anyone out of any group.
+  if (person?.owner) throw new HttpError(409, `${target.name} runs The Snug, so only ${target.name} can add a device, on the phone they use now.`);
+  const mine = (await ports.store.query<Device>(key.person(target.personId), 'DEVICE#')).map((i) => i.body);
+  if (!mine.some((d) => isMain(d) && deviceReaches(d, groupId))) {
+    throw new HttpError(409, `${target.name}’s phone came in by a new-phone link, and those can’t add a tablet yet.`);
+  }
+  const secret = await makeInvite(ports, { kind: 'device', groupId, name: target.name, personId: target.personId, createdBy: me.personId });
+  return { secret, left: INVITE_LIFE };
+}
+
 /** Asking to be let into this group, by a link from whoever runs it now. (Phones from before `sentBy` was kept don't say.) */
 const asksToJoin = (d: Device, group: GroupInfo): boolean =>
   d.pending && d.groups !== 'all' && d.groups.includes(group.id) && (d.sentBy === undefined || d.sentBy === group.organiser);

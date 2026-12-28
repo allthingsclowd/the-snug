@@ -52,6 +52,10 @@ export type LiveMessage =
   | { t: 'message'; groupId: string; message: unknown }
   | { t: 'message-gone'; groupId: string; id: string }
   | { t: 'changed'; groupId: string | null }
+  /** What follows this person between their devices has changed. */
+  | { t: 'progress'; rev: number }
+  /** The device this person touched last. The others keep quiet. */
+  | { t: 'here'; device: string }
   | { t: 'nudge'; groupId: string; gameId: string; text: string }
   /** Who is in the group's voice chat. A later one has a higher `at`. */
   | { t: 'talk'; groupId: string; at: number; people: PublicTalker[] }

@@ -7,6 +7,7 @@ import * as chat from './chat.ts';
 import * as games from './games.ts';
 import * as groups from './groups.ts';
 import * as people from './people.ts';
+import * as progress from './progress.ts';
 import * as talk from './talk.ts';
 import type { Who } from './people.ts';
 import type { Ports } from './ports.ts';
@@ -97,6 +98,14 @@ on('POST', '/api/me/devices', async ({ ports, who }) => ({ secret: await people.
 on('POST', '/api/me/devices/:id/approve', ({ ports, who, p }) => people.approveDevice(ports, who, p[0]!).then(() => ({ ok: true })));
 on('POST', '/api/me/devices/:id/remove', ({ ports, who, p }) => people.removeDevice(ports, who, p[0]!).then(() => talk.recheck(ports)).then(() => ({ ok: true })));
 
+on('POST', '/api/me/here', async ({ ports, who }) => {
+  const w = people.needWho(who);
+  ports.live.send(w.person.id, { t: 'here', device: w.device.id });
+  return { ok: true };
+});
+on('GET', '/api/me/progress', ({ ports, who }) => progress.getProgress(ports, who));
+on('POST', '/api/me/progress', ({ ports, who, req }) => progress.saveProgress(ports, who, req.body));
+
 // Groups
 
 /** For anything that may put someone out of a group, or stop its voice chat: the others' phones hang up on them at once. */
@@ -115,6 +124,7 @@ on('POST', '/api/groups/:id/invites/:id/cancel', ({ ports, who, p }) => groups.c
 on('GET', '/api/groups/:id/phones', ({ ports, who, p }) => groups.waitingPhones(ports, who, p[0]!));
 on('POST', '/api/groups/:id/members/:id/approve', ({ ports, who, p }) => groups.approveMember(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/new-phone', ({ ports, who, p }) => groups.newPhone(ports, who, p[0]!, p[1]!));
+on('POST', '/api/groups/:id/members/:id/tablet', ({ ports, who, p }) => groups.addTablet(ports, who, p[0]!, p[1]!));
 on('POST', '/api/groups/:id/members/:id/phones/:id/confirm', thenHangUp(({ ports, who, p }) => groups.confirmPhone(ports, who, p[0]!, p[1]!, p[2]!)));
 on('POST', '/api/groups/:id/members/:id/remove', thenHangUp(async ({ ports, who, req, p }) => {
   const { asOwner } = await groups.requireInCharge(ports, who, p[0]!);
@@ -173,7 +183,11 @@ export async function handle(ports: Ports, req: Request): Promise<Response> {
       if (route.method !== req.method) continue;
       const m = route.pattern.exec(req.path);
       if (!m) continue;
-      return { status: 200, body: await route.handler({ ports, who, req, p: m.slice(1) }) };
+      const body = await route.handler({ ports, who, req, p: m.slice(1) });
+      // Opening the app starts the cookie's 400 days again. Every time, as Safari and the Home Screen each have a copy of their own.
+      const renew = who && req.path === '/api/me' && req.method === 'GET' && !req.headers.authorization ? tokenOf(req.headers) : null;
+      if (renew) await people.noteSeen(ports, who!);
+      return { status: 200, body, ...(renew ? { setToken: renew } : {}) };
     }
     throw notFound();
   } catch (error) {

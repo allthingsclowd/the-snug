@@ -150,7 +150,7 @@ export interface GameSummary {
 
 export interface InviteBody {
   kind: 'owner' | 'join' | 'new-phone' | 'device';
-  /** For join and new-phone. */
+  /** For join and new-phone, and for device when an organiser made the link. */
   groupId: string | null;
   /** The name the organiser typed, for join. */
   name: string;

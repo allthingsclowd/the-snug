@@ -1,7 +1,7 @@
 /** Signing in, people's own settings and devices, and invites. */
 import { createHash } from 'node:crypto';
 import { HttpError, badRequest, forbidden, notFound, signedOut } from './errors.ts';
-import { DEFAULT_SETTINGS, INVITE_LIFE, key } from './model.ts';
+import { DAY, DEFAULT_SETTINGS, INVITE_LIFE, key } from './model.ts';
 import type { Device, GroupInfo, InviteBody, InviteRecord, Member, Membership, Profile, Settings, TokenBody } from './model.ts';
 import type { Item, Ports } from './ports.ts';
 import { Batch, body, retrying } from './repo.ts';
@@ -24,6 +24,14 @@ export async function signIn(ports: Ports, token: string | null): Promise<Who | 
   ]);
   if (!person || !device) return null;
   return { person, device };
+}
+
+/** Keeps the day a device was last used. Not worth trying again if something else changed the device just then. */
+export async function noteSeen(ports: Ports, who: Who): Promise<void> {
+  const now = ports.clock.now();
+  if (now - who.device.lastSeen < DAY) return;
+  const item = await ports.store.get<Device>(key.person(who.person.id), `DEVICE#${who.device.id}`);
+  if (item) await ports.store.write([{ pk: item.pk, sk: item.sk, body: { ...item.body, lastSeen: now }, expect: item.version }]);
 }
 
 export function needWho(who: Who | null): Who {
@@ -127,7 +135,8 @@ async function liveInvite(ports: Ports, secret: unknown): Promise<Item<InviteBod
   // A link into a group is good only while whoever made it runs the group. Someone put out can't use one they kept.
   if (item.body.groupId) {
     const group = await body<GroupInfo>(ports.store, key.group(item.body.groupId), 'INFO');
-    if (!group || group.organiser !== item.body.createdBy) throw new HttpError(404, 'This invite no longer works. Ask for a new one.');
+    const gone = item.body.personId && !group?.members.some((m) => m.personId === item.body.personId && m.status === 'active');
+    if (!group || gone || group.organiser !== item.body.createdBy) throw new HttpError(404, 'This invite no longer works. Ask for a new one.');
   }
   return item;
 }
@@ -222,7 +231,7 @@ export async function sitDown(ports: Ports, secret: unknown, label: string, who:
       return { token, waiting: true };
     }
 
-    // A person's own second device, approved later from their first.
+    // A person's second device. Whoever made the link, only their own first one can approve it.
     const device = newDevice(ports, invite.personId!, deviceLabel, { pending: true, lost: invite.lost ?? [] });
     const token = issue(ports, batch, device);
     await batch.commit(ports.store);
