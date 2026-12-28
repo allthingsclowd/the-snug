@@ -32,7 +32,7 @@ async function device(id: string, s: Server, store = new Map<string, string>()) 
   const use = () => vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
   use();
   vi.resetModules();
-  vi.doMock('../src/api.ts', () => ({ api: async (_path: string, given?: unknown) => s.answer(id, given && structuredClone(given)), onLive: () => () => {} }));
+  vi.doMock('../src/api.ts', () => ({ ApiError: class extends Error {}, api: async (_path: string, given?: unknown) => s.answer(id, given && structuredClone(given)), onLive: () => () => {} }));
   const progress = await import('../src/table/progress.ts');
   const source = await import('../src/table/source.ts');
   const tally = await import('../src/table/boards/solitaire-tally.ts');

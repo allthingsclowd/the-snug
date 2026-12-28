@@ -3,10 +3,14 @@
  * the play-the-computer page work with no server at all.
  */
 import { cryptoRng, gameById } from '@snug/engine';
-import type { BotLevel, Game, Seat } from '@snug/engine';
+import type { Game, Seat } from '@snug/engine';
 import { banter, keepsClean, wordsFor } from '@snug/dealer';
-import type { Tone } from '@snug/dealer';
 import { api, onLive } from '../api.ts';
+import { clearSolo, keepSolo, newId, onArrival, savedSolo } from './kept.ts';
+import type { SoloSaved, SoloSetup } from './kept.ts';
+
+export { clearSolo, savedSolo } from './kept.ts';
+export type { SoloSetup } from './kept.ts';
 
 /** What the table needs from every game's view. Each game's own view holds more, for its board. */
 export interface BaseView {
@@ -127,52 +131,18 @@ export function serverSource(gameId: string): TableSource {
 
 /** Far more steps than any game needs. A game stops for you long before this, unless you are out of it. */
 const MAX_STEPS = 20_000;
-const SOLO_KEY = 'snug-solo-game';
 const COMPUTERS = ['Biddy', 'Seamus', 'Nora', 'Tadhg', 'Peig', 'Fionn', 'Maeve', 'Cormac', 'Brid'];
-
-export interface SoloSetup {
-  gameId: string;
-  computers: number;
-  level: BotLevel;
-  tone: Tone;
-  options: Record<string, string>;
-}
-
-interface SoloSaved {
-  setup: SoloSetup;
-  state: unknown;
-  seq: number;
-  names: string[];
-  minded: boolean;
-}
-
-export function savedSolo(): SoloSaved | null {
-  try {
-    const raw = localStorage.getItem(SOLO_KEY);
-    return raw ? (JSON.parse(raw) as SoloSaved) : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearSolo(): void {
-  try {
-    localStorage.removeItem(SOLO_KEY);
-  } catch {
-    // Private browsing: nothing was saved.
-  }
-}
 
 function freshSolo(setup: SoloSetup): SoloSaved {
   const game = gameById(setup.gameId);
   const players = setup.computers + 1;
   const first = game.start({ players, options: setup.options }, cryptoRng());
   const names = ['You', ...COMPUTERS.slice(0, setup.computers).map((n) => `${n} (computer)`)];
-  return { setup, state: first.state, seq: 1, names, minded: false };
+  return { id: newId(), setup, state: first.state, seq: 1, names, minded: false };
 }
 
 export function newSolo(setup: SoloSetup): void {
-  localStorage.setItem(SOLO_KEY, JSON.stringify(freshSolo(setup)));
+  keepSolo(freshSolo(setup));
 }
 
 export function soloSource(): TableSource {
@@ -181,13 +151,7 @@ export function soloSource(): TableSource {
   if (!saved) throw new Error('No game');
   const game: Game = gameById(saved.setup.gameId);
   const words = wordsFor(game.id);
-  const persist = () => {
-    try {
-      localStorage.setItem(SOLO_KEY, JSON.stringify(saved));
-    } catch {
-      // Storage full or blocked: the game still plays, it just won't survive closing the page.
-    }
-  };
+  const persist = () => keepSolo(saved);
   const names = (seat: Seat) => saved!.names[seat] ?? 'Someone';
   const table = (): TableData => ({
     id: 'solo', name: game.name, gameId: game.id, seq: saved!.seq, you: 0,
@@ -249,9 +213,19 @@ export function soloSource(): TableSource {
       saved!.state = step.state;
       return { stale: false, frames: run(step.events) };
     },
-    listen(onFrames) {
+    listen(onFrames, reload) {
       listener = onFrames;
-      return () => void (listener = null);
+      const off = onArrival(() => {
+        const there = savedSolo();
+        // Put away on the other device: what is on this table is still here to look at.
+        if (!there) return;
+        saved = there;
+        reload(true);
+      });
+      return () => {
+        listener = null;
+        off();
+      };
     },
     async mind() {
       saved!.minded = true;

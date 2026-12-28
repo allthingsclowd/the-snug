@@ -113,7 +113,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await page.waitForTimeout(700);
     await page.screenshot({ path: `${SHOTS}/${size}-solitaire-won.png` });
     await check('over');
-    await expect(page.locator('.kl-over')).toContainText(`Games played on this phone: ${deals}. Won: 1.`);
+    await expect(page.locator('.kl-over')).toContainText(`Games played: ${deals}. Won: 1.`);
     console.log(`${size}: won after ${deals} deals and ${steps} steps`);
     expect([...seen]).toEqual([]);
     await page.getByRole('button', { name: 'Deal again' }).click();
@@ -281,10 +281,10 @@ test('coming back, the coach, giving up and ending the game all work for one pla
   await page.getByRole('button', { name: 'New deal' }).click();
   await page.getByRole('button', { name: 'Give up and stop here' }).click();
   await expect(page.getByRole('heading', { name: 'Not this time' })).toBeVisible();
-  await expect(page.locator('.kl-over')).toContainText('Games played on this phone: 1. Won: 0.');
+  await expect(page.locator('.kl-over')).toContainText('Games played: 1. Won: 0.');
   await page.screenshot({ path: `${SHOTS}/large-solitaire-gave-up.png` });
   await page.reload();
-  await expect(page.locator('.kl-over')).toContainText('Games played on this phone: 1. Won: 0.');
+  await expect(page.locator('.kl-over')).toContainText('Games played: 1. Won: 0.');
   // A finished game isn't offered to carry on with.
   await page.getByRole('button', { name: 'Choose another game' }).click();
   await expect(page.getByRole('button', { name: 'Deal me in' })).toBeVisible();
