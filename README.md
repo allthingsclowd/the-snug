@@ -108,8 +108,8 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
   itself aloud too.
 - **A "Why?" button** for a refused card or a lost trick. It has settled worse arguments.
 - **Made for older eyes:** big cards, big buttons, plain words, and no scrolling in play, bar the very fullest tables.
-- **Made for an iPad, either way up.** Held sideways, the table is on the left, and your cards and every button are on the
-  right, all in one place.
+- **Made for an iPad, either way up.** Held sideways, the table is on the left, and your cards and the buttons for
+  your go are on the right, all in one place. Upright, they are under the table, as on a phone, only bigger.
 
 ### Groups and chat
 

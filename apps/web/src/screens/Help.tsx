@@ -27,6 +27,7 @@ export function HowToPlay({ gameId }: { gameId: string }) {
   return (
     <div className="stack">
       <a className="button wide" href="#/both">Play on your phone and your iPad</a>
+      <p>Hold an iPad whichever way you like. On its side, the table is on the left, and your cards and buttons are on the right. Upright, your cards are under the table.</p>
       <div className="row">
         {GAMES.map((g) => <a key={g.id} className={`button${g.id === game.id ? ' primary' : ' quiet'}`} href={`#/how/${g.id}`} aria-current={g.id === game.id ? 'page' : undefined}>{g.name}</a>)}
       </div>

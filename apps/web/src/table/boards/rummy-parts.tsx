@@ -167,7 +167,7 @@ export interface SpreadGroup {
 const GAP = 10;
 const LINE = 6;
 const CAPTION = 20;
-/** With more room across than any phone has, sets and runs may be bigger. */
+/** With more room across than a phone held upright has, sets and runs may be bigger. */
 const WIDE = 480;
 /** Enough of each covered card to read its number and suit. */
 const stepOf = (w: number) => Math.max(18, Math.round(w * 0.5));

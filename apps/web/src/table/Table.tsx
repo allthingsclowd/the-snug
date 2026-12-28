@@ -76,6 +76,8 @@ function useFit(play: React.RefObject<HTMLDivElement | null>): void {
       return Math.min(READABLE, ...widths);
     };
     const fit = () => {
+      // Measured as it is before the bubble reaches for a card, so the same table always comes out the same.
+      el.querySelector<HTMLElement>('.bubble')?.style.removeProperty('--reach');
       let best = 0;
       let widest = lay(best);
       for (let tight = 1; tight <= 2 && widest < READABLE; tight++) {
