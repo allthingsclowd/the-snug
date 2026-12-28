@@ -6,6 +6,7 @@ import { gameById, seededRng } from '@snug/engine';
 function server() {
   let kept: any = { rev: 0, at: 0, game: null, tallies: {}, coached: [] };
   let down = false;
+  let hangs = false;
   const out = (device: string) => {
     const others = { played: 0, won: 0 };
     for (const [id, t] of Object.entries<any>(kept.tallies)) if (id !== device) { others.played += t.played; others.won += t.won; }
@@ -13,10 +14,11 @@ function server() {
   };
   const calls: string[] = [];
   return {
-    calls, get rev() { return kept.rev; }, get game() { return kept.game; }, set down(v: boolean) { down = v; },
+    calls, get rev() { return kept.rev; }, get game() { return kept.game; }, set down(v: boolean) { down = v; }, set hangs(v: boolean) { hangs = v; },
     answer(device: string, given?: any) {
       calls.push(given ? 'save' : 'read');
       if (down) throw new Error('no internet');
+      if (hangs) return new Promise(() => {});
       if (given) {
         const takes = given.rev === kept.rev || (given.game && given.game.id === kept.game?.id ? given.game.seq > kept.game.seq : given.at > kept.at);
         kept = { ...(takes ? { at: given.at, game: given.game } : { at: kept.at, game: kept.game }), rev: kept.rev + 1, tallies: { ...kept.tallies, [device]: given.tally }, coached: [...new Set([...kept.coached, ...given.coached])] };
@@ -35,12 +37,13 @@ async function device(id: string, s: Server, store = new Map<string, string>()) 
   vi.doMock('../src/api.ts', () => ({ ApiError: class extends Error {}, api: async (_path: string, given?: unknown) => s.answer(id, given && structuredClone(given)), onLive: () => () => {} }));
   const progress = await import('../src/table/progress.ts');
   const source = await import('../src/table/source.ts');
+  const game = await import('../src/table/kept.ts');
   const tally = await import('../src/table/boards/solitaire-tally.ts');
   const speech = await import('../src/coach/speech.ts');
   const on = async <T>(work: () => T | Promise<T>): Promise<T> => { use(); const r = await work(); await progress.settled(); return r; };
   await on(() => progress.follow(id));
   return {
-    store, on, progress, source, tally, speech,
+    store, on, progress, source, game, tally, speech,
     deal: (gameId = 'solitaire', computers = 0) => on(() => source.newSolo({ gameId, computers, level: 'gentle', tone: 'clean', options: {} })),
     /** Makes the first move on offer that isn't a way out. */
     play: () => on(async () => {
@@ -132,6 +135,64 @@ describe('a game played alone', () => {
     await phone.play();
     expect(s.calls.length).toBe(before);
     expect(phone.kept().seq).toBeGreaterThan(1);
+  });
+  it('keeps a move made before the server had said who this is', async () => {
+    const s = server();
+    const phone = await device('phone', s);
+    await phone.deal();
+    // Opened again on slow Wi-Fi, at the table, which shows at once.
+    vi.resetModules();
+    s.down = true;
+    const again = await device('phone', s, phone.store);
+    await again.on(() => again.progress.follow(null));
+    await again.play();
+    const { seq } = again.kept();
+    s.down = false;
+    await again.on(() => again.progress.follow('phone'));
+    expect(again.kept().seq).toBe(seq);
+    expect(s.game.seq).toBe(seq);
+  });
+  it('keeps a move that was on its way when the app was closed', async () => {
+    const s = server();
+    const phone = await device('phone', s);
+    await phone.deal();
+    s.hangs = true;
+    const playing = phone.play();
+    await vi.waitFor(() => expect(s.calls.length).toBe(3));
+    const { seq } = phone.kept();
+    void playing;
+    s.hangs = false;
+    const again = await device('phone', s, phone.store);
+    expect(again.kept().seq).toBe(seq);
+    expect(s.game.seq).toBe(seq);
+  });
+  it('gives way to a different game dealt on the other device, without mixing the two', async () => {
+    const s = server();
+    const phone = await device('phone', s);
+    await phone.deal();
+    const ipad = await device('ipad', s);
+    const table = await ipad.on(() => ipad.source.soloSource());
+    const reload = vi.fn();
+    table.listen(() => {}, reload);
+    await phone.deal('switch', 1);
+    await ipad.hears();
+    // This table is over. The page opens a new one for the game there is now.
+    expect(reload).not.toHaveBeenCalled();
+    expect(table.playing()).not.toBe(ipad.kept().id);
+    expect((await ipad.on(() => ipad.source.soloSource().load())).gameId).toBe('switch');
+  });
+  it('is one game on both after each went its own way for as many steps', async () => {
+    const s = server();
+    const phone = await device('phone', s);
+    await phone.deal();
+    const ipad = await device('ipad', s);
+    s.down = true;
+    await phone.play();
+    await ipad.on(() => { const g = ipad.kept(); return ipad.game.keepSolo({ ...g, seq: g.seq + 1, state: { ...g.state, moveCount: 77 } }); });
+    s.down = false;
+    await phone.on(() => phone.progress.look());
+    await ipad.on(() => ipad.progress.look());
+    expect(ipad.kept()).toEqual(phone.kept());
   });
   it('doesn’t keep asking', async () => {
     const s = server();
