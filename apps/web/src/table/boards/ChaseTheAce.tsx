@@ -5,20 +5,12 @@ import type { chaseTheAce } from '@snug/engine';
 import { TalkMark } from '../../talk/Talk.tsx';
 import { CardBack, CardFace } from '../../ui/cards.tsx';
 import type { Board, BoardProps } from '../board.ts';
+import { Lives } from './Lives.tsx';
 
 type View = chaseTheAce.View;
 type Props = BoardProps<View, chaseTheAce.Move>;
 
 const DID = { kept: 'kept', swapped: 'swapped', blocked: 'no swap', king: 'king!' } as const;
-
-function Lives({ left, most }: { left: number; most: number }) {
-  return (
-    <span className="lives">
-      <span aria-hidden="true">{'♥'.repeat(left)}<span className="gone">{'♡'.repeat(most - left)}</span></span>
-      <span className="sr-only">{left === 1 ? '1 life' : `${left} lives`}</span>
-    </span>
-  );
-}
 
 function Middle({ view, data, name }: Props) {
   const n = view.seats.length;

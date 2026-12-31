@@ -15,7 +15,7 @@ function laid(hands: string, middle = '2C 7D JS', over: Partial<State> = {}): St
   return {
     config: { players: held.length, lives: 3 }, phase: 'choose', round: 1, dealer: held.length - 1, turn: 0, hands: held, middle: cards(middle),
     stock: fullDeck().filter((c) => !used.has(c)), lives: held.map((h) => (h.length ? 3 : 0)), been: held.map(() => true), did: held.map(() => null),
-    knocked: null, lost: [], last: { t: 'deal', dealer: held.length - 1, first: 0, round: 1 }, goes: 0, winner: null, ...over,
+    knocked: null, lost: [], last: { t: 'deal', dealer: held.length - 1, first: 0, round: 1 }, goes: 0, spent: held.length, winner: null, ...over,
   };
 }
 const kinds = (s: State, seat: number) => [...new Set(game.moves(s, seat).map((m) => m.t))].sort();

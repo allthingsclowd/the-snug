@@ -76,6 +76,16 @@ export const HOW: Record<string, string[]> = {
     'Lose all your lives and you’re out. The last player left wins. If everyone still in would go out at once, nobody loses a life, and you play another round.',
     'The organiser can change the house rules for the group, such as how many lives you get.',
   ],
+  'bastard-brag': [
+    'You get three cards that only you can see. Three more go face up in the middle, and everyone usually has three lives.',
+    'On your turn, swap one of your cards for one in the middle, or swap all three. You can’t swap two, and you can’t pass.',
+    'You’re after a good hand. The best is three of a kind, and three threes beat all the others. Next is a running flush, which is three in a row in one suit.',
+    'After that comes a run, which is three in a row in any suits, then a flush, which is three of one suit, then a pair. If you have none of those, your highest card counts.',
+    'Aces are high, but ace, two, three is the best run of all.',
+    'When you’re happy with your hand, knock instead of swapping. You can’t knock on your first turn.',
+    'After a knock, everyone else gets one more turn, and may stay as they are.',
+    'Then everyone shows their cards, and the worst hand loses a life. If there’s a tie for worst, they all lose one. The last player left wins.',
+  ],
   'go-fish': [
     'The idea is to collect all four cards of the same number or picture. A set of four is called a book.',
     'Everyone gets five cards, or seven if only two are playing. The rest go face down in the middle, and that’s the pool.',

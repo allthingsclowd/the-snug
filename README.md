@@ -74,11 +74,11 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
   yourself. There's no sign-up page and nobody to find you.
 - **No peeking.** Your cards never go to anyone else's phone, however clever the nephew.
 
-| Fourteen games | At the table |
+| Fifteen games | At the table |
 |---|---|
 | **Twenty-Five**, **Forty-Five** | 2 to 10 |
 | **One Hundred and Ten** | 2 to 9 |
-| **Texas Hold'em** (chips, never money), **Chase the Ace**, **Old Maid**, **Who Am I?** | 2 to 8 |
+| **Texas Hold'em** (chips, never money), **Chase the Ace**, **Bastard Brag**, **Old Maid**, **Who Am I?** | 2 to 8 |
 | **Pontoon** | 2 to 7 |
 | **Rummy**, **Switch**, **Go Fish** | 2 to 6 |
 | **Shithead** | 2 to 5 |
