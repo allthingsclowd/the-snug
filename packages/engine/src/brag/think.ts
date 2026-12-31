@@ -65,7 +65,7 @@ export function think(view: View, level: BotLevel, rng: Rng): Move {
   }
   const left = view.seats.filter((s) => !s.out).length;
   // Hands get better as the cards go round, but nobody waits for ever: each time round they settle for less.
-  const laps = Math.floor(view.spent / left);
+  const laps = Math.floor(view.goesThisDeal / left);
   if (level === 'gentle') {
     // A rule of thumb, and not always the same one: a pair of something is worth stopping on.
     if (stay && mine > 0.85 - PATIENCE * laps + rng.below(16) / 100) return stay.move;

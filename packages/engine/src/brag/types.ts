@@ -11,7 +11,8 @@ export type Event =
   | { t: 'deal'; dealer: Seat; first: Seat; round: number }
   | { t: 'swap'; seat: Seat; give: Card; take: Card }
   | { t: 'all'; seat: Seat }
-  | { t: 'knock'; seat: Seat }
+  /** `left` are the others still in, who each get one more go. */
+  | { t: 'knock'; seat: Seat; left: Seat[] }
   | { t: 'keep'; seat: Seat }
   | {
     t: 'show'; hands: { seat: Seat; cards: Card[] }[];
@@ -36,8 +37,7 @@ export interface State {
   /** The rest of the pack, which nobody uses or sees. */
   stock: Card[];
   lives: number[];
-  /** Who has had a go in this deal: nobody may knock on their first. */
-  been: boolean[];
+  /** Null until they have had a go in this deal: nobody may knock on their first. */
   did: (Did | null)[];
   /** Who knocked. Everyone else gets one more go. */
   knocked: Seat | null;
@@ -45,8 +45,7 @@ export interface State {
   lost: Seat[];
   last: Event;
   goes: number;
-  /** Goes had in this deal. */
-  spent: number;
+  goesThisDeal: number;
   winner: Seat | null;
 }
 
@@ -74,6 +73,6 @@ export interface View {
   lost: Seat[];
   last: Event;
   goes: number;
-  spent: number;
+  goesThisDeal: number;
   you: null | { seat: Seat; hand: Card[]; moves: Move[] };
 }

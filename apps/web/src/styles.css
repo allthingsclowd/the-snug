@@ -895,7 +895,9 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .brag-round .brag-fan { display: flex; justify-content: center; }
 .brag-round .card { --w: min(3.4rem, calc((100cqw / var(--across) - 0.9rem) / 2.2), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); }
 /* Five or more take two rows. Whose go it is, who knocked and what they did are said elsewhere, so a phone leaves that line out. */
-.brag-round.brief li:not(.tell) .brag-note, .brag-round.brief li.tell .lives { display: none; }
+.brag-round.brief li:not(.out, .minded) .brag-note, .brag-round.brief li.out .lives { display: none; }
+.brag-round .brag-line { display: flex; align-items: center; justify-content: center; gap: 0.25rem; }
+.play .brag-round .talk-mark { position: static; width: 1.05rem; }
 .brag-round .card + .card { margin-left: calc(var(--w) * -0.4); }
 .brag-round .brag-note { max-width: 100%; white-space: nowrap; }
 .play .brag-you.many .shed-hand .card { --w: min(4.4rem, 8dvh, 20vw); }
@@ -903,7 +905,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .brag-you .prompt { margin: 0; min-height: var(--tap); display: grid; place-content: center; text-align: center; font-size: 1.05rem; line-height: 1.25; }
 .brag-you .actions { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.4rem; }
 .brag-you .brag-row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; }
-.brag-you .brag-row > :only-child { grid-column: 1 / -1; }
+.brag-you .brag-row > p { margin: 0; align-self: center; text-align: center; line-height: 1.2; }
 .brag-you button:not(.card) { min-height: var(--tap); padding-block: 0.2rem; line-height: 1.2; }
 /* ---------- Pontoon and Texas Hold'em ---------- */
 .chip-stepper { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.5rem; }
@@ -1100,7 +1102,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
   .maid-felt .maid-show .card { --w: min(7rem, calc((100cqw - 1rem - (var(--across) - 1) * 0.5rem) / var(--across) / 1.55), calc((100cqh - 1.8rem - (var(--rows) - 1) * 0.3rem) / var(--rows) / 1.42)); }
   .ace-round { grid-template-columns: repeat(var(--across), minmax(0, 11rem)); justify-content: center; }
   .ace-round .card, .ace-round .ace-none { --w: min(7rem, calc(100cqw / var(--across) - 1rem), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); }
-  .brag-round.brief li:not(.tell) .brag-note, .brag-round.brief li.tell .lives { display: inline; }
+  .brag-round.brief li:not(.out, .minded) .brag-note, .brag-round.brief li.out .lives { display: inline; }
   .brag-round li { font-size: 1.05rem; }
   .brag-round { --lines: 4.4rem; }
   .brag-round .card { --w: min(5rem, calc((min(100cqw / var(--across), 11rem) - 0.9rem) / 2.2), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); }

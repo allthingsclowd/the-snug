@@ -1,6 +1,7 @@
 /** How three cards rank at brag. Suits never matter between hands, so two hands can tie. */
 import { RANKS, rankName, rankOf, suitOf } from '../cards.ts';
 import type { Card, Rank } from '../cards.ts';
+import { rankPlural } from '../gofish/rules.ts';
 
 /** Worst to best. */
 const KINDS = ['high', 'pair', 'flush', 'run', 'running-flush', 'three'] as const;
@@ -35,18 +36,16 @@ export function score(cards: readonly Card[]): number {
   return [KINDS.indexOf(kind), ...by, 0, 0].slice(0, 4).reduce((sum, n) => sum * 16 + n, 0);
 }
 
-const several = (rank: Rank): string => `${rankName(rank)}${rank === '6' ? 'es' : 's'}`;
-
 /** "a pair of sixes", "a run, nine to jack", "king high". */
 export function handName(cards: readonly Card[]): string {
   const { kind, by } = read(cards);
   const top = by[0]!;
   switch (kind) {
-    case 'three': return `three ${several(rankOf(cards[0]!))}`;
+    case 'three': return `three ${rankPlural(rankOf(cards[0]!))}`;
     case 'running-flush':
     case 'run': return `a ${kind === 'run' ? 'run' : 'running flush'}, ${top === TOP ? 'ace to three' : `${rankName(rankAt(top - 2))} to ${rankName(rankAt(top))}`}`;
     case 'flush': return `a flush, ${rankName(rankAt(top))} high`;
-    case 'pair': return `a pair of ${several(rankAt(top))}`;
+    case 'pair': return `a pair of ${rankPlural(rankAt(top))}`;
     case 'high': return `${rankName(rankAt(top))} high`;
   }
 }

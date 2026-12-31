@@ -1,5 +1,5 @@
 /**
- * Bastard Brag, a cousin of Stop the Bus on pagat.com, as the owner's family plays it: three cards each, and three face
+ * Bastard Brag, a cousin of Stop the Bus on pagat.com: three cards each, and three face
  * up in the middle. On your go swap one card with the middle, or all three, never two. There's no passing, and no knocking
  * on your first go. After a knock everyone else gets one more go, when they may also stay as they are. Then the worst hand
  * loses a life. If everyone left would go out together, nobody does.
@@ -37,7 +37,7 @@ function deal({ config, lives, dealer, round, goes }: Pick<State, 'config' | 'li
   return {
     state: {
       config, lives, dealer, round, goes, phase: 'choose', turn: first, hands, middle: stock.splice(0, 3), stock,
-      been: lives.map(() => false), did: lives.map(() => null), knocked: null, lost: [], spent: 0, last, winner: null,
+      did: lives.map(() => null), knocked: null, lost: [], goesThisDeal: 0, last, winner: null,
     },
     events: [last],
   };
@@ -48,7 +48,7 @@ export const toAct = (s: State): Seat[] => (s.phase === 'choose' ? [s.turn] : []
 export function moves(s: State, seat: Seat): Move[] {
   if (s.phase !== 'choose' || s.turn !== seat) return [];
   const swaps = s.hands[seat]!.flatMap((give) => s.middle.map((take): Move => ({ t: 'swap', give, take })));
-  const end: Move[] = s.knocked !== null ? [{ t: 'keep' }] : s.been[seat] ? [{ t: 'knock' }] : [];
+  const end: Move[] = s.knocked !== null ? [{ t: 'keep' }] : s.did[seat] !== null ? [{ t: 'knock' }] : [];
   return [...swaps, { t: 'all' }, ...end];
 }
 
@@ -61,7 +61,7 @@ export function play(s: State, seat: Seat, move: unknown): Result {
     case 'swap':
       return next({ ...s, hands: put(s.hands, seat, change(hand, m.give, m.take)), middle: change(s.middle, m.take, m.give) }, 'swapped', { t: 'swap', seat, give: m.give, take: m.take });
     case 'all': return next({ ...s, hands: put(s.hands, seat, s.middle), middle: hand }, 'all', { t: 'all', seat });
-    case 'knock': return next({ ...s, knocked: seat }, 'knocked', { t: 'knock', seat });
+    case 'knock': return next({ ...s, knocked: seat }, 'knocked', { t: 'knock', seat, left: s.lives.flatMap((l, i) => (l > 0 && i !== seat ? [i] : [])) });
     case 'keep': return next(s, 'kept', { t: 'keep', seat });
   }
 }
@@ -71,7 +71,7 @@ function next(s: State, did: Did, last: Event): Result {
   const turn = after(s.lives, s.turn);
   const done = turn === s.knocked;
   return {
-    state: { ...s, did: put(s.did, s.turn, did), been: put(s.been, s.turn, true), goes: s.goes + 1, spent: s.spent + 1, last, ...(done ? { phase: 'show' } : { turn }) },
+    state: { ...s, did: put(s.did, s.turn, did), goes: s.goes + 1, goesThisDeal: s.goesThisDeal + 1, last, ...(done ? { phase: 'show' } : { turn }) },
     events: [last],
   };
 }
@@ -120,7 +120,7 @@ export function view(s: State, seat: Seat | null): View {
     lost: s.lost,
     last: s.last,
     goes: s.goes,
-    spent: s.spent,
+    goesThisDeal: s.goesThisDeal,
     you: seat === null || s.hands[seat] === undefined ? null : { seat, hand: s.hands[seat], moves: moves(s, seat) },
   };
 }

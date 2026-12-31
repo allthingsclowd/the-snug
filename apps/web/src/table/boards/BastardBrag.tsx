@@ -42,11 +42,10 @@ function Middle({ view, data, name }: Props) {
         const doing = turn ? 'to go' : data.seats[s.seat]?.minded ? 'minded' : s.did ? DID[s.did] : s.seat === view.dealer && !s.out ? 'dealer' : '';
         const note = lost && s.lives === 0 ? 'out!' : s.out ? 'out' : s.hand ? short(s.hand) : doing;
         return (
-          <li key={s.seat} className={[turn && 'turn', lost && 'lost', s.out && 'out', (s.out || data.seats[s.seat]?.minded) && 'tell'].filter(Boolean).join(' ') || undefined} aria-current={turn ? 'true' : undefined}>
+          <li key={s.seat} className={[turn && 'turn', lost && 'lost', s.out && 'out', data.seats[s.seat]?.minded && 'minded'].filter(Boolean).join(' ') || undefined} aria-current={turn ? 'true' : undefined}>
             {s.hand && <span className="brag-fan">{s.hand.map((c) => <CardFace key={c} card={c} />)}</span>}
             <span className="who" title={data.seats[s.seat]?.name}>{name(s.seat)}</span>
-            <TalkMark memberId={data.seats[s.seat]?.memberId} />
-            <Lives left={s.lives} most={view.most} />
+            <span className="brag-line"><TalkMark memberId={data.seats[s.seat]?.memberId} /><Lives left={s.lives} most={view.most} /></span>
             <span className="brag-note">{note || '\u00a0'}{lost && <span className="sr-only">, the worst hand</span>}</span>
           </li>
         );
@@ -87,6 +86,7 @@ function Hand({ view, yourGo, busy, send }: Props) {
         {yourGo && (
           <div className="brag-row">
             <button type="button" disabled={busy} onClick={() => send({ t: 'all' })}>Swap all three</button>
+            {!end && <p>No knocking on your first go</p>}
             {end && <button type="button" disabled={busy} onClick={() => send(end)}>{end.t === 'knock' ? 'Knock' : 'Stay as you are'}</button>}
           </div>
         )}
@@ -110,6 +110,6 @@ export const bastardBragBoard: Board<View, brag.Move> = {
     const many = view.seats.length > 4;
     if (view.phase === 'over') return many ? '12.5rem' : '7.5rem';
     if (open(view)) return many ? 'min(17rem, 44dvh)' : '9rem';
-    return many ? '6.4rem' : '4.6rem';
+    return many ? '8.2rem' : '4.6rem';
   },
 };

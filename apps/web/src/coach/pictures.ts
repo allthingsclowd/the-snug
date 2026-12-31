@@ -124,6 +124,7 @@ export const PICTURES: Record<string, Row[][]> = {
     [],
     [],
     [{ cards: ['KC', '9D', '4H'], says: 'Only king high: this loses a life' }],
+    [],
   ],
   'go-fish': [
     [{ cards: ['7C', '7D', '7H', '7S'], says: 'A book of sevens' }],
@@ -300,6 +301,7 @@ export function guide(gameId: string, view: unknown): Section[] {
           { cards: ['9H', 'JD'], says: 'Swap one of yours for one in the middle, or swap all three.' },
           { says: 'Happy with your hand? Knock. Everyone else gets one more go, then the worst hand loses a life.' },
           { says: 'You can’t knock on your first go.' },
+          { says: 'If there’s a tie for worst, they all lose a life, unless that would put everyone out.' },
         ),
       ];
     case 'go-fish':

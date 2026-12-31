@@ -22,7 +22,7 @@ export function fact(event: Event, viewer: Seat | null, names: Names): string | 
     case 'all':
       return `${Who(event.seat)} swapped all three.`;
     case 'knock':
-      return `${Who(event.seat)} knocked! ${viewer === null || me(event.seat) ? 'Everyone else gets' : 'You get'} one more go.`;
+      return `${Who(event.seat)} knocked! ${event.left.some(me) ? 'You get' : 'Everyone else gets'} one more go.`;
     case 'keep':
       return `${Who(event.seat)} kept ${me(event.seat) ? 'your' : 'their'} cards.`;
     case 'show':

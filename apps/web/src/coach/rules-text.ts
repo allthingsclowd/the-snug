@@ -84,7 +84,8 @@ export const HOW: Record<string, string[]> = {
     'Aces are high, but ace, two, three is the best run of all.',
     'When you’re happy with your hand, knock instead of swapping. You can’t knock on your first turn.',
     'After a knock, everyone else gets one more turn, and may stay as they are.',
-    'Then everyone shows their cards, and the worst hand loses a life. If there’s a tie for worst, they all lose one. The last player left wins.',
+    'Then everyone shows their cards, and the worst hand loses a life. If there’s a tie for worst, they all lose one, unless that would put everyone out.',
+    'The last player left wins. The organiser can change how many lives you get.',
   ],
   'go-fish': [
     'The idea is to collect all four cards of the same number or picture. A set of four is called a book.',
