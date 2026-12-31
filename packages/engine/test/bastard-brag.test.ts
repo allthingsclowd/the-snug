@@ -14,8 +14,8 @@ function laid(hands: string, middle = '2C 7D JS', over: Partial<State> = {}): St
   const used = new Set<Card>([...held.flat(), ...cards(middle)]);
   return {
     config: { players: held.length, lives: 3 }, phase: 'choose', round: 1, dealer: held.length - 1, turn: 0, hands: held, middle: cards(middle),
-    stock: fullDeck().filter((c) => !used.has(c)), lives: held.map((h) => (h.length ? 3 : 0)), been: held.map(() => true), did: held.map(() => null),
-    knocked: null, lost: [], last: { t: 'deal', dealer: held.length - 1, first: 0, round: 1 }, goes: 0, spent: held.length, winner: null, ...over,
+    stock: fullDeck().filter((c) => !used.has(c)), lives: held.map((h) => (h.length ? 3 : 0)), did: held.map(() => 'swapped'),
+    knocked: null, lost: [], last: { t: 'deal', dealer: held.length - 1, first: 0, round: 1 }, goes: 0, goesThisDeal: held.length, winner: null, ...over,
   };
 }
 const kinds = (s: State, seat: number) => [...new Set(game.moves(s, seat).map((m) => m.t))].sort();
@@ -58,7 +58,7 @@ describe('Bastard Brag', () => {
   });
 
   it('has everyone swap on their first go: no knocking, and no passing', () => {
-    const s = laid('4C 5D 9H / 6C 6D 8H', undefined, { been: [false, false] });
+    const s = laid('4C 5D 9H / 6C 6D 8H', undefined, { did: [null, null] });
     expect(kinds(s, 0)).toEqual(['all', 'swap']);
     expect(game.moves(s, 0)).toHaveLength(10);
     expect(() => game.play(s, 0, { t: 'knock' })).toThrow(IllegalMove);
@@ -90,7 +90,7 @@ describe('Bastard Brag', () => {
 
   it('gives everyone else one more go after a knock, when they may also stay as they are', () => {
     let { state, events } = game.play(laid('4C 5D 9H / 6C 6D 8H / 10C KD KH'), 0, { t: 'knock' });
-    expect(events).toEqual([{ t: 'knock', seat: 0 }]);
+    expect(events).toEqual([{ t: 'knock', seat: 0, left: [1, 2] }]);
     expect(kinds(state, 1)).toEqual(['all', 'keep', 'swap']);
     ({ state } = game.play(state, 1, { t: 'swap', give: '8H', take: '2C' }));
     ({ state } = game.play(state, 2, { t: 'keep' }));
@@ -121,8 +121,9 @@ describe('Bastard Brag', () => {
   });
 
   it('skips players who are out, and passes the deal to the next one still in', () => {
-    const { state } = game.play(laid('4C 5D 9H / - / 6C 6D 8H'), 0, { t: 'knock' });
+    const { state, events } = game.play(laid('4C 5D 9H / - / 6C 6D 8H'), 0, { t: 'knock' });
     expect(game.toAct(state)).toEqual([2]);
+    expect(events).toEqual([{ t: 'knock', seat: 0, left: [2] }]);
     const shown = deal(laid('9C 9D 9H / QC QD 9S / KC KD 8H / 2H 4S 5S', undefined, { phase: 'show', lives: [3, 3, 1, 1], dealer: 2 }));
     expect(shown.events[0]).toMatchObject({ lost: [3], out: [3] });
     // Not out until the cards have been read, so the table waits for them like anyone else.
@@ -130,7 +131,7 @@ describe('Bastard Brag', () => {
     const next = deal(shown.state);
     expect(next.events).toEqual([{ t: 'deal', dealer: 0, first: 1, round: 2 }]);
     expect(next.state.hands[3]).toEqual([]);
-    expect(next.state.been).toEqual([false, false, false, false]);
+    expect(next.state.did).toEqual([null, null, null, null]);
     expect(next.state.knocked).toBeNull();
     expect(game.view(next.state, 3).seats[3]).toMatchObject({ cards: 0, out: true });
   });

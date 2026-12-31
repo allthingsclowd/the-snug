@@ -5,6 +5,7 @@ import { brag, fullDeck, seededRng } from '@snug/engine';
 import type { Card } from '@snug/engine';
 import { PHONES, SHOTS, axe, carryOn, fitter, openSaved, solo, together } from './family.ts';
 import type { Phone } from './family.ts';
+import { House, someone } from './house.ts';
 
 const row = (page: Page, name: string) => page.getByRole('group', { name, exact: true });
 
@@ -27,7 +28,7 @@ async function go(page: Page, turn: number): Promise<boolean> {
 function laid(players: number, hands: Card[][], middle: Card[], over: Partial<brag.State>): brag.State {
   const { state } = brag.bastardBrag.start({ players, options: {} }, seededRng(5));
   const used = new Set([...hands.flat(), ...middle]);
-  return { ...state, hands, middle, stock: fullDeck().filter((c) => !used.has(c)), been: hands.map(() => true), ...over };
+  return { ...state, hands, middle, stock: fullDeck().filter((c) => !used.has(c)), did: hands.map((h) => (h.length ? 'swapped' : null)), ...over };
 }
 
 for (const phone of Object.keys(PHONES) as Phone[]) {
@@ -52,6 +53,7 @@ for (const phone of Object.keys(PHONES) as Phone[]) {
           await shoot(turn ? 'your-turn' : 'first-go');
           if (turn === 0) {
             await expect(page.getByRole('button', { name: 'Knock' })).toHaveCount(0);
+            await expect(page.locator('.your-hand')).toContainText('No knocking on your first go');
             await axe(page, 'Bastard Brag, your turn');
           }
           await go(page, turn++);
@@ -119,6 +121,20 @@ for (const phone of Object.keys(PHONES) as Phone[]) {
     await context.close();
   });
 }
+
+test('someone whose cards are being minded still has their lives on show, at a full table on a small phone', async ({ browser, request }) => {
+  const page = await someone(browser, request);
+  const { check, seen } = fitter(page);
+  await new House({ gameId: 'bastard-brag', players: 8, options: { lives: '5' }, seed: 2, minded: [1, 6] }).open(page);
+  for (const at of [1, 6]) {
+    const them = page.locator('.brag-round li').nth(at);
+    await expect(them).toContainText('minded');
+    await expect(them.locator('.lives')).toBeVisible();
+  }
+  await check('minded');
+  expect(Object.fromEntries(seen)).toEqual({});
+  await page.context().close();
+});
 
 test('two people play a whole game of Bastard Brag together', async ({ browser, request }) => {
   const pages = await together(browser, request, /^Start Bastard Brag/, /^Bastard Brag/);

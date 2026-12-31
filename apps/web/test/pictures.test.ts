@@ -155,6 +155,8 @@ describe('the pictures agree with the engine', () => {
     const scores = rows.map((r) => brag.score(cards(r)));
     expect(scores).toEqual([...scores].sort((a, b) => b - a));
     expect(rows.map((r) => brag.kindOf(cards(r)))).toEqual(['three', 'running-flush', 'run', 'flush', 'pair', 'high']);
+    expect(HOW['bastard-brag']!.join(' ')).toMatch(/tie for worst.* unless/);
+    expect(row(guideRows('bastard-brag'), /tie for worst/).says).toMatch(/unless/);
     // The first of them is the best there is, as the guide says.
     expect(brag.handName(cards(rows[0]!))).toBe('three threes');
   });

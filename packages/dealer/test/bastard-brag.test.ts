@@ -17,8 +17,11 @@ describe('Bastard Brag in words', () => {
     expect([0, 1].map((v) => say({ t: 'keep', seat: 0 }, v))).toEqual(['You kept your cards.', 'Mary kept their cards.']);
   });
   it('makes a knock plain to everyone', () => {
-    expect([0, 1, null].map((v) => say({ t: 'knock', seat: 0 }, v))).toEqual([
+    expect([0, 1, null].map((v) => say({ t: 'knock', seat: 0, left: [1, 2] }, v))).toEqual([
       'You knocked! Everyone else gets one more go.', 'Mary knocked! You get one more go.', 'Mary knocked! Everyone else gets one more go.']);
+  });
+  it('doesn’t promise a go to somebody who is out', () => {
+    expect(say({ t: 'knock', seat: 0, left: [1] }, 2)).toBe('Mary knocked! Everyone else gets one more go.');
   });
   it('says whose hand was worst, and what it cost them', () => {
     expect(say(shown({}), 0)).toBe('You had the worst hand, king high, and lost a life.');
