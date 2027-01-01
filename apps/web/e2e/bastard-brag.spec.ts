@@ -122,6 +122,46 @@ for (const phone of Object.keys(PHONES) as Phone[]) {
   });
 }
 
+/** Each player's words that run out of their own place, where they'd meet the next player's or leave the felt. */
+const spills = (page: Page) => page.locator('.brag-round li').evaluateAll((all) => all.flatMap((li) => {
+  // What's there only for a screen reader takes up no room.
+  for (const e of li.querySelectorAll<HTMLElement>('.sr-only')) e.style.display = 'none';
+  const box = li.getBoundingClientRect();
+  return [...li.querySelectorAll('.who, .brag-line, .brag-note')].flatMap((e) => {
+    const words = document.createRange();
+    words.selectNodeContents(e);
+    const r = e.classList.contains('who') ? e.getBoundingClientRect() : words.getBoundingClientRect();
+    return r.width && (r.left < box.left - 0.5 || r.right > box.right + 0.5 || r.bottom > box.bottom + 0.5) ? [`${e.textContent} in ${Math.round(box.width)}px`] : [];
+  });
+}));
+
+for (const [phone, viewport] of Object.entries({ ...PHONES, usual: { width: 390, height: 664 } })) {
+  test(`what everyone did, and what they held, stays in their own place on a ${phone} iPhone, however many play`, async ({ browser }) => {
+    // The widest words there are, for a hand and for a go.
+    const hands: Card[][] = [['QD', 'QH', '4C'], ['7S', '8S', '9S'], ['10C', '10H', '2D'], ['QC', '8H', '3S'], ['6D', '6H', '6S'], ['JC', '10D', '9H'], ['QS', '9D', '2H'], ['JS', 'JD', 'JH']];
+    const page = await (await browser.newContext({ viewport, reducedMotion: 'reduce' })).newPage();
+    const { check, seen } = fitter(page);
+    for (const players of [2, 3, 4, 5, 6, 7, 8]) {
+      const at = `${phone}-${players}`;
+      const state = laid(players, hands.slice(0, players), ['KD', '5D', 'AS'], {
+        turn: 0, dealer: 1, knocked: 1, did: Array.from({ length: players }, (_, i) => (['swapped', 'knocked', 'all', 'swapped'] as const)[i % 4]!), last: { t: 'swap', seat: players - 1, give: 'KD', take: '2D' },
+      });
+      await page.goto('about:blank');
+      await openSaved(page, 'bastard-brag', state, ['You', 'Bartholomew', 'Mary', 'Pat', 'Dave', 'Aoife', 'Nora', 'Fionn'].slice(0, players));
+      await expect(page.getByRole('button', { name: 'Stay as you are' })).toBeVisible();
+      await check(at);
+      expect(await spills(page), at).toEqual([]);
+      if (players === 4) await page.screenshot({ path: `${SHOTS}/brag-${phone}-four.png` });
+      await page.getByRole('button', { name: 'Stay as you are' }).click();
+      await expect(page.locator('.brag-fan')).toHaveCount(players, { timeout: 25_000 });
+      await check(`${at}-shown`);
+      expect(await spills(page), `${at} shown`).toEqual([]);
+    }
+    expect(Object.fromEntries(seen)).toEqual({});
+    await page.context().close();
+  });
+}
+
 test('someone whose cards are being minded still has their lives on show, at a full table on a small phone', async ({ browser, request }) => {
   const page = await someone(browser, request);
   const { check, seen } = fitter(page);
