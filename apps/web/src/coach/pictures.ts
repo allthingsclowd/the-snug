@@ -115,6 +115,17 @@ export const PICTURES: Record<string, Row[][]> = {
     [],
     [],
   ],
+  'bastard-brag': [
+    [{ cards: backs(3), says: 'Yours: only you look' }, { cards: ['8C', 'JD', '4S'], says: 'The middle: for everyone' }],
+    [{ cards: ['9H', 'JD'], says: 'Swap one for one' }],
+    [{ cards: ['3C', '3H', '3S'], says: 'Three threes: the best of all' }, { cards: ['7H', '8H', '9H'], says: 'A running flush' }],
+    [{ cards: ['9C', '10D', 'JS'], says: 'A run' }, { cards: ['2S', '8S', 'KS'], says: 'A flush' }],
+    [{ cards: ['AC', '2D', '3H'], says: 'The best run' }],
+    [],
+    [],
+    [{ cards: ['KC', '9D', '4H'], says: 'Only king high: this loses a life' }],
+    [],
+  ],
   'go-fish': [
     [{ cards: ['7C', '7D', '7H', '7S'], says: 'A book of sevens' }],
     [{ cards: ['back'], says: 'The pool' }],
@@ -274,6 +285,23 @@ export function guide(gameId: string, view: unknown): Section[] {
           { cards: ['JD'], says: 'High? Keep it.' },
           { cards: ['KS'], says: 'A king is safe, and stops anyone swapping with you.' },
           ...((view as chaseTheAce.View | null)?.dealerKing === 'life' ? [{ cards: ['back', 'KH'], says: 'If the dealer cuts a king from the pack, the dealer loses a life.' }] as Row[] : []),
+        ),
+      ];
+    case 'bastard-brag':
+      return [
+        { title: 'Good hands, best first', rows: [
+          { cards: ['3C', '3H', '3S'], says: 'Three of a kind. Three threes are best, then aces, kings and so on down.' },
+          { cards: ['7H', '8H', '9H'], says: 'A running flush: three in a row, one suit.' },
+          { cards: ['9C', '10D', 'JS'], says: 'A run: three in a row, any suits. Ace, two, three is the best.' },
+          { cards: ['2S', '8S', 'KS'], says: 'A flush: all one suit.' },
+          { cards: ['7C', '7D', 'QH'], lit: ['7C', '7D'], says: 'A pair.' },
+          { cards: ['KC', '9D', '4H'], lit: ['KC'], says: 'High card: none of these, so your best card counts.' },
+        ] },
+        yourGo(
+          { cards: ['9H', 'JD'], says: 'Swap one of yours for one in the middle, or swap all three.' },
+          { says: 'Happy with your hand? Knock. Everyone else gets one more go, then the worst hand loses a life.' },
+          { says: 'You can’t knock on your first go.' },
+          { says: 'If there’s a tie for worst, they all lose a life, unless that would put everyone out.' },
         ),
       ];
     case 'go-fish':

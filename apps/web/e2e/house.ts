@@ -20,6 +20,8 @@ export interface Setup {
   seed: number;
   /** Changes the first deal, for something that would hardly ever come up by itself. */
   arrange?: (state: any) => any;
+  /** Whose cards the computer is minding. */
+  minded?: number[];
 }
 
 let opened = 0;
@@ -77,7 +79,7 @@ export class House {
   table(since = 0) {
     return {
       id: this.id, groupId: undefined, gameId: this.game.id, name: this.game.name, pace: 'live', seq: this.seq, you: 0,
-      seats: this.names.map((name, i) => ({ name, bot: false, minded: false, memberId: `m${i}` })),
+      seats: this.names.map((name, i) => ({ name, bot: false, minded: !!this.setup.minded?.includes(i), memberId: `m${i}` })),
       view: this.view, recent: this.recent.filter((r) => r.seq > since), over: this.over,
     };
   }

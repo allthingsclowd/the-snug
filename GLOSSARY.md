@@ -31,6 +31,9 @@ One line each. Use these words in code, docs and anything a player reads.
 - **Bid**: in 110, the points a player promises to win this deal: 10, 15, 20, 25 or 60 (all five tricks).
 - **Match**: in 110, the dealer taking the top bid by equalling it rather than going higher (the engine's `take` move).
 - **Kitty**: in 110, the five spare cards dealt face down; the bid winner picks them up and throws five away.
+- **Lives**: what you lose instead of scoring points, in Chase the Ace and Bastard Brag; lose your last and you are out.
+- **Middle**: in Bastard Brag, the three cards face up on the table, which you swap yours with.
+- **Knock**: in Bastard Brag, ending the deal because you think somebody else's hand is worse; everyone else gets one more go.
 - **Target**: the score that wins the game; in the 25 family 25, 31, 41, 45, 55, 110 or 220.
 - **Side**: a player on their own, or partners who share a score.
 - **House rules**: switches a group sets for each game, each starting on a stated default; see `docs/games/`.

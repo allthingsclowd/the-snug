@@ -252,6 +252,16 @@ const ace: Choices = (view) => {
     : { what: next === seat ? 'swap with the pack as dealer' : 'swap with your neighbour', move: m, tap: (on) => on.press(next === seat ? 'Swap with the pack' : /^Swap with (?!the pack)/) }));
 };
 
+const bragging: Choices = (view) => view.you.moves.map((m: any): Choice => {
+  switch (m.t) {
+    case 'swap': return { what: 'swap one card', move: m, tap: async (on) => { await on.pick(m.give, m.take); await on.press(`Swap ${the(m.give)} for ${the(m.take)}`); } };
+    case 'all': return { what: 'swap all three', move: m, tap: (on) => on.press('Swap all three') };
+    case 'knock': return { what: 'knock', move: m, tap: (on) => on.press('Knock') };
+    case 'keep': return { what: 'stay as you are after a knock', move: m, tap: (on) => on.press('Stay as you are') };
+    default: throw new Error(`No way to make ${JSON.stringify(m)}`);
+  }
+});
+
 /** Presses the plus or the minus until the button says this many, then the button. */
 async function chips(on: Screen, says: RegExp, to: number) {
   const button = on.page.locator('.chip-stepper .primary');
@@ -382,6 +392,6 @@ const solitaire: Choices = (view) => {
 export const CHOICES: Record<string, Choices> = {
   solitaire,
   'twenty-five': trickGame, 'forty-five': trickGame, 'one-hundred-and-ten': trickGame,
-  switch: switchGame, shithead, 'gin-rummy': gin, rummy, 'go-fish': fish, 'old-maid': maid, 'chase-the-ace': ace,
+  switch: switchGame, shithead, 'gin-rummy': gin, rummy, 'go-fish': fish, 'old-maid': maid, 'chase-the-ace': ace, 'bastard-brag': bragging,
   pontoon, 'texas-holdem': poker, 'who-am-i': parlour,
 };

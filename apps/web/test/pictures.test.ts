@@ -1,6 +1,6 @@
 /** The pictures are checked against the rules engine, so a picture can't teach something the game won't do. */
 import { describe, expect, it } from 'vitest';
-import { GAMES, chaseTheAce, gameById, gin, holdem, isCard, isRed, fullDeck, pontoon, rankOf, rummy, shithead, spoilFive, suitOf, RANKS, SUITS } from '@snug/engine';
+import { GAMES, brag, chaseTheAce, gameById, gin, holdem, isCard, isRed, fullDeck, pontoon, rankOf, rummy, shithead, spoilFive, suitOf, RANKS, SUITS } from '@snug/engine';
 import type { Card } from '@snug/engine';
 import { HOW } from '../src/coach/rules-text.ts';
 import { PICTURES, guide } from '../src/coach/pictures.ts';
@@ -39,7 +39,7 @@ describe('the pictures', () => {
     for (const g of GAMES) expect(guide(g.id, null).length, g.id).toBeGreaterThan(0);
   });
   it('do not say the rude name of a game anywhere', () => {
-    expect(JSON.stringify([Object.values(PICTURES), GAMES.map((g) => guide(g.id, null))])).not.toMatch(/shit/i);
+    expect(JSON.stringify([Object.values(PICTURES), GAMES.map((g) => guide(g.id, null))])).not.toMatch(/shit|bastard/i);
   });
 });
 
@@ -148,6 +148,17 @@ describe('the pictures agree with the engine', () => {
     const round = row(PICTURES['chase-the-ace']!.flat(), /loses/i);
     expect(round.lit).toEqual([cards(round).reduce((a, b) => (high(b) < high(a) ? b : a))]);
     expect(chaseTheAce.chaseTheAce.id).toBe(gameById('chase-the-ace').id);
+  });
+  it('Bastard Brag: the hands are in order, each is what it says, and the worst is the one that loses', () => {
+    const rows = guideRows('bastard-brag').filter((r) => r.cards?.length === 3 && /^(Three of a kind|A running|A run|A flush|A pair|High card)/.test(r.says));
+    expect(rows).toHaveLength(6);
+    const scores = rows.map((r) => brag.score(cards(r)));
+    expect(scores).toEqual([...scores].sort((a, b) => b - a));
+    expect(rows.map((r) => brag.kindOf(cards(r)))).toEqual(['three', 'running-flush', 'run', 'flush', 'pair', 'high']);
+    expect(HOW['bastard-brag']!.join(' ')).toMatch(/tie for worst.* unless/);
+    expect(row(guideRows('bastard-brag'), /tie for worst/).says).toMatch(/unless/);
+    // The first of them is the best there is, as the guide says.
+    expect(brag.handName(cards(rows[0]!))).toBe('three threes');
   });
   it('Go Fish and Old Maid: books are four alike and pairs are two', () => {
     const book = row(guideRows('go-fish'), /book/i);

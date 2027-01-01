@@ -27,7 +27,7 @@ const SEED = Number(process.env.SNUG_SEED ?? 25);
 /** How many kinds of choice each game has. If a change here loses one, or adds one, it should be on purpose. */
 const KINDS: Record<string, number> = {
   solitaire: 10, 'twenty-five': 10, 'forty-five': 10, 'one-hundred-and-ten': 13, 'gin-rummy': 11, rummy: 12, shithead: 13, switch: 16,
-  pontoon: 14, 'texas-holdem': 14, 'chase-the-ace': 5, 'go-fish': 5, 'old-maid': 3, 'who-am-i': 14,
+  pontoon: 14, 'texas-holdem': 14, 'chase-the-ace': 5, 'bastard-brag': 4, 'go-fish': 5, 'old-maid': 3, 'who-am-i': 14,
 };
 
 /** Puts these cards at the front of a pile, each changing places with the card that lay there. */

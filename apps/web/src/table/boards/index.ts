@@ -4,6 +4,7 @@ import { shitheadBoard } from './Shithead.tsx';
 import { ginRummyBoard } from './GinRummy.tsx';
 import { rummyBoard } from './Rummy.tsx';
 import { chaseTheAceBoard } from './ChaseTheAce.tsx';
+import { bastardBragBoard } from './BastardBrag.tsx';
 import { goFishBoard } from './GoFish.tsx';
 import { oldMaidBoard } from './OldMaid.tsx';
 import { holdemBoard } from './Holdem.tsx';
@@ -23,6 +24,7 @@ export const BOARDS: Record<string, Board> = {
   'gin-rummy': ginRummyBoard,
   rummy: rummyBoard,
   'chase-the-ace': chaseTheAceBoard,
+  'bastard-brag': bastardBragBoard,
   'go-fish': goFishBoard,
   'old-maid': oldMaidBoard,
   pontoon: pontoonBoard,

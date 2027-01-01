@@ -581,7 +581,7 @@ test('it fits at the table on a small phone, whichever way the game shows its pl
   await axe(pat.page, 'the sheet at the table');
   for (const { page } of [pat, mary]) await close(page);
   await mary.page.getByRole('button', { name: /^Microphone off.*Turn it on$/ }).click();
-  for (const game of ['one-hundred-and-ten', 'chase-the-ace', 'who-am-i', 'go-fish']) {
+  for (const game of ['one-hundred-and-ten', 'chase-the-ace', 'bastard-brag', 'who-am-i', 'go-fish']) {
     if (game !== 'one-hundred-and-ten') await deal(game);
     const voices = pat.page.locator('.play .talk-mark');
     await expect(voices, game).toHaveCount(2);

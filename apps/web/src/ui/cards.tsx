@@ -110,6 +110,7 @@ export const GAME_ART: Record<string, [Card, Card, Card]> = {
   'gin-rummy': ['JS', 'QS', 'KS'],
   rummy: ['7C', '7H', '7S'],
   'chase-the-ace': ['KH', 'AS', '2D'],
+  'bastard-brag': ['3C', '3H', '3S'],
   'go-fish': ['7C', '7H', '7S'],
   'old-maid': ['4C', 'QS', '4H'],
   pontoon: ['10D', 'AS', 'KH'],

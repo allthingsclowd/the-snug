@@ -73,6 +73,25 @@ It is `talk` in the code, because `voice` there is the coach's recordings.
   has to say how it is made with taps, in `choices.ts` beside it, or its game's test fails. A new house rule is found by itself.
 - The other side of a choice is where a game stopped dead on Christmas Day. The tests had only ever said "No".
 
+## Adding a game
+
+Bastard Brag was the latest: copy how it joins in.
+
+| Where | What |
+|---|---|
+| `packages/engine/src/<game>/` | The rules, the scoring, `view` and the computer player. Then `registry.ts` and `index.ts` |
+| `packages/dealer/src/facts/`, `games.ts` | What the dealer says about each event, to each person who hears it |
+| `apps/web/src/table/boards/`, `index.ts` | The table. It has to fit every phone and iPad size without scrolling, with the most players it takes |
+| `apps/web/src/ui/cards.tsx` | `GAME_ART`, its picture in the list of games |
+| `apps/web/src/coach/rules-text.ts`, `pictures.ts` | The coach's words, pictures for each sentence, and the quick guide. Then record the words |
+| `apps/web/e2e/choices.ts`, `every-choice.spec.ts` | How each kind of move is made with taps, and how many kinds there are |
+| Tests | Engine, dealer, server and browser tests of its own, and a full table in `voice-chat.spec.ts` |
+| `docs/games/`, `GLOSSARY.md`, both READMEs | Its rules in plain words, any new words, and the number of games |
+
+- A name that isn't fit for children needs a `cleanName`, which groups with children in the room see instead.
+- A computer player must always bring a game to an end. Two that only ever swapped went on for ever, so in Bastard Brag they
+  get keener to knock each time round.
+
 ## Secrets
 
 - `view(state, seat)` is the only way game state leaves the engine. It never contains another hand, the undealt cards,
