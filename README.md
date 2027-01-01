@@ -86,7 +86,8 @@ Everyone plays on their own phone, from their own kitchen, at the same table at 
 | **Solitaire** | You and your thoughts |
 
 <p align="center">
-  <img src="docs/images/screen-games.png" width="31%" alt="Choosing one of the games" />
+  <img src="docs/images/screen-games.png" width="31%" alt="Choosing one of the games, Chase the Ace and Bastard Brag among them" />
+  <img src="docs/images/screen-brag.png" width="31%" alt="Bastard Brag: three cards in the middle, three of your own, and buttons to swap all three or knock" />
   <img src="docs/images/screen-invite.png" width="31%" alt="An invite, with a countdown" />
 </p>
 
@@ -184,7 +185,8 @@ Copy it, rename it, take it apart to see how it works. The code is [MIT licensed
 - **Is your family's rule missing?** Look in the group's house rules first. If it isn't there, open an issue and tell us how
   it goes.
 - **Fixed something, or taught it your granny's favourite game?** Send a pull request. If it's your first ever, even better.
-  Run `npm run check` before you send it.
+  Run `npm run check` before you send it, and see
+  [what a new game needs](docs/decisions/0000-how-the-code-fits-together.md#adding-a-game).
 - **One thing won't change:** no adverts, no trackers and nothing to buy.
 
 ## Architecture
@@ -384,7 +386,8 @@ which has the house rules for people and agents alike. Found a hole? See [SECURI
 | [Kubernetes tutorial](docs/kubernetes/tutorial.md) | Putting it on a cluster, from nothing |
 | [Kubernetes architecture](docs/kubernetes/architecture.md) | Traffic, certificates and DNS, with pictures |
 | [Run it on AWS](docs/run-your-own.md) and [why it's built so](infra/README.md) | One small server instead |
-| [How the code fits together](docs/decisions/0000-how-the-code-fits-together.md) | Changing the code |
+| The rules of [Twenty-Five](docs/games/twenty-five.md), [Forty-Five](docs/games/forty-five.md), [One Hundred and Ten](docs/games/one-hundred-and-ten.md) and [Bastard Brag](docs/games/bastard-brag.md) | Settling an argument. The quick guide in the app covers every game |
+| [How the code fits together](docs/decisions/0000-how-the-code-fits-together.md) | Changing the code, or [adding a game](docs/decisions/0000-how-the-code-fits-together.md#adding-a-game) |
 
 ## Licence
 

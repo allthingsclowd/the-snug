@@ -17,6 +17,7 @@ CI runs it on Node 22 and 24. `npm run test:long` plays thousands of whole games
 - Only `view(state, seat)` lets game state out of the engine.
 - Every table fits without scrolling on phones held upright and on iPads, both ways up. The browser tests check the sizes: a new game or
   board joins them.
+- A new game follows the list in `docs/decisions/0000-how-the-code-fits-together.md`, "Adding a game".
 - A change a player can see goes in the help too: the coach's words, the quick guide or the page about two devices.
 - After changing words the coach says, record them again: `scripts/record-voice.ts`. The recordings are never in git, so count
   them in the image before a release.
