@@ -891,7 +891,7 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .ace-you .ace-choice { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.4rem; }
 /* Bastard Brag: the players as in Chase the Ace, but with three cards each, overlapping. The middle's three are with your own. */
 .brag-round { --lines: 3.4rem; }
-.brag-round li { align-content: center; }
+.brag-round li { align-content: start; }
 .brag-round .brag-fan { display: flex; justify-content: center; }
 .brag-round .card { --w: min(3.4rem, calc((100cqw / var(--across) - 0.9rem) / 2.2), calc(((100cqh - 0.3rem) / var(--rows) - var(--lines) - 0.6rem) / 1.42)); }
 /* Five or more take two rows. Whose go it is, who knocked and what they did are said elsewhere, so a phone leaves that line out. */
@@ -899,7 +899,8 @@ svg.suit { width: 1.2em; height: 1.2em; flex: none; }
 .brag-round .brag-line { display: flex; align-items: center; justify-content: center; gap: 0.25rem; }
 .play .brag-round .talk-mark { position: static; width: 1.05rem; }
 .brag-round .card + .card { margin-left: calc(var(--w) * -0.4); }
-.brag-round .brag-note { max-width: 100%; white-space: nowrap; }
+/* With four in a row on a phone, "swapped one" takes two lines. */
+.brag-round .brag-note { max-width: 100%; }
 .play .brag-you.many .shed-hand .card { --w: min(4.4rem, 8dvh, 20vw); }
 .play .brag-you.many .shed-hand { padding-top: 0.45rem; margin-bottom: 0.25rem; }
 .brag-you .prompt { margin: 0; min-height: var(--tap); display: grid; place-content: center; text-align: center; font-size: 1.05rem; line-height: 1.25; }

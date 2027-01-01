@@ -110,6 +110,6 @@ export const bastardBragBoard: Board<View, brag.Move> = {
     const many = view.seats.length > 4;
     if (view.phase === 'over') return many ? '12.5rem' : '7.5rem';
     if (open(view)) return many ? 'min(17rem, 44dvh)' : '9rem';
-    return many ? '8.2rem' : '4.6rem';
+    return many ? '8.2rem' : view.seats.length === 4 ? '5.6rem' : '4.6rem';
   },
 };
